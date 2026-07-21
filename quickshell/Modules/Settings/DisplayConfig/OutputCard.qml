@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls
 import qs.Common
 import qs.Services
 import qs.Widgets
@@ -9,9 +10,22 @@ StyledRect {
     LayoutMirroring.enabled: I18n.isRtl
     LayoutMirroring.childrenInherit: true
 
+    signal requestICCBrowse(string outputName)
+
     required property string outputName
     required property var outputData
     property bool isConnected: outputData?.connected ?? false
+    property bool isDisabled: {
+        void (DisplayConfigState.pendingHyprlandChanges);
+        void (DisplayConfigState.pendingNiriChanges);
+        if (!root.isConnected)
+            return false;
+        if (CompositorService.isHyprland)
+            return DisplayConfigState.getHyprlandSetting(root.outputData, root.outputName, "disabled", false);
+        if (CompositorService.isNiri)
+            return DisplayConfigState.getNiriSetting(root.outputData, root.outputName, "disabled", false);
+        return false;
+    }
 
     width: parent.width
     height: settingsColumn.implicitHeight + Theme.spacingM * 2
@@ -19,7 +33,7 @@ StyledRect {
     color: Theme.withAlpha(Theme.surfaceContainerHigh, isConnected ? 0.5 : 0.3)
     border.color: Theme.withAlpha(Theme.outline, 0.3)
     border.width: 1
-    opacity: isConnected ? 1.0 : 0.7
+    opacity: isConnected ? (isDisabled ? 0.5 : 1.0) : 0.7
 
     Column {
         id: settingsColumn
@@ -32,14 +46,14 @@ StyledRect {
             spacing: Theme.spacingM
 
             DankIcon {
-                name: root.isConnected ? "desktop_windows" : "desktop_access_disabled"
+                name: root.isConnected && !root.isDisabled ? "desktop_windows" : "desktop_access_disabled"
                 size: Theme.iconSize - 4
-                color: root.isConnected ? Theme.primary : Theme.surfaceVariantText
+                color: root.isConnected && !root.isDisabled ? Theme.primary : Theme.surfaceVariantText
                 anchors.verticalCenter: parent.verticalCenter
             }
 
             Column {
-                width: parent.width - Theme.iconSize - Theme.spacingM - (disconnectedBadge.visible ? disconnectedBadge.width + deleteButton.width + Theme.spacingS * 2 : 0)
+                width: parent.width - Theme.iconSize - Theme.spacingM - (disconnectedBadge.visible ? disconnectedBadge.width + deleteButton.width + Theme.spacingS * 2 : disabledBadge.visible ? disabledBadge.width + Theme.spacingS : 0)
                 spacing: 2
 
                 StyledText {
@@ -102,12 +116,30 @@ StyledRect {
                     onClicked: DisplayConfigState.deleteDisconnectedOutput(root.outputName)
                 }
             }
+
+            Rectangle {
+                id: disabledBadge
+                visible: root.isDisabled
+                width: disabledText.implicitWidth + Theme.spacingM
+                height: disabledText.implicitHeight + Theme.spacingXS
+                radius: height / 2
+                color: Theme.withAlpha(Theme.outline, 0.3)
+                anchors.verticalCenter: parent.verticalCenter
+
+                StyledText {
+                    id: disabledText
+                    text: I18n.tr("Disabled")
+                    font.pixelSize: Theme.fontSizeSmall
+                    color: Theme.surfaceVariantText
+                    anchors.centerIn: parent
+                }
+            }
         }
 
         DankDropdown {
             width: parent.width
             text: I18n.tr("Resolution & Refresh")
-            visible: root.isConnected
+            visible: root.isConnected && !root.isDisabled
             currentValue: {
                 const pendingMode = DisplayConfigState.getPendingValue(root.outputName, "mode");
                 if (pendingMode)
@@ -141,10 +173,20 @@ StyledRect {
             horizontalAlignment: Text.AlignLeft
         }
 
+        StyledText {
+            visible: root.isDisabled
+            text: I18n.tr("This output is disabled in the current profile")
+            font.pixelSize: Theme.fontSizeSmall
+            color: Theme.surfaceVariantText
+            wrapMode: Text.WordWrap
+            width: parent.width
+            horizontalAlignment: Text.AlignLeft
+        }
+
         Row {
             width: parent.width
             spacing: Theme.spacingM
-            visible: root.isConnected
+            visible: root.isConnected && !root.isDisabled
 
             Column {
                 width: (parent.width - Theme.spacingM) / 2
@@ -164,12 +206,40 @@ StyledRect {
                     height: scaleDropdown.visible ? scaleDropdown.height : scaleInput.height
 
                     property bool customMode: false
-                    property string currentScale: {
+                    property real currentScaleValue: {
                         const pendingScale = DisplayConfigState.getPendingValue(root.outputName, "scale");
                         if (pendingScale !== undefined)
-                            return parseFloat(pendingScale.toFixed(2)).toString();
-                        const scale = DisplayConfigState.outputs[root.outputName]?.logical?.scale ?? 1.0;
-                        return parseFloat(scale.toFixed(2)).toString();
+                            return pendingScale;
+                        return root.outputData?.logical?.scale || 1.0;
+                    }
+                    property string currentScale: DisplayConfigState.formatScaleLabel(currentScaleValue)
+                    property var scaleOptionsData: {
+                        void (DisplayConfigState.pendingChanges);
+                        const customLabel = I18n.tr("Custom...");
+                        const values = DisplayConfigState.getScalePresetValues(root.outputName, root.outputData);
+                        const labels = [];
+                        const valueByLabel = {};
+
+                        function addValue(value) {
+                            if (!isFinite(value) || value <= 0)
+                                return;
+                            const label = DisplayConfigState.formatScaleLabel(value);
+                            if (valueByLabel[label] !== undefined)
+                                return;
+                            valueByLabel[label] = value;
+                            labels.push(label);
+                        }
+
+                        for (const value of values)
+                            addValue(value);
+                        addValue(scaleContainer.currentScaleValue);
+
+                        labels.sort((a, b) => parseFloat(a) - parseFloat(b));
+                        labels.push(customLabel);
+                        return {
+                            "labels": labels,
+                            "valueByLabel": valueByLabel
+                        };
                     }
 
                     DankDropdown {
@@ -178,20 +248,7 @@ StyledRect {
                         dropdownWidth: parent.width
                         visible: !scaleContainer.customMode
                         currentValue: scaleContainer.currentScale
-                        options: {
-                            const standard = ["0.5", "0.75", "1", "1.25", "1.5", "1.75", "2", "2.5", "3", I18n.tr("Custom...")];
-                            const current = scaleContainer.currentScale;
-                            if (standard.slice(0, -1).includes(current))
-                                return standard;
-                            const opts = [...standard.slice(0, -1), current, standard[standard.length - 1]];
-                            return opts.sort((a, b) => {
-                                if (a === I18n.tr("Custom..."))
-                                    return 1;
-                                if (b === I18n.tr("Custom..."))
-                                    return -1;
-                                return parseFloat(a) - parseFloat(b);
-                            });
-                        }
+                        options: scaleContainer.scaleOptionsData.labels
                         onValueChanged: value => {
                             if (value === I18n.tr("Custom...")) {
                                 scaleContainer.customMode = true;
@@ -200,7 +257,8 @@ StyledRect {
                                 scaleInput.selectAll();
                                 return;
                             }
-                            DisplayConfigState.setPendingChange(root.outputName, "scale", parseFloat(value));
+                            const mapped = scaleContainer.scaleOptionsData.valueByLabel[value];
+                            DisplayConfigState.setPendingChange(root.outputName, "scale", mapped !== undefined ? mapped : parseFloat(value));
                         }
                     }
 
@@ -209,7 +267,7 @@ StyledRect {
                         width: parent.width
                         height: 40
                         visible: scaleContainer.customMode
-                        placeholderText: "0.5 - 4.0"
+                        placeholderText: "0.25 - 4.0"
 
                         function applyValue() {
                             const val = parseFloat(text);
@@ -218,7 +276,7 @@ StyledRect {
                                 scaleContainer.customMode = false;
                                 return;
                             }
-                            DisplayConfigState.setPendingChange(root.outputName, "scale", parseFloat(val.toFixed(2)));
+                            DisplayConfigState.setPendingChange(root.outputName, "scale", parseFloat(val.toFixed(6)));
                             scaleContainer.customMode = false;
                         }
 
@@ -251,8 +309,7 @@ StyledRect {
                         const pendingTransform = DisplayConfigState.getPendingValue(root.outputName, "transform");
                         if (pendingTransform)
                             return DisplayConfigState.getTransformLabel(pendingTransform);
-                        const data = DisplayConfigState.outputs[root.outputName];
-                        return DisplayConfigState.getTransformLabel(data?.logical?.transform ?? "Normal");
+                        return DisplayConfigState.getTransformLabel(root.outputData?.logical?.transform ?? "Normal");
                     }
                     options: [I18n.tr("Normal"), I18n.tr("90°"), I18n.tr("180°"), I18n.tr("270°"), I18n.tr("Flipped"), I18n.tr("Flipped 90°"), I18n.tr("Flipped 180°"), I18n.tr("Flipped 270°")]
                     onValueChanged: value => DisplayConfigState.setPendingChange(root.outputName, "transform", DisplayConfigState.getTransformValue(value))
@@ -263,7 +320,7 @@ StyledRect {
         DankToggle {
             width: parent.width
             text: I18n.tr("Variable Refresh Rate")
-            visible: root.isConnected && !CompositorService.isDwl && !CompositorService.isHyprland && !CompositorService.isNiri && (DisplayConfigState.outputs[root.outputName]?.vrr_supported ?? false)
+            visible: root.isConnected && !root.isDisabled && !CompositorService.isMango && !CompositorService.isHyprland && !CompositorService.isNiri && (DisplayConfigState.outputs[root.outputName]?.vrr_supported ?? false)
             checked: {
                 const pendingVrr = DisplayConfigState.getPendingValue(root.outputName, "vrr");
                 if (pendingVrr !== undefined)
@@ -276,7 +333,7 @@ StyledRect {
         DankDropdown {
             width: parent.width
             text: I18n.tr("Variable Refresh Rate")
-            visible: root.isConnected && CompositorService.isHyprland && (DisplayConfigState.outputs[root.outputName]?.vrr_supported ?? false)
+            visible: root.isConnected && !root.isDisabled && CompositorService.isHyprland && (DisplayConfigState.outputs[root.outputName]?.vrr_supported ?? false)
             options: [I18n.tr("Off"), I18n.tr("On"), I18n.tr("Fullscreen Only")]
             currentValue: {
                 DisplayConfigState.pendingHyprlandChanges;
@@ -299,7 +356,7 @@ StyledRect {
         DankDropdown {
             width: parent.width
             text: I18n.tr("Variable Refresh Rate")
-            visible: root.isConnected && CompositorService.isNiri && (DisplayConfigState.outputs[root.outputName]?.vrr_supported ?? false)
+            visible: root.isConnected && !root.isDisabled && CompositorService.isNiri && (DisplayConfigState.outputs[root.outputName]?.vrr_supported ?? false)
             options: [I18n.tr("Off"), I18n.tr("On"), I18n.tr("On-Demand")]
             currentValue: {
                 DisplayConfigState.pendingNiriChanges;
@@ -346,6 +403,178 @@ StyledRect {
             onLoaded: {
                 item.outputName = root.outputName;
                 item.outputData = root.outputData;
+            }
+        }
+
+        // ICC Color Profile row
+        Rectangle {
+            width: parent.width
+            height: 1
+            color: Theme.withAlpha(Theme.outline, 0.15)
+            visible: iccProfileRow.visible
+        }
+
+        Row {
+            id: iccProfileRow
+            width: parent.width
+            spacing: Theme.spacingS
+            visible: root.isConnected && !root.isDisabled && ICCService.outputNames.indexOf(root.outputName) !== -1
+
+            property var iccInfo: ICCService.status[root.outputName]
+
+            DankIcon {
+                name: "palette"
+                size: 18
+                color: iccProfileRow.iccInfo ? Theme.primary : Theme.surfaceVariantText
+                anchors.verticalCenter: parent.verticalCenter
+            }
+
+            Column {
+                width: parent.width - 18 - Theme.spacingS - iccBrowseButton.width - Theme.spacingS - (iccRemoveButton.visible ? iccRemoveButton.width + Theme.spacingS : 0)
+                spacing: 1
+                anchors.verticalCenter: parent.verticalCenter
+
+                StyledText {
+                    text: I18n.tr("Color Profile")
+                    font.pixelSize: Theme.fontSizeSmall
+                    font.weight: Font.Medium
+                    color: Theme.surfaceText
+                    width: parent.width
+                    elide: Text.ElideRight
+                }
+
+                Row {
+                    spacing: Theme.spacingXS
+                    width: parent.width
+
+                    Rectangle {
+                        width: 6
+                        height: 6
+                        radius: 3
+                        color: iccProfileRow.iccInfo ? Theme.success : Theme.withAlpha(Theme.outline, 0.5)
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+
+                    StyledText {
+                        text: {
+                            if (!iccProfileRow.iccInfo)
+                                return I18n.tr("No profile");
+                            const info = iccProfileRow.iccInfo;
+                            return info.description || info.path || I18n.tr("Active");
+                        }
+                        font.pixelSize: Theme.fontSizeSmall
+                        color: iccProfileRow.iccInfo ? Theme.success : Theme.surfaceVariantText
+                        width: parent.width - 6 - Theme.spacingXS
+                        elide: Text.ElideMiddle
+                    }
+                }
+            }
+
+            DankButton {
+                id: iccBrowseButton
+                text: I18n.tr("Browse")
+                iconName: "folder_open"
+                buttonHeight: 30
+                horizontalPadding: Theme.spacingS
+                anchors.verticalCenter: parent.verticalCenter
+                onClicked: root.requestICCBrowse(root.outputName)
+            }
+
+            DankButton {
+                id: iccRemoveButton
+                text: ""
+                iconName: "close"
+                buttonHeight: 30
+                horizontalPadding: Theme.spacingXS
+                backgroundColor: "transparent"
+                textColor: Theme.error
+                visible: iccProfileRow.iccInfo !== undefined
+                anchors.verticalCenter: parent.verticalCenter
+                onClicked: ICCService.removeICC(root.outputName)
+            }
+        }
+
+        // Per-output color temperature slider
+        Row {
+            id: colorTempRow
+            width: parent.width
+            spacing: Theme.spacingS
+            visible: root.isConnected && !root.isDisabled && ICCService.outputNames.indexOf(root.outputName) !== -1
+            leftPadding: 0
+            topPadding: Theme.spacingS
+
+            property int currentTemp: ICCService.outputTemps[root.outputName] !== undefined ? ICCService.outputTemps[root.outputName] : 7000
+            property bool editing: false
+
+            DankIcon {
+                name: "thermostat"
+                size: 18
+                color: colorTempRow.currentTemp !== 7000 ? Theme.primary : Theme.surfaceVariantText
+                anchors.verticalCenter: parent.verticalCenter
+            }
+
+            Column {
+                width: parent.width - 18 - Theme.spacingS - tempLabel.width - Theme.spacingS
+                spacing: 1
+                anchors.verticalCenter: parent.verticalCenter
+
+                StyledText {
+                    text: I18n.tr("Color Temp")
+                    font.pixelSize: Theme.fontSizeSmall
+                    font.weight: Font.Medium
+                    color: Theme.surfaceText
+                }
+
+                StyledText {
+                    text: colorTempRow.currentTemp === 0 ? I18n.tr("Default") : (colorTempRow.currentTemp + "K")
+                    font.pixelSize: Theme.fontSizeSmall
+                    color: Theme.surfaceVariantText
+                }
+            }
+
+            StyledText {
+                id: tempLabel
+                text: colorTempRow.editing ? (Math.round(tempSlider.value) + "K") : (colorTempRow.currentTemp === 0 ? I18n.tr("Default") : (colorTempRow.currentTemp + "K"))
+                font.pixelSize: Theme.fontSizeSmall
+                font.weight: Font.Medium
+                color: colorTempRow.currentTemp !== 7000 && colorTempRow.currentTemp !== 0 ? Theme.primary : Theme.surfaceText
+                anchors.verticalCenter: parent.verticalCenter
+            }
+
+            Item {
+                width: 1
+                height: 1
+            }
+        }
+
+        // Slider row (appears below the temp label when visible)
+        Item {
+            id: tempSliderRow
+            width: parent.width - (18 + Theme.spacingS) - Theme.spacingS
+            height: 48
+            visible: colorTempRow.visible
+            x: 18 + Theme.spacingS
+
+            DankSlider {
+                id: tempSlider
+                width: parent.width
+                anchors.verticalCenter: parent.verticalCenter
+                minimum: 3000
+                maximum: 9000
+                step: 100
+                value: colorTempRow.currentTemp === 0 ? 7000 : colorTempRow.currentTemp
+                showValue: true
+                unit: "K"
+
+                onSliderValueChanged: function(newValue) {
+                    colorTempRow.editing = true
+                    tempLabel.text = newValue + "K"
+                }
+
+                onSliderDragFinished: function(finalValue) {
+                    ICCService.setOutputTemp(root.outputName, finalValue)
+                    colorTempRow.editing = false
+                }
             }
         }
     }
