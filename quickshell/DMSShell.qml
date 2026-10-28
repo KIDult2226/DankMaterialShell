@@ -606,6 +606,25 @@ Item {
     }
 
     LazyLoader {
+        id: networkSpeedPopoutLoader
+
+        active: false
+
+        Component.onCompleted: {
+            PopoutService.networkSpeedPopoutLoader = networkSpeedPopoutLoader;
+        }
+
+        NetworkSpeedPopout {
+            id: networkSpeedPopout
+            onPopoutClosed: PopoutService.unloadNetworkSpeedPopout()
+
+            Component.onCompleted: {
+                PopoutService.networkSpeedPopout = networkSpeedPopout;
+            }
+        }
+    }
+
+    LazyLoader {
         id: layoutPopoutLoader
 
         active: false
