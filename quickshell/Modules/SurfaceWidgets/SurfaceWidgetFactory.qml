@@ -65,7 +65,7 @@ Item {
         if (loader.item)
             return loader.item;
 
-        const pairs = [[PopoutService.appDrawerLoader, PopoutService.appDrawerPopout], [PopoutService.batteryPopoutLoader, PopoutService.batteryPopout], [PopoutService.clipboardHistoryPopoutLoader, PopoutService.clipboardHistoryPopout], [PopoutService.controlCenterLoader, PopoutService.controlCenterPopout], [PopoutService.dankDashPopoutLoader, PopoutService.dankDashPopout], [PopoutService.layoutPopoutLoader, PopoutService.layoutPopout], [PopoutService.notificationCenterLoader, PopoutService.notificationCenterPopout], [PopoutService.processListPopoutLoader, PopoutService.processListPopout], [PopoutService.systemUpdateLoader, PopoutService.systemUpdatePopout], [PopoutService.vpnPopoutLoader, PopoutService.vpnPopout], [PopoutService.colorPickerPopoutLoader, PopoutService.colorPickerPopout], [PopoutService.durationPopoutLoader, PopoutService.durationPopout], [PopoutService.powerMenuPopoutLoader, PopoutService.powerMenuPopout]];
+        const pairs = [[PopoutService.appDrawerLoader, PopoutService.appDrawerPopout], [PopoutService.batteryPopoutLoader, PopoutService.batteryPopout], [PopoutService.networkSpeedPopoutLoader, PopoutService.networkSpeedPopout], [PopoutService.clipboardHistoryPopoutLoader, PopoutService.clipboardHistoryPopout], [PopoutService.controlCenterLoader, PopoutService.controlCenterPopout], [PopoutService.dankDashPopoutLoader, PopoutService.dankDashPopout], [PopoutService.layoutPopoutLoader, PopoutService.layoutPopout], [PopoutService.notificationCenterLoader, PopoutService.notificationCenterPopout], [PopoutService.processListPopoutLoader, PopoutService.processListPopout], [PopoutService.systemUpdateLoader, PopoutService.systemUpdatePopout], [PopoutService.vpnPopoutLoader, PopoutService.vpnPopout], [PopoutService.colorPickerPopoutLoader, PopoutService.colorPickerPopout], [PopoutService.durationPopoutLoader, PopoutService.durationPopout], [PopoutService.powerMenuPopoutLoader, PopoutService.powerMenuPopout]];
         for (let i = 0; i < pairs.length; i++) {
             if (loader === pairs[i][0] && pairs[i][1])
                 return pairs[i][1];
@@ -652,7 +652,27 @@ Item {
     Component {
         id: networkComponent
 
-        NetworkMonitor {}
+        NetworkMonitor {
+            id: networkWidget
+            widgetThickness: surfaceContext.widgetThickness
+            barThickness: surfaceContext.thickness
+            axis: surfaceContext.axis
+            section: root.getWidgetSection(parent) || "right"
+            barSpacing: barConfig?.spacing ?? 4
+            barConfig: root.surfaceContext.config
+            popoutTarget: PopoutService.networkSpeedPopoutLoader?.item ?? null
+            parentScreen: surfaceContext.screen
+            widgetData: parent.widgetData
+            onClicked: {
+                root.openWidgetPopout({
+                    loader: PopoutService.networkSpeedPopoutLoader,
+                    widgetItem: networkWidget,
+                    section: root.getWidgetSection(parent) || "right",
+                    triggerSource: "networkSpeed",
+                    mode: "click"
+                });
+            }
+        }
     }
 
     Component {

@@ -10444,5 +10444,17 @@
   },
   "• yyyy - Year (2024)": {
     "• yyyy - Year (2024)": "• yyyy - 年（2024）"
+  },
+  "Download": {
+    "Download": "下载"
+  },
+  "Upload": {
+    "Upload": "上传"
+  },
+  "Sampling…": {
+    "Sampling…": "采样中…"
+  },
+  "No network activity": {
+    "No network activity": "暂无网络活动"
   }
 }
