@@ -15,6 +15,23 @@ Item {
     property real contentPadding: PopoutMetrics.contentPadding
     signal dismissRequested
 
+    // The header sums the listed processes so it always agrees with the rows;
+    // interface counters include loopback and unattributed traffic.
+    readonly property real totalRx: {
+        let sum = 0;
+        const list = NetUsageService.processes || [];
+        for (let i = 0; i < list.length; i++)
+            sum += list[i].rxRate || 0;
+        return sum;
+    }
+    readonly property real totalTx: {
+        let sum = 0;
+        const list = NetUsageService.processes || [];
+        for (let i = 0; i < list.length; i++)
+            sum += list[i].txRate || 0;
+        return sum;
+    }
+
     implicitHeight: contentColumn.implicitHeight + contentPadding * 2
     LayoutMirroring.enabled: I18n.isRtl
     LayoutMirroring.childrenInherit: true
@@ -123,14 +140,14 @@ Item {
                             spacing: Theme.spacingM
 
                             StyledText {
-                                text: "↓ " + Format.formatRate(DgopService.networkRxRate, 1)
+                                text: "↓ " + Format.formatRate(root.totalRx, 1)
                                 font.pixelSize: Theme.fontSizeSmall
                                 color: Theme.info
                                 isMonospace: true
                             }
 
                             StyledText {
-                                text: "↑ " + Format.formatRate(DgopService.networkTxRate, 1)
+                                text: "↑ " + Format.formatRate(root.totalTx, 1)
                                 font.pixelSize: Theme.fontSizeSmall
                                 color: Theme.error
                                 isMonospace: true
