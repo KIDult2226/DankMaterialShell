@@ -11604,5 +11604,17 @@
   },
   "wifi network status, network has a saved profile": {
     "Saved": "已保存"
+  },
+  "Download": {
+    "Download": "下载"
+  },
+  "Upload": {
+    "Upload": "上传"
+  },
+  "Sampling…": {
+    "Sampling…": "采样中…"
+  },
+  "No network activity": {
+    "No network activity": "暂无网络活动"
   }
 }

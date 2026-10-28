@@ -556,6 +556,17 @@ Item {
                 // A row without a listed device (no data yet, an interface down, a drive removed) falls back to its metric's device.
                 const key = rows[row]?.key || shownMetrics[row]?.device || "";
                 const type = rows[row]?.type || SysmonCatalog.typeOf(key);
+                // Network rows open the local per-process dashboard instead of the generic process list.
+                if (type === "net" && PopoutService.networkSpeedPopoutLoader) {
+                    root.openWidgetPopout({
+                        loader: PopoutService.networkSpeedPopoutLoader,
+                        widgetItem: sysmonWidget,
+                        section,
+                        triggerSource: sysmonWidget.triggerKey(row),
+                        mode
+                    });
+                    return;
+                }
                 const style = key ? popoutStyle : "processes";
                 root.openWidgetPopout({
                     loader: PopoutService.processListPopoutLoader,

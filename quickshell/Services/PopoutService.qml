@@ -21,6 +21,8 @@ Singleton {
     property var dankDashPopoutLoader: null
     property var batteryPopout: null
     property var batteryPopoutLoader: null
+    property var networkSpeedPopout: null
+    property var networkSpeedPopoutLoader: null
     property var vpnPopout: null
     property var vpnPopoutLoader: null
     property var colorPickerPopout: null
@@ -126,6 +128,7 @@ Singleton {
             "appDrawer": () => _unloadPopoutNow("appDrawerPopout", "appDrawerLoader"),
             "processList": () => _unloadPopoutNow("processListPopout", "processListPopoutLoader"),
             "battery": () => _unloadPopoutNow("batteryPopout", "batteryPopoutLoader"),
+            "networkSpeed": () => _unloadPopoutNow("networkSpeedPopout", "networkSpeedPopoutLoader"),
             "vpn": () => _unloadPopoutNow("vpnPopout", "vpnPopoutLoader"),
             "colorPicker": () => _unloadPopoutNow("colorPickerPopout", "colorPickerPopoutLoader"),
             "powerMenuPopout": () => _unloadPopoutNow("powerMenuPopout", "powerMenuPopoutLoader"),
@@ -452,6 +455,14 @@ Singleton {
 
     function unloadBattery() {
         _scheduleUnload("battery");
+    }
+
+    function closeNetworkSpeed() {
+        networkSpeedPopout?.close();
+    }
+
+    function unloadNetworkSpeedPopout() {
+        _scheduleUnload("networkSpeed");
     }
 
     function toggleBattery(x, y, width, section, screen) {
