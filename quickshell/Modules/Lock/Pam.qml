@@ -18,6 +18,7 @@ Scope {
     readonly property alias passwd: passwd
     readonly property alias fprint: fprint
     readonly property alias u2f: u2f
+    readonly property alias face: face
     property string lockMessage
     property string state
     property string fprintState
@@ -25,6 +26,17 @@ Scope {
     property bool u2fPending: false
     property string u2fPendingMode
     property string buffer
+
+    // Independent face lane. It never carries a password: the normal password
+    // stack keeps working while a scan runs, and a face rejection only shows a
+    // hint. Readiness is checked through Gaze's HasEnrolledFaces D-Bus method,
+    // which does not open the camera.
+    property bool faceAvailable: false
+    property bool faceConfirming: false
+    property string faceState
+    property string faceMessage
+    property bool faceCancelled: false
+    readonly property bool faceAuthenticating: face.active
 
     // the prompt pam asked for, e.g. "PIN: "
     property string authPromptText: ""
@@ -37,10 +49,75 @@ Scope {
     signal flashMsg
     signal unlockRequested
 
+    function stopFace(): void {
+        faceAutoTimer.stop();
+        faceTimeout.stop();
+        if (face.active)
+            face.abort();
+    }
+
+    function cancelFace(): void {
+        root.faceCancelled = true;
+        root.faceConfirming = false;
+        root.stopFace();
+        faceStateReset.stop();
+        root.faceState = "";
+        root.faceMessage = "";
+    }
+
+    function confirmFace(): void {
+        if (!root.faceConfirming || !face.active || !face.responseRequired)
+            return;
+        root.faceConfirming = false;
+        face.respond("yes");
+        faceTimeout.restart();
+    }
+
+    function queueFace(): void {
+        if (!root.faceAvailable || !root.lockSecured || root.unlockInProgress || root.authBusy || root.u2fPending)
+            return;
+        if (SessionService.preparingForSleep || SessionService.sleepRequested || IdleService.monitorsOff)
+            return;
+        faceAutoTimer.restart();
+    }
+
+    function startFace(): void {
+        if (!root.faceAvailable || !root.lockSecured || root.unlockInProgress || root.authBusy || root.u2fPending)
+            return;
+        if (SessionService.preparingForSleep || SessionService.sleepRequested || IdleService.monitorsOff)
+            return;
+        if (face.active)
+            return;
+        root.faceCancelled = false;
+        root.faceConfirming = false;
+        root.faceState = "scanning";
+        root.faceMessage = "";
+        faceStateReset.stop();
+        if (!face.start()) {
+            root.faceState = "error";
+            root.faceMessage = I18n.tr("Face authentication unavailable");
+            faceStateReset.restart();
+            return;
+        }
+        faceTimeout.restart();
+    }
+
+    function retryFace(): void {
+        if (!root.faceAvailable || root.unlockInProgress || root.authBusy || root.u2fPending)
+            return;
+        root.stopFace();
+        root.faceCancelled = false;
+        root.faceConfirming = false;
+        root.faceState = "";
+        root.faceMessage = "";
+        Qt.callLater(root.startFace);
+    }
+
     function resetAuthFlows(): void {
         passwd.abort();
         fprint.stop();
         u2f.abort();
+        root.cancelFace();
         u2fErrorRetry.running = false;
         u2fPendingTimeout.running = false;
         passwdActiveTimeout.running = false;
@@ -62,6 +139,7 @@ Scope {
 
     // start() runs every auth module before the first prompt (howdy, fprintd), so only on submit
     function submitPassword(): void {
+        root.cancelFace();
         root.responseSubmitted = true;
         if (!passwd.active) {
             passwd.start();
@@ -84,6 +162,7 @@ Scope {
             passwd.abort();
             fprint.stop();
             u2f.abort();
+            root.stopFace();
             u2fErrorRetry.running = false;
             u2fPendingTimeout.running = false;
             root.u2fPending = false;
@@ -459,6 +538,127 @@ Scope {
         }
     }
 
+    Process {
+        id: faceReadyProc
+
+        // HasEnrolledFaces reads the daemon's enrollment index only; unlike
+        // `gaze auth` it never opens the camera while the session is unlocked.
+        command: ["busctl", "--system", "--timeout=2s", "call", "com.gundulabs.Gaze", "/com/gundulabs/Gaze", "com.gundulabs.Gaze", "HasEnrolledFaces", "s", Quickshell.env("USER") || Quickshell.env("LOGNAME") || ""]
+        stdout: StdioCollector {
+            id: faceReadyStdout
+            waitForEnd: true
+        }
+        onExited: exitCode => {
+            root.faceAvailable = exitCode === 0 && String(faceReadyStdout.text || "").trim() === "b true";
+            if (root.lockSecured && root.faceAvailable)
+                root.queueFace();
+        }
+    }
+
+    PamContext {
+        id: face
+
+        config: "gaze-dux-face"
+        configDirectory: Quickshell.shellDir + "/assets/pam"
+        user: Quickshell.env("USER") || Quickshell.env("LOGNAME") || ""
+
+        onResponseRequiredChanged: {
+            if (responseRequired && !root.faceConfirming) {
+                root.faceConfirming = true;
+                root.faceMessage = I18n.tr("Face verified. Press Enter to unlock.");
+                faceTimeout.stop();
+            }
+        }
+
+        onPamMessage: {
+            if (responseRequired) {
+                // auth.require_confirmation_lock_screen: PAM is waiting for
+                // an explicit yes/no. Never answer it automatically.
+                root.faceConfirming = true;
+                root.faceMessage = I18n.tr("Face verified. Press Enter to unlock.");
+                faceTimeout.stop();
+                return;
+            }
+            if (message && message.length > 0)
+                root.faceMessage = message;
+        }
+
+        onCompleted: res => {
+            faceTimeout.stop();
+            root.faceConfirming = false;
+            if (root.faceCancelled) {
+                root.faceCancelled = false;
+                return;
+            }
+            root.faceState = "";
+            if (!root.lockSecured || root.unlockInProgress)
+                return;
+            if (res === PamResult.Success) {
+                root.faceMessage = "";
+                passwd.abort();
+                fprint.stop();
+                // Preserve the U2F "and" policy: face is a primary factor,
+                // not a bypass for a configured second factor.
+                root.proceedAfterPrimaryAuth();
+                return;
+            }
+            if (res === PamResult.Error) {
+                root.faceState = "error";
+                root.faceMessage = I18n.tr("Face authentication error");
+            } else if (res === PamResult.MaxTries) {
+                root.faceState = "max";
+                root.faceMessage = I18n.tr("Face authentication locked out");
+            } else {
+                root.faceState = "fail";
+                root.faceMessage = I18n.tr("Face not recognized - use password");
+            }
+            faceStateReset.restart();
+        }
+
+        onError: error => {
+            root.faceState = "error";
+            root.faceMessage = I18n.tr("Face authentication unavailable");
+            faceStateReset.restart();
+        }
+    }
+
+    Timer {
+        id: faceAutoTimer
+
+        interval: 300
+        repeat: false
+        onTriggered: root.startFace()
+    }
+
+    Timer {
+        id: faceTimeout
+
+        // pam_gaze returns after its own scan timeout; this is the outer guard
+        // so a wedged daemon cannot hold the face lane open forever.
+        interval: 15000
+        repeat: false
+        onTriggered: {
+            root.faceCancelled = true;
+            root.stopFace();
+            root.faceState = "error";
+            root.faceMessage = I18n.tr("Face authentication timed out");
+            faceStateReset.restart();
+        }
+    }
+
+    Timer {
+        id: faceStateReset
+
+        interval: 4000
+        repeat: false
+        onTriggered: {
+            if (root.faceState !== "scanning") {
+                root.faceState = "";
+                root.faceMessage = "";
+            }
+        }
+    }
+
     PamContext {
         id: u2f
 
@@ -664,6 +864,10 @@ Scope {
         root.lockoutAnnouncedThisAttempt = false;
         root.resetAuthFlows();
         root.responseSubmitted = false;
+        root.faceAvailable = false;
+        root.faceCancelled = false;
+        if (!faceReadyProc.running)
+            faceReadyProc.running = true;
         fprint.tries = 0;
         fprint.errorTries = 0;
         if (!SettingsData.lockPamExternallyManaged && !dankshellConfigWatcher.loaded && !userPamWatcher.loaded)
