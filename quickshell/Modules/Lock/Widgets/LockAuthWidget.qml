@@ -49,6 +49,9 @@ Item {
             return;
         failedLength = 0;
         failedHeld = false;
+        // Typing is an explicit decision to use the password; stop the camera
+        // instead of letting a scan race the password prompt.
+        root.pam?.cancelFace();
         lockHost.setInputRevealed(true);
         keyAngle = (passwordBuffer.length * 137.5) % 360;
         if (ring)
@@ -102,6 +105,12 @@ Item {
             return I18n.tr("Too many attempts - locked out");
         if (pamState === "fail")
             return I18n.tr("Incorrect password - try again");
+        if (pam.faceConfirming && pam.faceMessage && pam.faceMessage.length > 0)
+            return pam.faceMessage;
+        if (pam.faceState === "scanning")
+            return I18n.tr("Looking for your face...");
+        if (pam.faceMessage && pam.faceMessage.length > 0)
+            return pam.faceMessage;
         if (pam.fprint.status === "disabled")
             return "";
         if (pam.fprintState === "error")
@@ -723,8 +732,17 @@ Item {
                     }
                     onAllSelectedChanged: allSelected ? passwordDisplay.selectAll() : passwordDisplay.deselect()
                     onAccepted: {
-                        if (!root.demoMode && !root.unlocking && !root.pam.authBusy && !root.pam.u2fPending)
-                            root.pam.submitPassword();
+                        if (root.demoMode || root.unlocking || root.pam.authBusy || root.pam.u2fPending)
+                            return;
+                        if (root.passwordBuffer.length === 0 && (root.pam.faceConfirming ?? false)) {
+                            root.pam.confirmFace();
+                            return;
+                        }
+                        if (root.passwordBuffer.length === 0 && (root.pam.faceAvailable ?? false)) {
+                            root.pam.retryFace();
+                            return;
+                        }
+                        root.pam.submitPassword();
                     }
                     Keys.onPressed: event => handleKey(event)
 
