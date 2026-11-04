@@ -455,4 +455,40 @@ TestCase {
         compare(pam.fprint.status, "stopped");
         verify(!pam.fprint.retrying);
     }
+
+    function faceLockedPam() {
+        const pam = createTemporaryObject(factory, tests);
+        verify(pam !== null);
+        pam.lockSecured = true;
+        pam.faceAvailable = true;
+        pam.startFace();
+        compare(pam.face.active, true);
+        verify(pam.faceAuthenticating);
+        return pam;
+    }
+
+    function test_faceSuccessUnlocks() {
+        const pam = faceLockedPam();
+        pam.face.finish(PamResult.Success);
+        verify(pam.unlockInProgress);
+        verify(!pam.face.active);
+    }
+
+    function test_faceFailureKeepsPasswordAvailable() {
+        const pam = faceLockedPam();
+        pam.face.finish(PamResult.Failed);
+        compare(pam.faceState, "fail");
+        verify(!pam.unlockInProgress);
+        verify(pam.faceMessage.length > 0);
+    }
+
+    function test_faceConfirmationNeedsExplicitYes() {
+        const pam = faceLockedPam();
+        pam.face.responseRequired = true;
+        pam.face.deliverMessage();
+        verify(pam.faceConfirming);
+        pam.confirmFace();
+        compare(pam.face.lastResponse, "yes");
+        verify(!pam.faceConfirming);
+    }
 }

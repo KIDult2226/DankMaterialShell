@@ -1,0 +1,16 @@
+#%PAM-1.0
+# Dedicated face-authentication lane for the Dux lock screen.
+# Same contract as gaze-omarchy-face: only pam_gaze.so can succeed; a missing
+# enrollment, daemon error or PAM_IGNORE falls through to pam_deny. This service
+# never prompts for a password, so the normal password stack stays independent.
+
+auth        requisite                                    pam_nologin.so
+auth        requisite                                    pam_faillock.so preauth
+auth        [success=2 auth_err=ignore default=1]         pam_gaze.so
+auth        [default=die]                                pam_faillock.so authfail
+auth        requisite                                    pam_deny.so
+auth        required                                     pam_faillock.so authsucc
+account     required                                     pam_nologin.so
+account     required                                     pam_unix.so
+password    required                                     pam_deny.so
+session     required                                     pam_permit.so
