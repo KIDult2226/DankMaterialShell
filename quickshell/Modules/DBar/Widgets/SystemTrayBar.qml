@@ -1056,16 +1056,24 @@ BasePill {
         }
     }
 
-    function showForTrayItemAtGlobalPoint(item, gx, gy, triggerWidth, screen, atBottom, vertical, axisObj, byHover) {
-        if (!screen)
+    // Item.mapToGlobal() caches the window origin at surface creation and never follows an output
+    // being moved, so anchors taken from it end up off-screen after a layout change. screenPoint()
+    // derives the origin from the live screen geometry instead.
+    function trayAnchorScreenPoint(anchor, anchorY) {
+        const target = anchor || root.visualContent || root;
+        const surface = BarWidgetService.registrationForItem(target)?.context?.surface ?? BarWidgetService.registrationForItem(root)?.context?.surface;
+        return surface?.screenPoint ? surface.screenPoint(target, 0, anchorY) : null;
+    }
+
+    function showForTrayItemAtScreenPoint(item, anchorPoint, triggerWidth, screen, atBottom, vertical, axisObj, byHover) {
+        if (!screen || !anchorPoint)
             return;
 
         trayMenuState.close();
 
         const barPosition = (axisObj?.edge === "left") ? 2 : ((axisObj?.edge === "right") ? 3 : ((axisObj?.edge === "top") ? 0 : 1));
-        const localPos = Qt.point(gx - (screen.x || 0), gy - (screen.y || 0));
         const tw = triggerWidth || root.width;
-        const pos = SettingsData.getPopupTriggerPosition(localPos, screen, root.barThickness, tw, root.barSpacing, barPosition, root.barConfig);
+        const pos = SettingsData.getPopupTriggerPosition(anchorPoint, screen, root.barThickness, tw, root.barSpacing, barPosition, root.barConfig);
 
         const registration = BarWidgetService.registrationForItem(root);
         if (registration?.context?.owner?.overflowAnchor)
@@ -1092,13 +1100,24 @@ BasePill {
             PopoutManager.requestPopout(root.trayMenuPopout(), undefined, "tray-menu-" + (item?.id ?? ""));
     }
 
+    function showForTrayItemAtGlobalPoint(item, gx, gy, triggerWidth, screen, atBottom, vertical, axisObj, byHover) {
+        if (!screen)
+            return;
+        showForTrayItemAtScreenPoint(item, Qt.point(gx - (screen.x || 0), gy - (screen.y || 0)), triggerWidth, screen, atBottom, vertical, axisObj, byHover);
+    }
+
     function showForTrayItem(item, anchor, screen, atBottom, vertical, axisObj, byHover) {
         if (!screen)
             return;
 
         const anchorY = (vertical && anchor) ? (anchor.height / 2 + root.minTooltipY) : 0;
-        const globalPos = anchor ? anchor.mapToGlobal(0, anchorY) : Qt.point(0, 0);
         const triggerWidth = anchor ? anchor.width : root.width;
+        const anchorPoint = trayAnchorScreenPoint(anchor, anchorY);
+        if (anchorPoint) {
+            showForTrayItemAtScreenPoint(item, anchorPoint, triggerWidth, screen, atBottom, vertical, axisObj, byHover);
+            return;
+        }
+        const globalPos = anchor ? anchor.mapToGlobal(0, anchorY) : Qt.point(0, 0);
         showForTrayItemAtGlobalPoint(item, globalPos.x, globalPos.y, triggerWidth, screen, atBottom, vertical, axisObj, byHover);
     }
 
