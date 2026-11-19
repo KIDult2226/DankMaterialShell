@@ -5,6 +5,7 @@ import Quickshell
 import qs.Common
 import qs.Modals
 import qs.Modules
+import qs.Modules.DBar.Popouts
 import qs.Modules.Dock
 import qs.Modules.Lock
 import qs.Widgets
