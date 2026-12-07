@@ -120,6 +120,7 @@ Singleton {
             return;
         root.osdEnabled = value;
         root._persist();
+        root.scheduleApply();
     }
 
     function setAction(key, action) {
