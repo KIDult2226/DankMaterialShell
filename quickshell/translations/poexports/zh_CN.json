@@ -3219,7 +3219,7 @@
     "Down": "下"
   },
   "Download": {
-    "Download": ""
+    "Download": "下载"
   },
   "Drag": {
     "Drag": "拖拽"
@@ -11080,7 +11080,7 @@
     "Upgrading...": "正在更新…"
   },
   "Upload": {
-    "Upload": ""
+    "Upload": "上传"
   },
   "Uptime": {
     "Uptime": "运行时间"
@@ -12067,16 +12067,151 @@
   "wifi network status, network has a saved profile": {
     "Saved": "已保存"
   },
-  "Download": {
-    "Download": "下载"
-  },
-  "Upload": {
-    "Upload": "上传"
-  },
   "Sampling…": {
     "Sampling…": "采样中…"
   },
   "No network activity": {
     "No network activity": "暂无网络活动"
+  },
+  "Announce the gesture and its action in a short on-screen display": {
+    "Announce the gesture and its action in a short on-screen display": "在屏幕中央短暂显示手势及其动作"
+  },
+  "Apply to niri": {
+    "Apply to niri": "应用到 niri"
+  },
+  "Auto-rotate screen": {
+    "Auto-rotate screen": "自动旋转屏幕"
+  },
+  "Changes are applied automatically. Writes %1": {
+    "Changes are applied automatically. Writes %1": "更改会自动应用，写入 %1"
+  },
+  "Close window": {
+    "Close window": "关闭窗口"
+  },
+  "Consume window into column": {
+    "Consume window into column": "并入列"
+  },
+  "Could not change auto-rotate": {
+    "Could not change auto-rotate": "无法更改自动旋转"
+  },
+  "Could not write the niri gesture config": {
+    "Could not write the niri gesture config": "无法写入 niri 手势配置"
+  },
+  "Edge swipes and multi-finger gestures on the touchscreen": {
+    "Edge swipes and multi-finger gestures on the touchscreen": "触摸屏的边缘滑动与多指手势"
+  },
+  "Edge swipes, multi-finger taps": {
+    "Edge swipes, multi-finger taps": "边缘滑动、多指点按"
+  },
+  "Enable touch gestures": {
+    "Enable touch gestures": "启用手势"
+  },
+  "Expel window from column": {
+    "Expel window from column": "移出列"
+  },
+  "Focus column left": {
+    "Focus column left": "聚焦左列"
+  },
+  "Focus column right": {
+    "Focus column right": "聚焦右列"
+  },
+  "Focus window down": {
+    "Focus window down": "聚焦下方窗口"
+  },
+  "Focus window up": {
+    "Focus window up": "聚焦上方窗口"
+  },
+  "Focus workspace above": {
+    "Focus workspace above": "聚焦上方工作区"
+  },
+  "Focus workspace below": {
+    "Focus workspace below": "聚焦下方工作区"
+  },
+  "Fullscreen window": {
+    "Fullscreen window": "全屏"
+  },
+  "Hold and drag": {
+    "Hold and drag": "长按拖动"
+  },
+  "Hold down": {
+    "Hold down": "向下拖动"
+  },
+  "Hold left": {
+    "Hold left": "向左拖动"
+  },
+  "Hold right": {
+    "Hold right": "向右拖动"
+  },
+  "Hold up": {
+    "Hold up": "向上拖动"
+  },
+  "Horizontal swipe resizes columns": {
+    "Horizontal swipe resizes columns": "横向滑动调整列宽"
+  },
+  "Maximize column": {
+    "Maximize column": "最大化列"
+  },
+  "Move column left": {
+    "Move column left": "列左移"
+  },
+  "Move column right": {
+    "Move column right": "列右移"
+  },
+  "Move to workspace above": {
+    "Move to workspace above": "移到上方工作区"
+  },
+  "Move to workspace below": {
+    "Move to workspace below": "移到下方工作区"
+  },
+  "Multi-finger gestures": {
+    "Multi-finger gestures": "多指手势"
+  },
+  "Runs the niri-rotate service so the tablet display follows the accelerometer": {
+    "Runs the niri-rotate service so the tablet display follows the accelerometer": "运行 niri-rotate 服务，让屏幕跟随加速度计旋转"
+  },
+  "Runs when a tap follows another tap": {
+    "Runs when a tap follows another tap": "在连续点按的第二次触发"
+  },
+  "Screen edges": {
+    "Screen edges": "屏幕边缘"
+  },
+  "Show gesture feedback": {
+    "Show gesture feedback": "显示手势提示"
+  },
+  "Swipe down": {
+    "Swipe down": "下滑"
+  },
+  "Swipe from the bottom edge": {
+    "Swipe from the bottom edge": "从下边缘滑动"
+  },
+  "Swipe from the left edge": {
+    "Swipe from the left edge": "从左边缘滑动"
+  },
+  "Swipe from the right edge": {
+    "Swipe from the right edge": "从右边缘滑动"
+  },
+  "Swipe from the top edge": {
+    "Swipe from the top edge": "从上边缘滑动"
+  },
+  "Swipe up": {
+    "Swipe up": "上滑"
+  },
+  "Three-finger tap": {
+    "Three-finger tap": "三指点按"
+  },
+  "Three-finger tap again": {
+    "Three-finger tap again": "再次三指点按"
+  },
+  "Toggle overview": {
+    "Toggle overview": "切换概览"
+  },
+  "Touch gestures": {
+    "Touch gestures": "触摸手势"
+  },
+  "Touch gestures need niri with touchscreen gesture support. The settings are still saved.": {
+    "Touch gestures need niri with touchscreen gesture support. The settings are still saved.": "触摸手势需要支持触屏手势的 niri；设置仍会保存。"
+  },
+  "Windowed fullscreen": {
+    "Windowed fullscreen": "窗口化全屏"
   }
 }
