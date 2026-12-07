@@ -782,6 +782,7 @@ BasePill {
                 onReleased: mouse => {
                     longPressTimer.stop();
                     const wasDragging = dragHandler.dragging;
+                    const wasLongPressing = dragHandler.longPressing;
                     if (wasDragging)
                         root.finishMainDrag();
 
@@ -794,6 +795,12 @@ BasePill {
 
                     if (!delegateRoot.trayItem)
                         return;
+                    if (wasLongPressing && delegateRoot.trayItem.hasMenu) {
+                        if (root.useOverflowPopup)
+                            root.menuOpen = false;
+                        root.showForTrayItem(delegateRoot.trayItem, visualContent, parentScreen, root.isAtBottom, root.isVerticalOrientation, root.axis);
+                        return;
+                    }
                     if (!delegateRoot.trayItem.onlyMenu) {
                         root.endBarHover();
                         delegateRoot.trayItem.activate();
