@@ -22,7 +22,7 @@ Item {
     property Item popupAboveItem: null
     property Item focusReturnTarget: null
     property var transientSurfaceTracker: null
-    readonly property bool hasAppCategories: section?.id === "apps" && (controller?.appCategories?.length ?? 0) > 0
+    readonly property bool hasAppCategories: (section?.id === "apps" || section?.appGroupLead === true) && (controller?.appCategories?.length ?? 0) > 0
     readonly property var viewModes: [
         {
             mode: "list",
@@ -102,7 +102,7 @@ Item {
             StyledText {
                 anchors.verticalCenter: parent.verticalCenter
                 width: Math.min(implicitWidth, labelArea.width - (labelContent._iconSpaceReserved ? Theme.iconSizeSmall + Theme.spacingS : 0) - (chevron.visible ? chevron.width + Theme.spacingS : 0))
-                text: root.hasAppCategories ? root.categoryLabel : (root.section?.title ?? "")
+                text: root.section?.id === "apps" ? root.categoryLabel : (root.section?.title ?? "")
                 font.pixelSize: Theme.fontSizeSmall
                 font.weight: Theme.fontWeightMedium
                 color: Theme.primary

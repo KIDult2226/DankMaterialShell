@@ -32,6 +32,22 @@ Item {
     property bool _selectionMotionReady: false
     property var transientSurfaceTracker: null
     readonly property bool _bottomSectionHeaderActive: leadingSectionHeaderAtBottom && (controller?.sections?.length ?? 0) > 0
+    readonly property var _alphabetLetters: {
+        var sections = root.controller?.sections ?? [];
+        var letters = [];
+        for (var i = 0; i < sections.length; i++) {
+            if (!root.controller?.isAppLetterSectionId(sections[i].id))
+                continue;
+            var letter = sections[i].id.substring(5);
+            if (letters.indexOf(letter) === -1)
+                letters.push(letter);
+        }
+        return letters;
+    }
+    readonly property string _stickyAlphabetLetter: root.controller?.appSectionLetter(stickyHeader.stickyHeaderSection?.id ?? "") ?? ""
+    property string _pressedAlphabetLetter: ""
+    readonly property string activeAlphabetLetter: root._pressedAlphabetLetter !== "" ? root._pressedAlphabetLetter : root._stickyAlphabetLetter
+    readonly property bool _alphabetVisible: root._alphabetLetters.length > 1 && !(root.controller?.searchQuery ?? "") && !root._dragActive && !root._folderPopupShown && root._visualModel.height > listClip.height + 1
 
     readonly property real contentHeight: _visualModel.height
     readonly property int _densityLevel: Theme.densityLevel
@@ -213,7 +229,8 @@ Item {
     function _dropTargetFor(hit) {
         const target = hit?.entry?.item;
         const action = AppFolders.dropAction(_dragItem, target);
-        if (!action || (action === "move" && hit.sectionId !== "apps"))
+        const appsSection = hit && root.controller?.isAppGroupSectionId(hit.sectionId) && hit.sectionId !== root.controller?.recentSectionId;
+        if (!action || (action === "move" && !appsSection))
             return null;
         return target;
     }
@@ -462,6 +479,7 @@ Item {
         }
         function onSearchModeChanged() {
             root._resetDrag();
+            root._pressedAlphabetLetter = "";
             root._visualModel = {
                 rows: [],
                 indexMap: {},
@@ -488,6 +506,21 @@ Item {
                 return;
             }
         }
+    }
+
+    function scrollToAppLetter(letter) {
+        const sectionId = "apps:" + letter;
+        for (var i = 0; i < _visualRows.length; i++) {
+            const row = _visualRows[i];
+            if (row.sectionId !== sectionId)
+                continue;
+            if (row.type === "spacer")
+                continue;
+            // The leading header can live in the bottom header strip instead of the rows.
+            mainListView.positionViewAtIndex(i, ListView.Beginning);
+            return true;
+        }
+        return false;
     }
 
     function ensureVisible(index) {
@@ -938,6 +971,26 @@ Item {
         canCollapse: root.controller?.canCollapseSection(section?.id ?? "") ?? false
         popupAbove: true
         transientSurfaceTracker: root.transientSurfaceTracker
+    }
+
+    AlphabetIndex {
+        id: alphabetIndex
+        anchors.right: parent.right
+        anchors.rightMargin: Theme.spacingXS
+        anchors.verticalCenter: parent.verticalCenter
+        width: implicitWidth
+        height: Math.min(implicitHeight, Math.max(0, root.height - LauncherMetrics.sectionBand * 2))
+        z: 101
+        visible: root._alphabetVisible
+        letters: root._alphabetLetters
+        activeLetter: root.activeAlphabetLetter
+        onLetterActivated: letter => {
+            root._pressedAlphabetLetter = letter;
+            root.scrollToAppLetter(letter);
+        }
+        onInteractionFinished: Qt.callLater(() => {
+            root._pressedAlphabetLetter = "";
+        })
     }
 
     Loader {

@@ -124,6 +124,52 @@ function scoreItems(items, query, getFrecencyFn) {
     return scored;
 }
 
+const appLetterOrder = "ABCDEFGHIJKLMNOPQRSTUVWXYZ#";
+
+function appLetterKey(name) {
+    var first = String(name || "").trim().charAt(0).toUpperCase();
+    return first >= "A" && first <= "Z" ? first : "#";
+}
+
+// Splits the empty-query applications into per-initial sections, ordered A-Z with "#" last.
+function appLetterSections(items, baseSection, sortAlphabetically) {
+    var groups = Object.create(null);
+    var basePriority = baseSection?.priority ?? 2;
+
+    for (var i = 0; i < items.length; i++) {
+        var key = appLetterKey(items[i].name);
+        var group = groups[key];
+        if (!group) {
+            group = groups[key] = {
+                id: "apps:" + key,
+                title: key,
+                icon: "apps",
+                iconVisible: false,
+                letterKey: key,
+                priority: basePriority + appLetterOrder.indexOf(key) * 0.001,
+                items: [],
+                collapsed: false,
+                flatStartIndex: 0
+            };
+        }
+        group.items.push(items[i]);
+    }
+
+    var result = [];
+    for (var l = 0; l < appLetterOrder.length; l++) {
+        var letter = appLetterOrder.charAt(l);
+        if (!groups[letter])
+            continue;
+        if (sortAlphabetically) {
+            groups[letter].items.sort(function (a, b) {
+                return (a.name || "").localeCompare(b.name || "");
+            });
+        }
+        result.push(groups[letter]);
+    }
+    return result;
+}
+
 function groupBySection(scoredItems, sectionOrder, sortAlphabetically, maxPerSection) {
     var sections = {};
     var result = [];

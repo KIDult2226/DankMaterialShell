@@ -39,6 +39,7 @@ Item {
     property int gridColumns: SettingsData.appLauncherGridColumns
     property int iconColumns: SettingsData.appLauncherIconColumns
     property int viewModeVersion: 0
+    readonly property int recentAppLimit: 8
     property string viewModeContext: "spotlight"
     property bool forceLinearNavigation: false
     property bool explicitQuerySession: false
@@ -474,7 +475,27 @@ Item {
         return sectionId === "dmenu" || (sectionId?.indexOf("dmenu:") === 0);
     }
 
+    readonly property string recentSectionId: "recent"
+
+    function isAppLetterSectionId(sectionId) {
+        return typeof sectionId === "string" && sectionId.indexOf("apps:") === 0;
+    }
+
+    function isAppGroupSectionId(sectionId) {
+        return sectionId === "apps" || sectionId === root.recentSectionId || isAppLetterSectionId(sectionId);
+    }
+
+    function appSectionLetter(sectionId) {
+        return isAppLetterSectionId(sectionId) ? sectionId.substring(5) : "";
+    }
+
+    // Every app group shares the "apps" view mode, so switching any header switches the pane.
+    function canonicalSectionViewId(sectionId) {
+        return (sectionId === root.recentSectionId || isAppLetterSectionId(sectionId)) ? "apps" : sectionId;
+    }
+
     function getSectionViewMode(sectionId) {
+        sectionId = canonicalSectionViewId(sectionId);
         if (sectionId === "browse_plugins")
             return "list";
         if (dmenuView && _isDmenuSectionId(sectionId))
@@ -503,6 +524,7 @@ Item {
     }
 
     function setSectionViewMode(sectionId, mode) {
+        sectionId = canonicalSectionViewId(sectionId);
         if (sectionId === "browse_plugins")
             return;
         if (sectionViewPreference(sectionId)?.enforced)
@@ -527,7 +549,18 @@ Item {
         viewModeChanged(sectionId, mode);
     }
 
+    function _isAppGroupLeadSection(sectionId) {
+        for (var i = 0; i < sections.length; i++) {
+            if (sections[i].id === sectionId)
+                return sections[i].appGroupLead === true;
+        }
+        return false;
+    }
+
     function canChangeSectionViewMode(sectionId) {
+        if (isAppLetterSectionId(sectionId) && !_isAppGroupLeadSection(sectionId))
+            return false;
+        sectionId = canonicalSectionViewId(sectionId);
         if (sectionId === "browse_plugins" || _isDmenuSectionId(sectionId))
             return false;
         if (sectionViewPreference(sectionId)?.enforced)
@@ -1205,6 +1238,7 @@ Item {
                 activePluginCategories = [];
                 activePluginCategory = "";
                 clearActivePluginViewPreference();
+                diskSections = _groupAppsSections(diskSections);
                 for (var i = 0; i < diskSections.length; i++) {
                     if (collapsedSections[diskSections[i].id] !== undefined)
                         diskSections[i].collapsed = collapsedSections[diskSections[i].id];
@@ -1435,9 +1469,9 @@ Item {
                     sections = modeCache.sections;
                     flatModel = modeCache.flatModel;
                 } else {
-                    var appSectionIds = ["favorites", "apps"];
+                    var appSectionIds = ["recent", "favorites", "apps"];
                     var newSections = cachedSections.filter(function (s) {
-                        return appSectionIds.indexOf(s.id) !== -1;
+                        return appSectionIds.indexOf(s.id) !== -1 || isAppLetterSectionId(s.id);
                     }).map(function (s) {
                         var copy = Object.assign({}, s, {
                             items: s.items ? s.items.slice() : []
@@ -1446,6 +1480,7 @@ Item {
                             copy.collapsed = collapsedSections[s.id];
                         return copy;
                     });
+                    newSections = _groupAppsSections(newSections);
                     _applyHighlights(newSections, "");
                     flatModel = Scorer.flattenSections(newSections);
                     sections = newSections;
@@ -1480,6 +1515,8 @@ Item {
             var sortAlpha = !searchQuery && SettingsData.sortAppsAlphabetically;
             var newSections = Scorer.groupBySection(scoredItems, buildDynamicSectionDefs(allItems), sortAlpha, searchQuery ? 50 : 500);
             _placeFolders(newSections, allItems);
+            if (!searchQuery && !isCategoryFiltered)
+                newSections = _groupAppsSections(newSections);
 
             for (var sid in collapsedSections) {
                 for (var i = 0; i < newSections.length; i++) {
@@ -1596,6 +1633,8 @@ Item {
         var sortAlpha = !searchQuery && SettingsData.sortAppsAlphabetically;
         var newSections = Scorer.groupBySection(scoredItems, dynamicDefs, sortAlpha, searchQuery ? 50 : 500);
         _placeFolders(newSections, allItems);
+        if (!searchQuery)
+            newSections = _groupAppsSections(newSections);
 
         if (currentVersion !== _searchVersion) {
             isSearching = false;
@@ -1743,6 +1782,8 @@ Item {
         var sortAlpha = !searchQuery && SettingsData.sortAppsAlphabetically;
         var newSections = Scorer.groupBySection(scoredItems, dynamicDefs, sortAlpha, searchQuery ? 50 : 500);
         _placeFolders(newSections, allItems);
+        if (!searchQuery && !pluginFilter)
+            newSections = _groupAppsSections(newSections);
 
         for (var i = 0; i < newSections.length; i++) {
             var sid = newSections[i].id;
@@ -1957,11 +1998,152 @@ Item {
         }
     }
 
+    function _rankedUsageIndex() {
+        var ranked = AppUsageHistoryData.getRankedApps() || [];
+        var index = Object.create(null);
+        for (var i = 0; i < ranked.length; i++) {
+            var entry = ranked[i];
+            if (!entry.id || !entry.usageCount)
+                continue;
+            index[entry.id] = entry;
+            if (entry.id.endsWith(".desktop"))
+                index[entry.id.substring(0, entry.id.length - 8)] = entry;
+            else
+                index[entry.id + ".desktop"] = entry;
+        }
+        return index;
+    }
+
+    function _buildRecentSection(appItems, pinnedIds) {
+        var usageIndex = _rankedUsageIndex();
+        var candidates = [];
+        var seen = Object.create(null);
+        for (var i = 0; i < appItems.length; i++) {
+            var item = appItems[i];
+            if (item.type !== "app" || !item.id || pinnedIds[item.id] || seen[item.id] || !usageIndex[item.id])
+                continue;
+            seen[item.id] = true;
+            candidates.push({
+                item: item,
+                usage: usageIndex[item.id]
+            });
+        }
+        candidates.sort(function (a, b) {
+            if (a.usage.usageCount !== b.usage.usageCount)
+                return b.usage.usageCount - a.usage.usageCount;
+            return (b.usage.lastUsed || 0) - (a.usage.lastUsed || 0);
+        });
+
+        var items = [];
+        for (var c = 0; c < candidates.length && items.length < root.recentAppLimit; c++)
+            items.push(candidates[c].item);
+        if (items.length === 0)
+            return null;
+
+        return {
+            id: root.recentSectionId,
+            title: I18n.tr("Most used apps", "launcher section title, apps ranked by usage"),
+            icon: "history",
+            priority: 0.5,
+            items: items,
+            collapsed: false,
+            flatStartIndex: 0,
+            appGroupLead: true
+        };
+    }
+
+    // Empty-query layout: frequently used apps first, then one section per initial letter.
+    // Search keeps a single relevance-ordered apps section.
+    function _groupAppsSections(sectionsData) {
+        var appsIndex = -1;
+        for (var i = 0; i < sectionsData.length; i++) {
+            if (sectionsData[i].id === "apps") {
+                appsIndex = i;
+                break;
+            }
+        }
+        if (appsIndex === -1)
+            return _refreshAppGroupFlags(sectionsData);
+
+        var appItems = sectionsData[appsIndex].items || [];
+        var pinnedIds = Object.create(null);
+        for (var p = 0; p < sectionsData.length; p++) {
+            if (sectionsData[p].id !== "favorites")
+                continue;
+            var pinned = sectionsData[p].items || [];
+            for (var q = 0; q < pinned.length; q++)
+                pinnedIds[pinned[q].id] = true;
+        }
+
+        var recentSection = _buildRecentSection(appItems, pinnedIds);
+        var recentIds = Object.create(null);
+        if (recentSection) {
+            for (var r = 0; r < recentSection.items.length; r++)
+                recentIds[recentSection.items[r].id] = true;
+        }
+
+        var remaining = [];
+        for (var k = 0; k < appItems.length; k++) {
+            if (!recentIds[appItems[k].id])
+                remaining.push(appItems[k]);
+        }
+
+        var replacement = [];
+        if (remaining.length > 0)
+            replacement = Scorer.appLetterSections(remaining, sectionsData[appsIndex], SettingsData.sortAppsAlphabetically);
+        if (replacement.length === 0 && !recentSection)
+            return _refreshAppGroupFlags(sectionsData);
+
+        var result = [];
+        for (var s = 0; s < sectionsData.length; s++) {
+            if (s === appsIndex) {
+                for (var l = 0; l < replacement.length; l++)
+                    result.push(replacement[l]);
+            } else if (!(recentSection && sectionsData[s].id === root.recentSectionId)) {
+                result.push(sectionsData[s]);
+            }
+        }
+        if (recentSection)
+            result.unshift(recentSection);
+
+        return _refreshAppGroupFlags(result);
+    }
+
+    function _refreshAppGroupFlags(sectionsData) {
+        var lead = null;
+        for (var i = 0; i < sectionsData.length; i++) {
+            var section = sectionsData[i];
+            if (!isAppLetterSectionId(section.id) && section.id !== root.recentSectionId)
+                continue;
+            if (isAppLetterSectionId(section.id))
+                section.iconVisible = false;
+            if (!lead)
+                lead = section;
+        }
+        for (var j = 0; j < sectionsData.length; j++) {
+            var target = sectionsData[j];
+            if (isAppLetterSectionId(target.id) || target.id === root.recentSectionId)
+                target.appGroupLead = target === lead;
+        }
+        return sectionsData;
+    }
+
     function appsSlotOf(flatIndex) {
         var entry = flatModel[flatIndex];
-        if (!entry || entry.isHeader || entry.sectionId !== "apps")
+        if (!entry || entry.isHeader || !isAppGroupSectionId(entry.sectionId) || entry.sectionId === root.recentSectionId)
             return -1;
-        return entry.indexInSection;
+        // Slots address the flat apps list, so count the app entries across the letter groups.
+        var slot = 0;
+        for (var i = 0; i < flatModel.length; i++) {
+            var current = flatModel[i];
+            if (current.isHeader || !isAppGroupSectionId(current.sectionId) || current.sectionId === root.recentSectionId)
+                continue;
+            if (i === flatIndex)
+                return slot;
+            if (current.item?.type !== "folder")
+                slot++;
+        }
+        return -1;
     }
 
     function moveLauncherFolder(folderId, targetFlatIndex) {
