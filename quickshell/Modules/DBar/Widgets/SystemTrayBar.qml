@@ -149,6 +149,8 @@ BasePill {
     readonly property var allSortedTrayItemKeys: allSortedTrayItems.map(item => getTrayItemKey(item))
     readonly property var visibleSortedTrayItems: allSortedTrayItems.filter(item => !root.isTrayIdHidden(root.getTrayItemKey(item)))
     readonly property int automaticVisibleItemLimit: {
+        if (root._swipeExpanded)
+            return root.visibleSortedTrayItems.length;
         if (!root.useAutomaticOverflow)
             return root.visibleSortedTrayItems.length;
 
@@ -391,6 +393,8 @@ BasePill {
     property bool menuOpen: false
     property bool _swipeConsumedClick: false
     property bool _traySwipeDown: false
+    // Swiping down expands the tray pill inline to show every tray item; swipe again to collapse.
+    property bool _swipeExpanded: false
     readonly property int swipeThreshold: 22
 
     function _openOverflowAt(triggerItem) {
@@ -403,14 +407,7 @@ BasePill {
     }
 
     function openTrayOverflowFromSwipe() {
-        if (!root.hasHiddenItems)
-            return;
-        if (!root.useOverflowPopup) {
-            root.menuOpen = true;
-            return;
-        }
-        if (!root.menuOpen)
-            root._openOverflowAt(root);
+        root._swipeExpanded = !root._swipeExpanded;
     }
 
     readonly property real overflowRawWidth: {
