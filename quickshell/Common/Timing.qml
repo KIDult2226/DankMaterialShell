@@ -13,6 +13,6 @@ DCommon.TimingTokens {
     // return activity must follow this much stillness (and lock time) to arm a face scan at lock
     readonly property int lockActivityReturnMs: 2000
     readonly property int lockActivityMaxAttempts: 3
-    readonly property int longPress: 400
+    readonly property int longPress: 500
     readonly property int mediaPlaybackHold: 3000
 }
