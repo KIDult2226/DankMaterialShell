@@ -1498,6 +1498,12 @@ Item {
 
                     delegate: BreakWarningOSD {}
                 }
+
+                Variants {
+                    model: (CompositorService.isNiri && TouchGestureService.osdEnabled) ? SettingsData.getFilteredScreens("osd") : []
+
+                    delegate: GestureOSD {}
+                }
             }
         }
     }
