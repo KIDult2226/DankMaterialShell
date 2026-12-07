@@ -12213,5 +12213,17 @@
   },
   "Windowed fullscreen": {
     "Windowed fullscreen": "窗口化全屏"
+  },
+  "Auto-rotate": {
+    "Auto-rotate": "自动旋转"
+  },
+  "Follow the accelerometer": {
+    "Follow the accelerometer": "跟随加速度计旋转"
+  },
+  "Three-finger swipe down": {
+    "Three-finger swipe down": "三指下滑"
+  },
+  "Three-finger swipe up": {
+    "Three-finger swipe up": "三指上滑"
   }
 }
