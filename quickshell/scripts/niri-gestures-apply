@@ -146,23 +146,23 @@ resolve_wrapper() {
 
 action_label() {
     case $1 in
-    maximize-column) label='Maximize column' icon=open_in_full ;;
-    toggle-overview) label='Toggle overview' icon=grid_view ;;
-    close-window) label='Close window' icon=close ;;
-    fullscreen-window) label='Fullscreen window' icon=fullscreen ;;
-    toggle-windowed-fullscreen) label='Windowed fullscreen' icon=fullscreen ;;
-    move-column-left) label='Move column left' icon=arrow_back ;;
-    move-column-right) label='Move column right' icon=arrow_forward ;;
-    move-window-to-workspace-up) label='Move to workspace above' icon=arrow_upward ;;
-    move-window-to-workspace-down) label='Move to workspace below' icon=arrow_downward ;;
-    focus-column-left) label='Focus column left' icon=arrow_back ;;
-    focus-column-right) label='Focus column right' icon=arrow_forward ;;
-    focus-workspace-up) label='Focus workspace above' icon=arrow_upward ;;
-    focus-workspace-down) label='Focus workspace below' icon=arrow_downward ;;
-    focus-window-up) label='Focus window up' icon=arrow_upward ;;
-    focus-window-down) label='Focus window down' icon=arrow_downward ;;
-    consume-window-into-column) label='Consume window into column' icon=join_inner ;;
-    expel-window-from-column) label='Expel window from column' icon=call_split ;;
+    maximize-column) label='最大化列' icon=open_in_full ;;
+    toggle-overview) label='切换概览' icon=grid_view ;;
+    close-window) label='关闭窗口' icon=close ;;
+    fullscreen-window) label='全屏' icon=fullscreen ;;
+    toggle-windowed-fullscreen) label='窗口化全屏' icon=fullscreen ;;
+    move-column-left) label='列左移' icon=arrow_back ;;
+    move-column-right) label='列右移' icon=arrow_forward ;;
+    move-window-to-workspace-up) label='移到上方工作区' icon=arrow_upward ;;
+    move-window-to-workspace-down) label='移到下方工作区' icon=arrow_downward ;;
+    focus-column-left) label='聚焦左列' icon=arrow_back ;;
+    focus-column-right) label='聚焦右列' icon=arrow_forward ;;
+    focus-workspace-up) label='聚焦上方工作区' icon=arrow_upward ;;
+    focus-workspace-down) label='聚焦下方工作区' icon=arrow_downward ;;
+    focus-window-up) label='聚焦上方窗口' icon=arrow_upward ;;
+    focus-window-down) label='聚焦下方窗口' icon=arrow_downward ;;
+    consume-window-into-column) label='并入列' icon=join_inner ;;
+    expel-window-from-column) label='移出列' icon=call_split ;;
     *) label=$1 icon=gesture ;;
     esac
 }
