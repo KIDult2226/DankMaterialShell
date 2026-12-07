@@ -6,3 +6,5 @@
 	path = dux-qt-runtime
 	url = https://github.com/duxlabs-dev/dux-qt-runtime.git
 	branch = master
+[submodule "dux-qml-common"]
+	url = file:///home/kidult226/.config/aur-local/dux-qml-common.git

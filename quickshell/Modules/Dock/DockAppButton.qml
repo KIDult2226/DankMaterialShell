@@ -242,7 +242,7 @@ Item {
         interval: Timing.longPress
         repeat: false
         onTriggered: {
-            if (appData && appData.isPinned) {
+            if (appData) {
                 longPressing = true;
             }
         }
@@ -272,7 +272,7 @@ Item {
         acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
         property bool mouseDrag: false
         onPressed: mouse => {
-            if (mouse.button === Qt.LeftButton && appData && appData.isPinned) {
+            if (mouse.button === Qt.LeftButton && appData) {
                 mouseDrag = !!root.dockApps?.mixedStrip && mouse.source === Qt.MouseEventNotSynthesized;
                 dragStartPos = Qt.point(mouse.x, mouse.y);
                 longPressTimer.start();
@@ -295,10 +295,16 @@ Item {
                 dockApps.finishDrag(originalIndex, dockApps.dropTarget(targetIndex));
             }
 
+            const wasLongPressing = longPressing;
             root.cancelDrag();
 
             if (wasDragging || !contains(Qt.point(mouse.x, mouse.y)))
                 return;
+
+            if (wasLongPressing) {
+                root.showContextMenu();
+                return;
+            }
 
             handleLeftClick();
         }

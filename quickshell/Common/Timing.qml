@@ -10,6 +10,6 @@ DCommon.TimingTokens {
     readonly property int pamActiveTimeout: 15000
     // pre-prompt modules (face scans) run their own budgets inside start(), before any prompt
     readonly property int pamScanTimeout: 65000
-    readonly property int longPress: 400
+    readonly property int longPress: 500
     readonly property int mediaPlaybackHold: 3000
 }
