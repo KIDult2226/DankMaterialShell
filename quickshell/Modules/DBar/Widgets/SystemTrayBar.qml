@@ -347,7 +347,7 @@ BasePill {
         }
     }
 
-    scale: swipeHandler.active && root._swipeDistance > 0 ? 0.96 : 1
+    scale: root._traySwipeDown ? 0.96 : 1
 
     Behavior on scale {
         enabled: !Theme.reduceMotion
@@ -381,11 +381,8 @@ BasePill {
     readonly property string effectiveShadowDirection: Theme.elevationLightDirection === "autoBar" ? autoBarShadowDirection : Theme.elevationLightDirection
 
     property bool menuOpen: false
-    property bool _swipeEngaged: false
     property bool _swipeConsumedClick: false
-    // A decided long press owns the pointer for reordering, not the swipe.
-    property bool _trayReorderHeld: false
-    property real _swipeDistance: 0
+    property bool _traySwipeDown: false
     readonly property int swipeThreshold: 22
 
     function _openOverflowAt(triggerItem) {
@@ -497,42 +494,6 @@ BasePill {
         }
     }
 
-    DragHandler {
-        id: swipeHandler
-
-        target: null
-        enabled: !root.editingBar && !root._trayReorderHeld
-        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchScreen | PointerDevice.TouchPad | PointerDevice.Stylus
-        acceptedButtons: Qt.LeftButton
-        dragThreshold: root.swipeThreshold
-        // Horizontal-dominant drags must not become swipes; the release check ignores upward travel.
-        xAxis.enabled: false
-        // Left-button drags on a tray icon belong to this handler; taps stay with the tray MouseAreas.
-        grabPermissions: PointerHandler.CanTakeOverFromItems | PointerHandler.ApprovesCancellation
-
-        onCentroidChanged: {
-            if (active)
-                root._swipeDistance = centroid.scenePosition.y - centroid.scenePressPosition.y;
-        }
-
-        onActiveChanged: {
-            if (active) {
-                root._swipeEngaged = true;
-                root._swipeDistance = centroid.scenePosition.y - centroid.scenePressPosition.y;
-                return;
-            }
-            if (!root._swipeEngaged)
-                return;
-            root._swipeEngaged = false;
-            if (root._swipeDistance < root.swipeThreshold)
-                return;
-            // Defensive: a synthesized touch click could still reach the tray MouseAreas; skip it.
-            root._swipeConsumedClick = true;
-            Qt.callLater(() => root._swipeConsumedClick = false);
-            root.openTrayOverflowFromSwipe();
-        }
-    }
-
     content: Component {
         Item {
             readonly property var layoutItem: layoutLoader.item
@@ -610,8 +571,17 @@ BasePill {
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
+                        property real _swipePressY: 0
                         onPressed: mouse => {
+                            _swipePressY = mouse.y;
                             caretRipple.trigger(mouse.x, mouse.y);
+                        }
+                        onReleased: mouse => {
+                            if (mouse.button === Qt.LeftButton && mouse.y - _swipePressY > root.swipeThreshold) {
+                                root._swipeConsumedClick = true;
+                                Qt.callLater(() => root._swipeConsumedClick = false);
+                                root.openTrayOverflowFromSwipe();
+                            }
                         }
                         onClicked: {
                             if (root._swipeConsumedClick)
@@ -784,10 +754,9 @@ BasePill {
                     interval: Timing.longPress
                     repeat: false
                     onTriggered: {
-                        if (root._swipeEngaged)
+                        if (root._traySwipeDown)
                             return;
                         dragHandler.longPressing = true;
-                        root._trayReorderHeld = true;
                     }
                 }
             }
@@ -841,19 +810,34 @@ BasePill {
                 hoverEnabled: true
                 acceptedButtons: Qt.LeftButton | Qt.RightButton
                 cursorShape: dragHandler.longPressing ? Qt.DragMoveCursor : Qt.PointingHandCursor
+                property real _swipePressY: 0
+                property bool _swipeDown: false
 
                 onPressed: mouse => {
                     const pos = mapToItem(visualContent, mouse.x, mouse.y);
                     itemRipple.trigger(pos.x, pos.y);
                     root.cancelHoverOnPress(mouse);
                     if (mouse.button === Qt.LeftButton) {
-                        root._trayReorderHeld = false;
+                        _swipeDown = false;
+                        _swipePressY = mouse.y;
                         dragHandler.dragStartPos = Qt.point(mouse.x, mouse.y);
                         longPressTimer.start();
                     }
                 }
 
                 onReleased: mouse => {
+                    if (_swipeDown) {
+                        _swipeDown = false;
+                        root._traySwipeDown = false;
+                        longPressTimer.stop();
+                        if (dragHandler.dragging)
+                            root.finishMainDrag();
+                        dragHandler.longPressing = false;
+                        dragHandler.dragging = false;
+                        dragHandler.dragAxisOffset = 0;
+                        root.openTrayOverflowFromSwipe();
+                        return;
+                    }
                     longPressTimer.stop();
                     const wasDragging = dragHandler.dragging;
                     const wasLongPressing = dragHandler.longPressing;
@@ -863,7 +847,6 @@ BasePill {
                     dragHandler.longPressing = false;
                     dragHandler.dragging = false;
                     dragHandler.dragAxisOffset = 0;
-                    root._trayReorderHeld = false;
 
                     if (wasDragging || mouse.button !== Qt.LeftButton)
                         return;
@@ -891,16 +874,23 @@ BasePill {
                 }
 
                 onCanceled: {
+                    _swipeDown = false;
+                    root._traySwipeDown = false;
                     longPressTimer.stop();
                     if (dragHandler.dragging)
                         root.finishMainDrag();
                     dragHandler.longPressing = false;
                     dragHandler.dragging = false;
                     dragHandler.dragAxisOffset = 0;
-                    root._trayReorderHeld = false;
                 }
 
                 onPositionChanged: mouse => {
+                    if (!_swipeDown && !dragHandler.longPressing && !dragHandler.dragging
+                        && (mouse.buttons & Qt.LeftButton) && mouse.y - _swipePressY > root.swipeThreshold) {
+                        _swipeDown = true;
+                        root._traySwipeDown = true;
+                        longPressTimer.stop();
+                    }
                     const axisOffset = root.isVerticalOrientation ? (mouse.y - dragHandler.dragStartPos.y) : (mouse.x - dragHandler.dragStartPos.x);
                     if (dragHandler.longPressing && !dragHandler.dragging && Math.abs(axisOffset) > 5) {
                         dragHandler.dragging = true;
@@ -986,8 +976,17 @@ BasePill {
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
+                        property real _swipePressY: 0
                         onPressed: mouse => {
+                            _swipePressY = mouse.y;
                             caretRippleVert.trigger(mouse.x, mouse.y);
+                        }
+                        onReleased: mouse => {
+                            if (mouse.button === Qt.LeftButton && mouse.y - _swipePressY > root.swipeThreshold) {
+                                root._swipeConsumedClick = true;
+                                Qt.callLater(() => root._swipeConsumedClick = false);
+                                root.openTrayOverflowFromSwipe();
+                            }
                         }
                         onClicked: {
                             if (root._swipeConsumedClick)
