@@ -12,8 +12,6 @@ Item {
     SettingsPage {
         id: settingsColumn
 
-        Component.onCompleted: TouchGestureService.refreshAutoRotate()
-
         SettingsNoteRow {
             width: parent.width
             paintBackground: false
@@ -24,7 +22,7 @@ Item {
         SettingsDeferred {
             SettingsCard {
                 tab: "touch_gestures"
-                tags: ["touch", "gesture", "touchscreen", "enable", "osd", "feedback", "auto", "rotate", "rotation", "accelerometer"]
+                tags: ["touch", "gesture", "touchscreen", "enable", "osd", "feedback"]
                 title: I18n.tr("Touch gestures", "settings card title for touchscreen gestures")
                 settingKey: "touchGesturesGeneral"
                 iconName: "touch_app"
@@ -49,15 +47,6 @@ Item {
                     onToggled: checked => TouchGestureService.setOsdEnabled(checked)
                 }
 
-                SettingsToggleRow {
-                    tags: ["touch", "rotate", "rotation", "auto", "accelerometer", "tablet"]
-                    settingKey: "touchGesturesAutoRotate"
-                    resetKeys: []
-                    text: I18n.tr("Auto-rotate screen", "toggle that rotates the display from the accelerometer")
-                    description: I18n.tr("Runs the niri-rotate service so the tablet display follows the accelerometer")
-                    checked: TouchGestureService.autoRotateActive
-                    onToggled: checked => TouchGestureService.setAutoRotate(checked)
-                }
 
                 SettingsRow {
                     tags: ["touch", "gesture", "apply", "niri", "config", "reload"]
@@ -100,7 +89,7 @@ Item {
 
                 SettingsDropdownRow {
                     tags: ["touch", "swipe", "up", "three", "finger", "fullscreen"]
-                    text: I18n.tr("Swipe up")
+                    text: I18n.tr("Three-finger swipe up")
                     options: root.actionLabels
                     optionValues: root.actionValues
                     currentValue: TouchGestureService.swipeMoreUp
@@ -109,7 +98,7 @@ Item {
 
                 SettingsDropdownRow {
                     tags: ["touch", "swipe", "down", "three", "finger", "close"]
-                    text: I18n.tr("Swipe down")
+                    text: I18n.tr("Three-finger swipe down")
                     options: root.actionLabels
                     optionValues: root.actionValues
                     currentValue: TouchGestureService.swipeMoreDown

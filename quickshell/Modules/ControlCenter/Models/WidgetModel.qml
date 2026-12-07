@@ -87,6 +87,9 @@ QtObject {
     readonly property Component airplaneModeTile: Component {
         AirplaneModeTile {}
     }
+    readonly property Component autoRotateTile: Component {
+        AutoRotateTile {}
+    }
     readonly property Component audioOutputTile: Component {
         AudioDeviceTile {}
     }
@@ -165,6 +168,8 @@ QtObject {
             return bluetoothTile;
         case "airplaneMode":
             return airplaneModeTile;
+        case "autoRotate":
+            return autoRotateTile;
         case "audioOutput":
             return audioOutputTile;
         case "audioInput":
@@ -352,6 +357,15 @@ QtObject {
             "category": "network",
             "enabled": BluetoothService.available,
             "warning": !BluetoothService.available ? I18n.tr("Bluetooth not available") : undefined
+        },
+        {
+            "id": "autoRotate",
+            "text": I18n.tr("Auto-rotate"),
+            "description": I18n.tr("Follow the accelerometer"),
+            "icon": "screen_rotation",
+            "type": "toggle",
+            "category": "system",
+            "enabled": true
         },
         {
             "id": "airplaneMode",
