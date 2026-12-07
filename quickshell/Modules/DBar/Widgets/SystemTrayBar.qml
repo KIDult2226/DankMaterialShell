@@ -841,6 +841,8 @@ BasePill {
                 property bool _swipeDown: false
 
                 onPressed: mouse => {
+                    if (!root)
+                        return;
                     const pos = mapToItem(visualContent, mouse.x, mouse.y);
                     itemRipple.trigger(pos.x, pos.y);
                     root.cancelHoverOnPress(mouse);
@@ -853,6 +855,8 @@ BasePill {
                 }
 
                 onReleased: mouse => {
+                    if (!root)
+                        return;
                     if (_swipeDown) {
                         _swipeDown = false;
                         root._traySwipeDown = false;
@@ -900,6 +904,8 @@ BasePill {
                 }
 
                 onCanceled: {
+                    if (!root)
+                        return;
                     _swipeDown = false;
                     root._traySwipeDown = false;
                     longPressTimer.stop();
@@ -911,6 +917,8 @@ BasePill {
                 }
 
                 onPositionChanged: mouse => {
+                    if (!root)
+                        return;
                     if (!_swipeDown && !dragHandler.longPressing && !dragHandler.dragging
                         && pressed && mouse.y - _swipePressY > root.swipeThreshold) {
                         _swipeDown = true;
