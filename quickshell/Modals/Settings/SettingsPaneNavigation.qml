@@ -122,6 +122,7 @@ FocusScope {
 
         TapHandler {
             acceptedButtons: Qt.BackButton
+            acceptedDevices: PointerDevice.Mouse
             gesturePolicy: TapHandler.WithinBounds
             enabled: !root.transientOwnsFocus()
             onTapped: root.content.goBack(false)
