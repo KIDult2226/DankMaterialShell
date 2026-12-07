@@ -1163,6 +1163,9 @@
  "Auto-login on startup": {
   "Auto-login on startup": "启动时自动登录"
  },
+ "Auto-rotate": {
+  "Auto-rotate": "自动旋转"
+ },
  "Auto-rotate screen": {
   "Auto-rotate screen": "自动旋转屏幕"
  },
@@ -4123,6 +4126,9 @@
  },
  "Follow playback": {
   "Follow playback": "跟随播放"
+ },
+ "Follow the accelerometer": {
+  "Follow the accelerometer": "跟随加速度计旋转"
  },
  "Font": {
   "Font": "字体"
@@ -10319,6 +10325,12 @@
  },
  "Threads": {
   "Threads": ""
+ },
+ "Three-finger swipe down": {
+  "Three-finger swipe down": "三指下滑"
+ },
+ "Three-finger swipe up": {
+  "Three-finger swipe up": "三指上滑"
  },
  "Three-finger tap": {
   "Three-finger tap": "三指点按"
