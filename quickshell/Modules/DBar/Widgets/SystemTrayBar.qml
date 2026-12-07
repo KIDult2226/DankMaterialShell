@@ -347,6 +347,17 @@ BasePill {
         }
     }
 
+    scale: swipeHandler.active && root._swipeDistance > 0 ? 0.96 : 1
+
+    Behavior on scale {
+        enabled: !Theme.reduceMotion
+        NumberAnimation {
+            duration: Theme.expressiveDurations.expressiveFastSpatial
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: Theme.expressiveCurves.expressiveFastSpatial
+        }
+    }
+
     readonly property real trayIconSize: Theme.barIconSize(root.barThickness, undefined, root.barConfig?.maximizeWidgetIcons, root.barConfig?.iconScale)
     readonly property real trayItemSize: trayIconSize + Theme.spacingXS + Theme.spacingXXS
     readonly property int _baseSlotCount: displayedMainBarItems.length + (hasHiddenItems ? 1 : 0)
@@ -370,6 +381,12 @@ BasePill {
     readonly property string effectiveShadowDirection: Theme.elevationLightDirection === "autoBar" ? autoBarShadowDirection : Theme.elevationLightDirection
 
     property bool menuOpen: false
+    property bool _swipeEngaged: false
+    property bool _swipeConsumedClick: false
+    // A decided long press owns the pointer for reordering, not the swipe.
+    property bool _trayReorderHeld: false
+    property real _swipeDistance: 0
+    readonly property int swipeThreshold: 22
 
     function _openOverflowAt(triggerItem) {
         if (!triggerItem || !root.parentScreen)
@@ -378,6 +395,17 @@ BasePill {
             return;
         root.menuOpen = true;
         PopoutManager.requestPopout(root.overflowPopoutRef, undefined, "tray-overflow-" + root.section);
+    }
+
+    function openTrayOverflowFromSwipe() {
+        if (!root.hasHiddenItems)
+            return;
+        if (!root.useOverflowPopup) {
+            root.menuOpen = true;
+            return;
+        }
+        if (!root.menuOpen)
+            root._openOverflowAt(root);
     }
 
     readonly property real overflowRawWidth: {
@@ -469,6 +497,42 @@ BasePill {
         }
     }
 
+    DragHandler {
+        id: swipeHandler
+
+        target: null
+        enabled: !root.editingBar && !root._trayReorderHeld
+        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchScreen | PointerDevice.TouchPad | PointerDevice.Stylus
+        acceptedButtons: Qt.LeftButton
+        dragThreshold: root.swipeThreshold
+        // Horizontal-dominant drags must not become swipes; the release check ignores upward travel.
+        xAxis.enabled: false
+        // Left-button drags on a tray icon belong to this handler; taps stay with the tray MouseAreas.
+        grabPermissions: PointerHandler.CanTakeOverFromItems | PointerHandler.ApprovesCancellation
+
+        onCentroidChanged: {
+            if (active)
+                root._swipeDistance = centroid.scenePosition.y - centroid.scenePressPosition.y;
+        }
+
+        onActiveChanged: {
+            if (active) {
+                root._swipeEngaged = true;
+                root._swipeDistance = centroid.scenePosition.y - centroid.scenePressPosition.y;
+                return;
+            }
+            if (!root._swipeEngaged)
+                return;
+            root._swipeEngaged = false;
+            if (root._swipeDistance < root.swipeThreshold)
+                return;
+            // Defensive: a synthesized touch click could still reach the tray MouseAreas; skip it.
+            root._swipeConsumedClick = true;
+            Qt.callLater(() => root._swipeConsumedClick = false);
+            root.openTrayOverflowFromSwipe();
+        }
+    }
+
     content: Component {
         Item {
             readonly property var layoutItem: layoutLoader.item
@@ -550,6 +614,8 @@ BasePill {
                             caretRipple.trigger(mouse.x, mouse.y);
                         }
                         onClicked: {
+                            if (root._swipeConsumedClick)
+                                return;
                             if (root.useOverflowPopup) {
                                 if (!root.menuOpen) {
                                     root._openOverflowAt(caretButton);
@@ -655,6 +721,8 @@ BasePill {
                 }
 
                 onClicked: mouse => {
+                    if (root._swipeConsumedClick)
+                        return;
                     if (mouse.button === Qt.LeftButton) {
                         root.activateInlineTrayItem(trayItem, inlineVisualContent);
                         return;
@@ -715,7 +783,12 @@ BasePill {
                     id: longPressTimer
                     interval: Timing.longPress
                     repeat: false
-                    onTriggered: dragHandler.longPressing = true
+                    onTriggered: {
+                        if (root._swipeEngaged)
+                            return;
+                        dragHandler.longPressing = true;
+                        root._trayReorderHeld = true;
+                    }
                 }
             }
 
@@ -774,6 +847,7 @@ BasePill {
                     itemRipple.trigger(pos.x, pos.y);
                     root.cancelHoverOnPress(mouse);
                     if (mouse.button === Qt.LeftButton) {
+                        root._trayReorderHeld = false;
                         dragHandler.dragStartPos = Qt.point(mouse.x, mouse.y);
                         longPressTimer.start();
                     }
@@ -789,8 +863,11 @@ BasePill {
                     dragHandler.longPressing = false;
                     dragHandler.dragging = false;
                     dragHandler.dragAxisOffset = 0;
+                    root._trayReorderHeld = false;
 
                     if (wasDragging || mouse.button !== Qt.LeftButton)
+                        return;
+                    if (root._swipeConsumedClick)
                         return;
 
                     if (!delegateRoot.trayItem)
@@ -811,6 +888,16 @@ BasePill {
                     if (root.useOverflowPopup)
                         root.menuOpen = false;
                     root.showForTrayItem(delegateRoot.trayItem, visualContent, parentScreen, root.isAtBottom, root.isVerticalOrientation, root.axis);
+                }
+
+                onCanceled: {
+                    longPressTimer.stop();
+                    if (dragHandler.dragging)
+                        root.finishMainDrag();
+                    dragHandler.longPressing = false;
+                    dragHandler.dragging = false;
+                    dragHandler.dragAxisOffset = 0;
+                    root._trayReorderHeld = false;
                 }
 
                 onPositionChanged: mouse => {
@@ -903,6 +990,8 @@ BasePill {
                             caretRippleVert.trigger(mouse.x, mouse.y);
                         }
                         onClicked: {
+                            if (root._swipeConsumedClick)
+                                return;
                             if (root.useOverflowPopup) {
                                 if (!root.menuOpen) {
                                     root._openOverflowAt(caretButtonVert);
