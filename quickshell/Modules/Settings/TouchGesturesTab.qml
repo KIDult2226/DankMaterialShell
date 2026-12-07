@@ -1,0 +1,224 @@
+import QtQuick
+import qs.Common
+import qs.Services
+import qs.Modules.Settings.Widgets
+
+Item {
+    id: root
+
+    readonly property var actionValues: ["", "maximize-column", "toggle-overview", "close-window", "fullscreen-window", "toggle-windowed-fullscreen", "move-column-left", "move-column-right", "move-window-to-workspace-up", "move-window-to-workspace-down", "focus-column-left", "focus-column-right", "focus-workspace-up", "focus-workspace-down", "focus-window-up", "focus-window-down", "consume-window-into-column", "expel-window-from-column"]
+    readonly property var actionLabels: [I18n.tr("None"), I18n.tr("Maximize column"), I18n.tr("Toggle overview"), I18n.tr("Close window"), I18n.tr("Fullscreen window"), I18n.tr("Windowed fullscreen"), I18n.tr("Move column left"), I18n.tr("Move column right"), I18n.tr("Move to workspace above"), I18n.tr("Move to workspace below"), I18n.tr("Focus column left"), I18n.tr("Focus column right"), I18n.tr("Focus workspace above"), I18n.tr("Focus workspace below"), I18n.tr("Focus window up"), I18n.tr("Focus window down"), I18n.tr("Consume window into column"), I18n.tr("Expel window from column")]
+
+    SettingsPage {
+        id: settingsColumn
+
+        Component.onCompleted: TouchGestureService.refreshAutoRotate()
+
+        SettingsNoteRow {
+            width: parent.width
+            paintBackground: false
+            visible: !CompositorService.isNiri
+            text: I18n.tr("Touch gestures need niri with touchscreen gesture support. The settings are still saved.", "touch gesture settings note when the compositor is not niri")
+        }
+
+        SettingsDeferred {
+            SettingsCard {
+                tab: "touch_gestures"
+                tags: ["touch", "gesture", "touchscreen", "enable", "osd", "feedback", "auto", "rotate", "rotation", "accelerometer"]
+                title: I18n.tr("Touch gestures", "settings card title for touchscreen gestures")
+                settingKey: "touchGesturesGeneral"
+                iconName: "touch_app"
+
+                SettingsToggleRow {
+                    tags: ["touch", "gesture", "touchscreen", "enable", "disable"]
+                    settingKey: "touchGesturesEnabled"
+                    resetKeys: []
+                    text: I18n.tr("Enable touch gestures", "toggle that turns touchscreen gestures on")
+                    description: I18n.tr("Edge swipes and multi-finger gestures on the touchscreen")
+                    checked: TouchGestureService.enabled
+                    onToggled: checked => TouchGestureService.setEnabled(checked)
+                }
+
+                SettingsToggleRow {
+                    tags: ["touch", "gesture", "osd", "feedback", "label", "announce"]
+                    settingKey: "touchGesturesOsd"
+                    resetKeys: []
+                    text: I18n.tr("Show gesture feedback", "toggle that shows an on-screen label for touch gestures")
+                    description: I18n.tr("Announce the gesture and its action in a short on-screen display")
+                    checked: TouchGestureService.osdEnabled
+                    onToggled: checked => TouchGestureService.setOsdEnabled(checked)
+                }
+
+                SettingsToggleRow {
+                    tags: ["touch", "rotate", "rotation", "auto", "accelerometer", "tablet"]
+                    settingKey: "touchGesturesAutoRotate"
+                    resetKeys: []
+                    text: I18n.tr("Auto-rotate screen", "toggle that rotates the display from the accelerometer")
+                    description: I18n.tr("Runs the niri-rotate service so the tablet display follows the accelerometer")
+                    checked: TouchGestureService.autoRotateActive
+                    onToggled: checked => TouchGestureService.setAutoRotate(checked)
+                }
+
+                SettingsRow {
+                    tags: ["touch", "gesture", "apply", "niri", "config", "reload"]
+                    title: I18n.tr("Apply to niri")
+                    subtitle: I18n.tr("Changes are applied automatically. Writes %1").arg(Paths.shortenHome(TouchGestureService.niriConfigPath))
+                    clickable: true
+                    showChevron: true
+                    onClicked: TouchGestureService.apply()
+                }
+            }
+        }
+
+        SettingsDeferred {
+            SettingsCard {
+                tab: "touch_gestures"
+                tags: ["touch", "gesture", "fingers", "tap", "swipe", "three", "finger", "maximize", "overview", "close", "fullscreen", "resize"]
+                title: I18n.tr("Multi-finger gestures", "settings card title for three-finger touchscreen gestures")
+                settingKey: "touchGesturesFingers"
+                iconName: "back_hand"
+                enabled: TouchGestureService.enabled
+
+                SettingsDropdownRow {
+                    tags: ["touch", "tap", "three", "finger", "maximize"]
+                    text: I18n.tr("Three-finger tap")
+                    options: root.actionLabels
+                    optionValues: root.actionValues
+                    currentValue: TouchGestureService.tap
+                    onValueChanged: value => TouchGestureService.setAction("tap", value)
+                }
+
+                SettingsDropdownRow {
+                    tags: ["touch", "tap", "three", "finger", "overview", "more"]
+                    text: I18n.tr("Three-finger tap again")
+                    description: I18n.tr("Runs when a tap follows another tap")
+                    options: root.actionLabels
+                    optionValues: root.actionValues
+                    currentValue: TouchGestureService.tapMore
+                    onValueChanged: value => TouchGestureService.setAction("tapMore", value)
+                }
+
+                SettingsDropdownRow {
+                    tags: ["touch", "swipe", "up", "three", "finger", "fullscreen"]
+                    text: I18n.tr("Swipe up")
+                    options: root.actionLabels
+                    optionValues: root.actionValues
+                    currentValue: TouchGestureService.swipeMoreUp
+                    onValueChanged: value => TouchGestureService.setAction("swipeMoreUp", value)
+                }
+
+                SettingsDropdownRow {
+                    tags: ["touch", "swipe", "down", "three", "finger", "close"]
+                    text: I18n.tr("Swipe down")
+                    options: root.actionLabels
+                    optionValues: root.actionValues
+                    currentValue: TouchGestureService.swipeMoreDown
+                    onValueChanged: value => TouchGestureService.setAction("swipeMoreDown", value)
+                }
+
+                SettingsToggleRow {
+                    tags: ["touch", "horizontal", "swipe", "resize", "column", "drag"]
+                    settingKey: "touchGesturesHorizontalSwipe"
+                    resetKeys: []
+                    text: I18n.tr("Horizontal swipe resizes columns", "toggle for the horizontal three-finger gesture")
+                    checked: TouchGestureService.horizontalSwipe
+                    onToggled: checked => TouchGestureService.setHorizontalSwipe(checked)
+                }
+            }
+        }
+
+        SettingsDeferred {
+            SettingsCard {
+                tab: "touch_gestures"
+                tags: ["touch", "gesture", "hold", "drag", "move", "column", "workspace", "left", "right", "up", "down"]
+                title: I18n.tr("Hold and drag", "settings card title for held touchscreen gestures")
+                settingKey: "touchGesturesHold"
+                iconName: "swipe"
+                enabled: TouchGestureService.enabled
+
+                SettingsDropdownRow {
+                    tags: ["touch", "hold", "left", "column", "move"]
+                    text: I18n.tr("Hold left")
+                    options: root.actionLabels
+                    optionValues: root.actionValues
+                    currentValue: TouchGestureService.holdLeft
+                    onValueChanged: value => TouchGestureService.setAction("holdLeft", value)
+                }
+
+                SettingsDropdownRow {
+                    tags: ["touch", "hold", "right", "column", "move"]
+                    text: I18n.tr("Hold right")
+                    options: root.actionLabels
+                    optionValues: root.actionValues
+                    currentValue: TouchGestureService.holdRight
+                    onValueChanged: value => TouchGestureService.setAction("holdRight", value)
+                }
+
+                SettingsDropdownRow {
+                    tags: ["touch", "hold", "up", "workspace", "move"]
+                    text: I18n.tr("Hold up")
+                    options: root.actionLabels
+                    optionValues: root.actionValues
+                    currentValue: TouchGestureService.holdUp
+                    onValueChanged: value => TouchGestureService.setAction("holdUp", value)
+                }
+
+                SettingsDropdownRow {
+                    tags: ["touch", "hold", "down", "workspace", "move"]
+                    text: I18n.tr("Hold down")
+                    options: root.actionLabels
+                    optionValues: root.actionValues
+                    currentValue: TouchGestureService.holdDown
+                    onValueChanged: value => TouchGestureService.setAction("holdDown", value)
+                }
+            }
+        }
+
+        SettingsDeferred {
+            SettingsCard {
+                tab: "touch_gestures"
+                tags: ["touch", "gesture", "edge", "swipe", "left", "right", "top", "bottom", "focus", "column", "workspace"]
+                title: I18n.tr("Screen edges", "settings card title for touchscreen edge swipes")
+                settingKey: "touchGesturesEdges"
+                iconName: "border_style"
+                enabled: TouchGestureService.enabled
+
+                SettingsDropdownRow {
+                    tags: ["touch", "edge", "left", "focus", "column"]
+                    text: I18n.tr("Swipe from the left edge")
+                    options: root.actionLabels
+                    optionValues: root.actionValues
+                    currentValue: TouchGestureService.edgeLeft
+                    onValueChanged: value => TouchGestureService.setAction("edgeLeft", value)
+                }
+
+                SettingsDropdownRow {
+                    tags: ["touch", "edge", "right", "focus", "column"]
+                    text: I18n.tr("Swipe from the right edge")
+                    options: root.actionLabels
+                    optionValues: root.actionValues
+                    currentValue: TouchGestureService.edgeRight
+                    onValueChanged: value => TouchGestureService.setAction("edgeRight", value)
+                }
+
+                SettingsDropdownRow {
+                    tags: ["touch", "edge", "top", "workspace"]
+                    text: I18n.tr("Swipe from the top edge")
+                    options: root.actionLabels
+                    optionValues: root.actionValues
+                    currentValue: TouchGestureService.edgeTop
+                    onValueChanged: value => TouchGestureService.setAction("edgeTop", value)
+                }
+
+                SettingsDropdownRow {
+                    tags: ["touch", "edge", "bottom", "workspace"]
+                    text: I18n.tr("Swipe from the bottom edge")
+                    options: root.actionLabels
+                    optionValues: root.actionValues
+                    currentValue: TouchGestureService.edgeBottom
+                    onValueChanged: value => TouchGestureService.setAction("edgeBottom", value)
+                }
+            }
+        }
+    }
+}

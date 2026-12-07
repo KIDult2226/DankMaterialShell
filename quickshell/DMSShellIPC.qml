@@ -2146,6 +2146,14 @@ Item {
     }
 
     IpcHandler {
+        target: "gestureOsd"
+
+        function show(text: string, icon: string, screen: string): string {
+            return GestureOsdService.show(text, icon, screen);
+        }
+    }
+
+    IpcHandler {
         target: "mic"
 
         function setvolume(percentage: string): string {

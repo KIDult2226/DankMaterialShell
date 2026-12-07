@@ -1,0 +1,20 @@
+#!/bin/sh
+# Announce a touch gesture in the DMS on-screen display, then run the niri action.
+# usage: niri-gesture LABEL ICON SCREEN ACTION [ARG...]
+# SCREEN may be empty to use the focused screen.
+
+if [ "$#" -lt 4 ]; then
+    echo "usage: niri-gesture LABEL ICON SCREEN ACTION [ARG...]" >&2
+    exit 2
+fi
+
+label=$1
+icon=$2
+screen=$3
+shift 3
+
+if command -v dms >/dev/null 2>&1; then
+    dms ipc call gestureOsd show "$label" "$icon" "$screen" >/dev/null 2>&1 || true
+fi
+
+exec niri msg action "$@"

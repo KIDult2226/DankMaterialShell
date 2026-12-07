@@ -836,6 +836,7 @@ FocusScope {
             "media_player": "MediaPlayerTab.qml",
             "notification_rules": "NotificationRulesTab.qml",
             "osd": "OSDTab.qml",
+            "touch_gestures": "TouchGesturesTab.qml",
             "default_apps": "DefaultAppsTab.qml",
             "running_apps": "RunningAppsTab.qml",
             "updater": "SoftwareUpdatesTab.qml",

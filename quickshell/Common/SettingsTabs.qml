@@ -310,6 +310,14 @@ Singleton {
             "hint": I18n.tr("Volume, brightness, caps lock", "settings sidebar hint for the on-screen displays page")
         },
         {
+            "id": "touch_gestures",
+            "aliases": ["gestures", "touch"],
+            "text": I18n.tr("Touch gestures", "settings page title for touchscreen gestures"),
+            "icon": "touch_app",
+            "tabIndex": 92,
+            "hint": I18n.tr("Edge swipes, multi-finger taps", "settings sidebar hint for the touch gestures page")
+        },
+        {
             "id": "wellbeing",
             "text": I18n.tr("Digital wellbeing", "settings page and dashboard tab title, screen time tracking"),
             "icon": "digital_wellbeing",
