@@ -387,7 +387,7 @@ BasePill {
     property bool _traySwipeDown: false
     // Swiping down expands the tray pill inline to show every tray item; swipe again to collapse.
     property bool _swipeExpanded: false
-    readonly property int swipeThreshold: 22
+    readonly property int swipeThreshold: 16
 
     function _openOverflowAt(triggerItem) {
         if (!triggerItem || !root.parentScreen)
@@ -569,15 +569,25 @@ BasePill {
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         property real _swipePressY: 0
+                        property bool _swipeDown: false
                         onPressed: mouse => {
+                            _swipeDown = false;
                             _swipePressY = mouse.y;
                             caretRipple.trigger(mouse.x, mouse.y);
                         }
-                        onReleased: mouse => {
-                            if (mouse.button === Qt.LeftButton && mouse.y - _swipePressY > root.swipeThreshold) {
+                        onPositionChanged: mouse => {
+                            if (!_swipeDown && pressed && mouse.y - _swipePressY > root.swipeThreshold) {
+                                _swipeDown = true;
+                                root._traySwipeDown = true;
+                                root.openTrayOverflowFromSwipe();
+                            }
+                        }
+                        onReleased: {
+                            root._traySwipeDown = false;
+                            if (_swipeDown) {
+                                _swipeDown = false;
                                 root._swipeConsumedClick = true;
                                 Qt.callLater(() => root._swipeConsumedClick = false);
-                                root.openTrayOverflowFromSwipe();
                             }
                         }
                         onClicked: {
@@ -832,7 +842,6 @@ BasePill {
                         dragHandler.longPressing = false;
                         dragHandler.dragging = false;
                         dragHandler.dragAxisOffset = 0;
-                        root.openTrayOverflowFromSwipe();
                         return;
                     }
                     longPressTimer.stop();
@@ -883,10 +892,11 @@ BasePill {
 
                 onPositionChanged: mouse => {
                     if (!_swipeDown && !dragHandler.longPressing && !dragHandler.dragging
-                        && (mouse.buttons & Qt.LeftButton) && mouse.y - _swipePressY > root.swipeThreshold) {
+                        && pressed && mouse.y - _swipePressY > root.swipeThreshold) {
                         _swipeDown = true;
                         root._traySwipeDown = true;
                         longPressTimer.stop();
+                        root.openTrayOverflowFromSwipe();
                     }
                     const axisOffset = root.isVerticalOrientation ? (mouse.y - dragHandler.dragStartPos.y) : (mouse.x - dragHandler.dragStartPos.x);
                     if (dragHandler.longPressing && !dragHandler.dragging && Math.abs(axisOffset) > 5) {
@@ -974,15 +984,25 @@ BasePill {
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         property real _swipePressY: 0
+                        property bool _swipeDown: false
                         onPressed: mouse => {
+                            _swipeDown = false;
                             _swipePressY = mouse.y;
                             caretRippleVert.trigger(mouse.x, mouse.y);
                         }
-                        onReleased: mouse => {
-                            if (mouse.button === Qt.LeftButton && mouse.y - _swipePressY > root.swipeThreshold) {
+                        onPositionChanged: mouse => {
+                            if (!_swipeDown && pressed && mouse.y - _swipePressY > root.swipeThreshold) {
+                                _swipeDown = true;
+                                root._traySwipeDown = true;
+                                root.openTrayOverflowFromSwipe();
+                            }
+                        }
+                        onReleased: {
+                            root._traySwipeDown = false;
+                            if (_swipeDown) {
+                                _swipeDown = false;
                                 root._swipeConsumedClick = true;
                                 Qt.callLater(() => root._swipeConsumedClick = false);
-                                root.openTrayOverflowFromSwipe();
                             }
                         }
                         onClicked: {
