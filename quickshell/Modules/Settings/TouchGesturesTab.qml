@@ -8,6 +8,8 @@ Item {
 
     readonly property var actionValues: ["", "maximize-column", "toggle-overview", "close-window", "fullscreen-window", "toggle-windowed-fullscreen", "move-column-left", "move-column-right", "move-window-to-workspace-up", "move-window-to-workspace-down", "focus-column-left", "focus-column-right", "focus-workspace-up", "focus-workspace-down", "focus-window-up", "focus-window-down", "consume-window-into-column", "expel-window-from-column"]
     readonly property var actionLabels: [I18n.tr("None"), I18n.tr("Maximize column"), I18n.tr("Toggle overview"), I18n.tr("Close window"), I18n.tr("Fullscreen window"), I18n.tr("Windowed fullscreen"), I18n.tr("Move column left"), I18n.tr("Move column right"), I18n.tr("Move to workspace above"), I18n.tr("Move to workspace below"), I18n.tr("Focus column left"), I18n.tr("Focus column right"), I18n.tr("Focus workspace above"), I18n.tr("Focus workspace below"), I18n.tr("Focus window up"), I18n.tr("Focus window down"), I18n.tr("Consume window into column"), I18n.tr("Expel window from column")]
+    readonly property int fingers: TouchGestureService.fingers
+    readonly property int extraFingers: fingers + 1
 
     SettingsPage {
         id: settingsColumn
@@ -69,8 +71,18 @@ Item {
                 enabled: TouchGestureService.enabled
 
                 SettingsDropdownRow {
-                    tags: ["touch", "tap", "three", "finger", "maximize"]
-                    text: I18n.tr("Three-finger tap")
+                    tags: ["touch", "gesture", "fingers", "count", "three", "four"]
+                    text: I18n.tr("Finger count")
+                    description: I18n.tr("Base count for taps and swipes; extra-finger actions use one more.")
+                    options: ["3", "4"]
+                    optionValues: ["3", "4"]
+                    currentValue: "" + TouchGestureService.fingers
+                    onValueChanged: value => TouchGestureService.setFingers(Number(value))
+                }
+
+                SettingsDropdownRow {
+                    tags: ["touch", "tap", "finger", "maximize"]
+                    text: I18n.tr("%1-finger tap").arg(root.fingers)
                     options: root.actionLabels
                     optionValues: root.actionValues
                     currentValue: TouchGestureService.tap
@@ -78,9 +90,9 @@ Item {
                 }
 
                 SettingsDropdownRow {
-                    tags: ["touch", "tap", "three", "finger", "overview", "more"]
-                    text: I18n.tr("Three-finger tap again")
-                    description: I18n.tr("Runs when a tap follows another tap")
+                    tags: ["touch", "tap", "finger", "overview", "more", "extra"]
+                    text: I18n.tr("%1-finger tap (extra finger)").arg(root.extraFingers)
+                    description: I18n.tr("Runs for a tap with one finger more than the base count.")
                     options: root.actionLabels
                     optionValues: root.actionValues
                     currentValue: TouchGestureService.tapMore
@@ -88,8 +100,9 @@ Item {
                 }
 
                 SettingsDropdownRow {
-                    tags: ["touch", "swipe", "up", "three", "finger", "fullscreen"]
-                    text: I18n.tr("Three-finger swipe up")
+                    tags: ["touch", "swipe", "up", "finger", "fullscreen", "extra"]
+                    text: I18n.tr("%1-finger swipe up").arg(root.extraFingers)
+                    description: I18n.tr("The base %1-finger vertical swipe moves between workspaces.").arg(root.fingers)
                     options: root.actionLabels
                     optionValues: root.actionValues
                     currentValue: TouchGestureService.swipeMoreUp
@@ -97,8 +110,8 @@ Item {
                 }
 
                 SettingsDropdownRow {
-                    tags: ["touch", "swipe", "down", "three", "finger", "close"]
-                    text: I18n.tr("Three-finger swipe down")
+                    tags: ["touch", "swipe", "down", "finger", "close", "extra"]
+                    text: I18n.tr("%1-finger swipe down").arg(root.extraFingers)
                     options: root.actionLabels
                     optionValues: root.actionValues
                     currentValue: TouchGestureService.swipeMoreDown
@@ -109,7 +122,8 @@ Item {
                     tags: ["touch", "horizontal", "swipe", "resize", "column", "drag"]
                     settingKey: "touchGesturesHorizontalSwipe"
                     resetKeys: []
-                    text: I18n.tr("Horizontal swipe resizes columns", "toggle for the horizontal three-finger gesture")
+                    text: I18n.tr("Horizontal swipe resizes columns")
+                    description: I18n.tr("Extra-finger horizontal swipes always resize; enable this to make the base %1-finger horizontal swipe resize too.").arg(root.fingers)
                     checked: TouchGestureService.horizontalSwipe
                     onToggled: checked => TouchGestureService.setHorizontalSwipe(checked)
                 }
@@ -128,6 +142,7 @@ Item {
                 SettingsDropdownRow {
                     tags: ["touch", "hold", "left", "column", "move"]
                     text: I18n.tr("Hold left")
+                    description: I18n.tr("%1-finger hold, then drag; the direction picks the action.").arg(root.fingers)
                     options: root.actionLabels
                     optionValues: root.actionValues
                     currentValue: TouchGestureService.holdLeft
@@ -175,6 +190,7 @@ Item {
                 SettingsDropdownRow {
                     tags: ["touch", "edge", "left", "focus", "column"]
                     text: I18n.tr("Swipe from the left edge")
+                    description: I18n.tr("Single-finger swipe from the edge.")
                     options: root.actionLabels
                     optionValues: root.actionValues
                     currentValue: TouchGestureService.edgeLeft

@@ -8610,8 +8610,8 @@
  "Runs the niri-rotate service so the tablet display follows the accelerometer": {
   "Runs the niri-rotate service so the tablet display follows the accelerometer": "运行 niri-rotate 服务，让屏幕跟随加速度计旋转"
  },
- "Runs when a tap follows another tap": {
-  "Runs when a tap follows another tap": "在连续点按的第二次触发"
+ "Runs for a tap with one finger more than the base count.": {
+  "Runs for a tap with one finger more than the base count.": "使用比基础手指数多一根的手指点击时触发。"
  },
  "Runtime": {
   "Runtime": ""
@@ -10326,17 +10326,35 @@
  "Threads": {
   "Threads": ""
  },
- "Three-finger swipe down": {
-  "Three-finger swipe down": "三指下滑"
+ "%1-finger hold, then drag; the direction picks the action.": {
+  "%1-finger hold, then drag; the direction picks the action.": "%1 指按住后拖动，方向决定动作。"
  },
- "Three-finger swipe up": {
-  "Three-finger swipe up": "三指上滑"
+ "%1-finger swipe down": {
+  "%1-finger swipe down": "%1 指下滑"
  },
- "Three-finger tap": {
-  "Three-finger tap": "三指点按"
+ "%1-finger swipe up": {
+  "%1-finger swipe up": "%1 指上滑"
  },
- "Three-finger tap again": {
-  "Three-finger tap again": "再次三指点按"
+ "%1-finger tap": {
+  "%1-finger tap": "%1 指点击"
+ },
+ "%1-finger tap (extra finger)": {
+  "%1-finger tap (extra finger)": "%1 指点击（额外手指）"
+ },
+ "Base count for taps and swipes; extra-finger actions use one more.": {
+  "Base count for taps and swipes; extra-finger actions use one more.": "点按和滑动使用的基础手指数；额外手指动作使用多一根手指。"
+ },
+ "Extra-finger horizontal swipes always resize; enable this to make the base %1-finger horizontal swipe resize too.": {
+  "Extra-finger horizontal swipes always resize; enable this to make the base %1-finger horizontal swipe resize too.": "额外手指的左右滑动始终调整列宽；开启后基础 %1 指左右滑动也会调整列宽。"
+ },
+ "Finger count": {
+  "Finger count": "手指数"
+ },
+ "Single-finger swipe from the edge.": {
+  "Single-finger swipe from the edge.": "单指从边缘滑动。"
+ },
+ "The base %1-finger vertical swipe moves between workspaces.": {
+  "The base %1-finger vertical swipe moves between workspaces.": "基础 %1 指上下滑动用于切换工作区。"
  },
  "Thunderstorm": {
   "Thunderstorm": "雷暴"

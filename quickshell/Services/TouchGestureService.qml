@@ -123,6 +123,15 @@ Singleton {
         root.scheduleApply();
     }
 
+    function setFingers(value) {
+        const count = Number(value) === 4 ? 4 : 3;
+        if (root.fingers === count)
+            return;
+        root.fingers = count;
+        root._persist();
+        root.scheduleApply();
+    }
+
     function setAction(key, action) {
         const value = root._validAction(action, "", true);
         if (root[key] === value)
