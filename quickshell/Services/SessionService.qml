@@ -42,6 +42,7 @@ Singleton {
     property string launchPlaceholderStartScreen: ""
     property string launchPlaceholderTargetScreen: ""
     property bool launchPlaceholderHasTarget: false
+    property bool launchPlaceholderContentReady: false
     property real launchPlaceholderTargetX: 0
     property real launchPlaceholderTargetY: 0
     property real launchPlaceholderTargetWidth: 0
@@ -361,6 +362,7 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
     function finishLaunchPlaceholder() {
         root.launchPlaceholderActive = false;
         root.launchPlaceholderHasTarget = false;
+        root.launchPlaceholderContentReady = false;
         launchPlaceholderTimer.stop();
     }
 
@@ -377,6 +379,7 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
 
         root.launchPlaceholderActive = true;
         root.launchPlaceholderHasTarget = false;
+        root.launchPlaceholderContentReady = false;
         root.launchPlaceholderAppId = _normalizeLaunchAppId(desktopEntry.id || desktopEntry.execString || "");
         root.launchPlaceholderTitle = desktopEntry.name || root.launchPlaceholderAppId;
         root.launchPlaceholderIcon = Paths.getAppIcon(desktopEntry.id || root.launchPlaceholderAppId, desktopEntry) || "";
@@ -407,8 +410,22 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
         });
     }
 
-    function _matchLaunchPlaceholderWindow() {
+    function _matchLaunchPlaceholderPending(data) {
         if (!root.launchPlaceholderActive || root.launchPlaceholderHasTarget)
+            return;
+        if (!data || !data.tile_pos || !data.tile_size)
+            return;
+        root.launchPlaceholderTargetScreen = data.output || root.launchPlaceholderStartScreen;
+        root.launchPlaceholderTargetX = data.tile_pos[0];
+        root.launchPlaceholderTargetY = data.tile_pos[1];
+        root.launchPlaceholderTargetWidth = data.tile_size[0];
+        root.launchPlaceholderTargetHeight = data.tile_size[1];
+        root.launchPlaceholderHasTarget = true;
+        root.launchPlaceholderContentReady = false;
+    }
+
+    function _matchLaunchPlaceholderWindow() {
+        if (!root.launchPlaceholderActive || root.launchPlaceholderContentReady)
             return;
         const wanted = root.launchPlaceholderAppId;
         let match = null;
@@ -448,6 +465,7 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
         root.launchPlaceholderTargetWidth = size[0];
         root.launchPlaceholderTargetHeight = size[1];
         root.launchPlaceholderHasTarget = true;
+        root.launchPlaceholderContentReady = true;
     }
 
     Timer {
@@ -460,6 +478,10 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
         target: NiriService
         function onWindowsChanged() {
             root._matchLaunchPlaceholderWindow();
+        }
+
+        function onWindowPending(data) {
+            root._matchLaunchPlaceholderPending(data);
         }
     }
 
