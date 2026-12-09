@@ -37,8 +37,10 @@ PanelWindow {
         && (!SessionService.launchPlaceholderHasTarget
             || SessionService.launchPlaceholderTargetScreen === SessionService.launchPlaceholderStartScreen)
     readonly property rect windowRect: SessionService.launchPlaceholderHasTarget ? Qt.rect(
-        SessionService.launchPlaceholderTargetX,
-        SessionService.launchPlaceholderTargetY,
+        // niri's tile_pos_in_workspace_view is local to the output; the
+        // layer-shell surface is also local, so subtract the output origin.
+        SessionService.launchPlaceholderTargetX - (screen?.x ?? 0),
+        SessionService.launchPlaceholderTargetY - (screen?.y ?? 0),
         Math.max(1, SessionService.launchPlaceholderTargetWidth),
         Math.max(1, SessionService.launchPlaceholderTargetHeight)) : iconRect
 
