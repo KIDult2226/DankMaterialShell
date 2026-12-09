@@ -11,8 +11,6 @@ PanelWindow {
     id: root
 
     visible: SessionService.launchPlaceholderActive
-        && screen !== null
-        && SessionService.launchPlaceholderScreenName === screen.name
     color: "transparent"
     anchors {
         top: true
@@ -35,10 +33,18 @@ PanelWindow {
     readonly property real targetWidth: Math.max(1, SessionService.launchPlaceholderTargetWidth)
     readonly property real targetHeight: Math.max(1, SessionService.launchPlaceholderTargetHeight)
 
+    readonly property bool onLaunchScreen: screen !== null
+        && SessionService.launchPlaceholderScreenName === screen.name
+
     function snapToState() {
         if (!SessionService.launchPlaceholderActive)
             return;
         card.opacity = 1;
+        if (!onLaunchScreen) {
+            fadeTimer.stop();
+            fadeOut.stop();
+            return;
+        }
         if (SessionService.launchPlaceholderHasTarget) {
             card.x = root.targetX;
             card.y = root.targetY;
@@ -64,7 +70,7 @@ PanelWindow {
         target: SessionService
 
         function onLaunchPlaceholderHasTargetChanged() {
-            if (root.visible && SessionService.launchPlaceholderHasTarget)
+            if (root.visible && root.onLaunchScreen && SessionService.launchPlaceholderHasTarget)
                 root.snapToState();
         }
 
@@ -81,6 +87,7 @@ PanelWindow {
 
     Item {
         id: card
+        visible: root.onLaunchScreen
         x: root.startX
         y: root.startY
         width: root.cardWidth
