@@ -147,8 +147,8 @@ PanelWindow {
             // At progress 0 this is exactly the clicked icon, not a card.
             // The window surface fades in as the rect grows.
             color: Theme.surfaceContainer
-            opacity: Math.min(1, root.progress * 6)
-            border.width: root.progress > 0.05 && root.progress < 0.98 ? 1 : 0
+            opacity: Math.max(0, (root.progress - 0.1) * 5)
+            border.width: root.progress > 0.2 && root.progress < 0.98 ? 1 : 0
             border.color: Qt.rgba(1, 1, 1, 0.10)
         }
 
