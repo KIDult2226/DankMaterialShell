@@ -28,8 +28,8 @@ Singleton {
     readonly property bool firmwareSetupSupported: !isBSD && firmwareSetupAdvertised && (systemctlCommandAvailable || loginctlCommandAvailable)
     property bool inhibitorAvailable: true
     // The shell-owned launch card is opt-in: while it is off, apps open
-    // through niri's normal window-open animation at their tiled position.
-    readonly property bool launchPlaceholderEnabled: true
+    // directly through niri's symmetric OpenMorph animation out of the icon origin.
+    readonly property bool launchPlaceholderEnabled: false
     property bool idleInhibited: false
     property string inhibitReason: "Keep system awake"
     property string nvidiaCommand: ""
@@ -53,6 +53,7 @@ Singleton {
     property string launchPlaceholderTargetScreen: ""
     property bool launchPlaceholderHasTarget: false
     property bool launchPlaceholderContentReady: false
+    property bool _launchPlaceholderExact: false
     property var _launchPlaceholderPendingTarget: null
     property real launchPlaceholderTargetX: 0
     property real launchPlaceholderTargetY: 0
@@ -407,6 +408,7 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
         root.launchPlaceholderActive = false;
         root.launchPlaceholderHasTarget = false;
         root.launchPlaceholderContentReady = false;
+        root._launchPlaceholderExact = false;
         root._launchPlaceholderPendingTarget = null;
         launchPlaceholderApplyTimer.stop();
         launchPlaceholderTimer.stop();
@@ -437,6 +439,7 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
         // animates the old large card back down to the icon.
         root.launchPlaceholderHasTarget = false;
         root.launchPlaceholderContentReady = false;
+        root._launchPlaceholderExact = false;
         root._launchPlaceholderPendingTarget = null;
         launchPlaceholderApplyTimer.stop();
         root.launchPlaceholderAppId = _normalizeLaunchAppId(desktopEntry.id || desktopEntry.execString || "");
@@ -445,7 +448,7 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
         root.launchPlaceholderOriginX = gx;
         root.launchPlaceholderOriginY = gy;
         root.launchPlaceholderIconSize = (hasRequested && root.launchPlaceholderRequestedIconSize > 0)
-            ? root.launchPlaceholderRequestedIconSize : 40;
+            ? root.launchPlaceholderRequestedIconSize : 48;
         root.launchPlaceholderStartScreen = screen.name;
         root.launchPlaceholderHintFile = "";
         root.launchPlaceholderTargetScreen = "";
@@ -456,23 +459,72 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
         return true;
     }
 
-    function _launchHintData(desktopEntry, gx, gy) {
+    function _launchHintData(desktopEntry, gx, gy, iconSize, shellPlaceholder) {
         const runtime = Quickshell.env("XDG_RUNTIME_DIR") || "";
         if (!runtime)
             return null;
         const dir = runtime + "/niri/launch-hints";
         const file = dir + "/" + Date.now() + "-" + Math.floor(Math.random() * 1000000) + ".json";
         const appId = desktopEntry.id || desktopEntry.execString || "";
-        const payload = JSON.stringify({
+        const aliases = [];
+        const cmd0 = desktopEntry.command && desktopEntry.command.length > 0 ? String(desktopEntry.command[0]) : "";
+        const cmdBase = cmd0 ? cmd0.split("/").pop() : "";
+        for (const raw of [appId, desktopEntry.startupWMClass, cmdBase]) {
+            const candidate = String(raw || "").trim();
+            if (candidate && aliases.indexOf(candidate) < 0)
+                aliases.push(candidate);
+        }
+        const payload = {
             app_id: appId,
+            aliases: aliases,
             origin: [gx, gy],
+            shell_placeholder: !!shellPlaceholder,
             created: Date.now()
-        });
+        };
+        if (Number.isFinite(iconSize) && iconSize > 0)
+            payload.icon_size = Math.round(iconSize);
         return {
             "dir": dir,
             "file": file,
-            "payload": payload
+            "payload": JSON.stringify(payload)
         };
+    }
+
+    function _prepareLaunchOriginAndHint(desktopEntry, allowOrigin, envOut) {
+        if (!allowOrigin || !desktopEntry)
+            return null;
+        const hasRequested = root.launchPlaceholderRequestedAt > 0
+            && Date.now() - root.launchPlaceholderRequestedAt < 1000;
+        const gx = hasRequested ? root.launchPlaceholderRequestedX : PopoutManager.hoverCursorGlobalX;
+        const gy = hasRequested ? root.launchPlaceholderRequestedY : PopoutManager.hoverCursorGlobalY;
+        const hoverFresh = !hasRequested && Date.now() - PopoutManager.hoverCursorUpdatedAt <= 2000;
+        if ((!hasRequested && !hoverFresh) || (gx === 0 && gy === 0))
+            return null;
+        const screen = (hasRequested && root.launchPlaceholderRequestedScreen)
+            ? root.launchPlaceholderRequestedScreen
+            : _screenAt(gx, gy);
+        if (!screen)
+            return null;
+
+        const iconSize = (hasRequested && root.launchPlaceholderRequestedIconSize > 0)
+            ? root.launchPlaceholderRequestedIconSize : 48;
+        const placeholderStarted = root.launchPlaceholderEnabled && _startLaunchPlaceholder(desktopEntry, gx, gy);
+        if (!placeholderStarted && hasRequested)
+            root.launchPlaceholderRequestedAt = 0;
+
+        const hintX = placeholderStarted ? root.launchPlaceholderOriginX : gx;
+        const hintY = placeholderStarted ? root.launchPlaceholderOriginY : gy;
+        const hintIconSize = placeholderStarted ? root.launchPlaceholderIconSize : iconSize;
+        const launchHint = _launchHintData(desktopEntry, hintX, hintY, hintIconSize, placeholderStarted);
+        if (placeholderStarted)
+            root.launchPlaceholderHintFile = launchHint?.file || "";
+        if (envOut) {
+            if (placeholderStarted)
+                envOut["DMS_LAUNCH_PLACEHOLDER"] = "1";
+            envOut["DMS_LAUNCH_ORIGIN"] = Math.round(hintX) + "," + Math.round(hintY);
+            envOut["DMS_LAUNCH_ICON_SIZE"] = String(Math.round(hintIconSize));
+        }
+        return launchHint;
     }
 
     // Write the launch hint in the same shell before exec'ing the app.
@@ -487,12 +539,14 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
     function _queueLaunchPlaceholderTarget(data, exact) {
         if (!root.launchPlaceholderActive || !data || !data.tile_pos || !data.tile_size)
             return;
-        // The first configure is the launch target. Later duplicate niri
-        // events must not retarget/restart the card mid-flight.
-        if (root.launchPlaceholderHasTarget)
+        // Let the real mapped window geometry (`exact`) refine a predicted
+        // WindowPending rect once, while ignoring duplicate events afterwards.
+        if (root._launchPlaceholderExact || (root.launchPlaceholderHasTarget && !exact))
             return;
+        if (exact)
+            root._launchPlaceholderExact = true;
         // Apply the target immediately: delaying it makes niri's alpha fade
-        // expose the real window before the Genie starts.
+        // expose the real window before the morph starts.
         root.launchPlaceholderTargetScreen = data.output || root.launchPlaceholderStartScreen;
         root.launchPlaceholderTargetX = data.tile_pos[0];
         root.launchPlaceholderTargetY = data.tile_pos[1];
@@ -558,7 +612,7 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
         const ws = NiriService.workspaces[match.workspace_id];
         const layout = match.layout || {};
         const pos = layout.tile_pos_in_workspace_view;
-        const size = layout.window_size || layout.tile_size;
+        const size = layout.tile_size || layout.window_size;
         if (!pos || !size) {
             finishLaunchPlaceholder();
             return;
@@ -593,17 +647,6 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
         onTriggered: root._applyLaunchPlaceholderTarget()
     }
 
-    Connections {
-        target: NiriService
-        function onWindowsChanged() {
-            root._matchLaunchPlaceholderWindow();
-        }
-
-        function onWindowPending(data) {
-            root._matchLaunchPlaceholderPending(data);
-        }
-    }
-
     function launchDesktopEntry(desktopEntry, useNvidia, args) {
         if (!desktopEntry || !desktopEntry.command)
             return;
@@ -612,10 +655,6 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
 
         const appId = desktopEntry.id || desktopEntry.execString || desktopEntry.exec || "";
         const override = SessionData.getAppOverride(appId);
-
-        const placeholderStarted = root.launchPlaceholderEnabled && !args?.length && _startLaunchPlaceholder(desktopEntry, PopoutManager.hoverCursorGlobalX, PopoutManager.hoverCursorGlobalY);
-        const launchHint = placeholderStarted ? _launchHintData(desktopEntry, launchPlaceholderOriginX, launchPlaceholderOriginY) : null;
-        root.launchPlaceholderHintFile = launchHint?.file || "";
 
         const dgpu = useNvidia || (override?.launchOnDgpu && nvidiaCommand);
         if (dgpu && nvidiaCommand)
@@ -633,10 +672,7 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
 
         const overrideEnv = override?.envVars ? parseEnvVars(override.envVars) : {};
         const finalEnv = restoreWrapperEnv(Object.assign({}, cursorEnv, overrideEnv));
-        if (placeholderStarted) {
-            finalEnv["DMS_LAUNCH_PLACEHOLDER"] = "1";
-            finalEnv["DMS_LAUNCH_ORIGIN"] = Math.round(launchPlaceholderOriginX) + "," + Math.round(launchPlaceholderOriginY);
-        }
+        const launchHint = _prepareLaunchOriginAndHint(desktopEntry, !args?.length, finalEnv);
 
         if (desktopEntry.runInTerminal) {
             const terminal = SessionData.resolveTerminal() || "xterm";
@@ -688,11 +724,12 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
         const workDir = desktopEntry.workingDirectory || Quickshell.env("HOME");
         const cursorEnv = typeof SettingsData.getCursorEnvironment === "function" ? SettingsData.getCursorEnvironment() : {};
         const finalEnv = restoreWrapperEnv(Object.assign({}, cursorEnv));
+        const launchHint = _prepareLaunchOriginAndHint(desktopEntry, true, finalEnv);
 
         if (prefix.length > 0 && needsShellExecution(prefix)) {
             const escapedCmd = cmd.map(arg => escapeShellArg(arg)).join(" ");
             Quickshell.execDetached({
-                command: ["sh", "-c", `${prefix} ${escapedCmd}`],
+                command: _hintLaunchCommand(["sh", "-c", `${prefix} ${escapedCmd}`], launchHint),
                 workingDirectory: workDir,
                 environment: finalEnv
             });
@@ -703,7 +740,7 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
             cmd = LaunchUnit.prefixArgs(prefix, desktopEntry.id, LaunchUnit.randomSuffix()).concat(cmd);
 
         Quickshell.execDetached({
-            command: cmd,
+            command: _hintLaunchCommand(cmd, launchHint),
             workingDirectory: workDir,
             environment: finalEnv
         });

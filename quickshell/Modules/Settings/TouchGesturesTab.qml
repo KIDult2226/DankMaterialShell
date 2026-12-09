@@ -225,5 +225,53 @@ Item {
                 }
             }
         }
+
+        SettingsDeferred {
+            SettingsCard {
+                tab: "touch_gestures"
+                tags: ["touch", "gesture", "corner", "diagonal", "swipe", "top", "bottom", "left", "right"]
+                title: I18n.tr("Screen corners", "settings card title for touchscreen corner diagonal swipes")
+                settingKey: "touchGesturesCorners"
+                iconName: "rounded_corner"
+                enabled: TouchGestureService.enabled
+
+                SettingsDropdownRow {
+                    tags: ["touch", "corner", "top", "left"]
+                    text: I18n.tr("Swipe from the top-left corner")
+                    description: I18n.tr("Single-finger diagonal swipe inward from a corner.")
+                    options: root.actionLabels
+                    optionValues: root.actionValues
+                    currentValue: TouchGestureService.cornerTopLeft
+                    onValueChanged: value => TouchGestureService.setAction("cornerTopLeft", value)
+                }
+
+                SettingsDropdownRow {
+                    tags: ["touch", "corner", "top", "right"]
+                    text: I18n.tr("Swipe from the top-right corner")
+                    options: root.actionLabels
+                    optionValues: root.actionValues
+                    currentValue: TouchGestureService.cornerTopRight
+                    onValueChanged: value => TouchGestureService.setAction("cornerTopRight", value)
+                }
+
+                SettingsDropdownRow {
+                    tags: ["touch", "corner", "bottom", "left"]
+                    text: I18n.tr("Swipe from the bottom-left corner")
+                    options: root.actionLabels
+                    optionValues: root.actionValues
+                    currentValue: TouchGestureService.cornerBottomLeft
+                    onValueChanged: value => TouchGestureService.setAction("cornerBottomLeft", value)
+                }
+
+                SettingsDropdownRow {
+                    tags: ["touch", "corner", "bottom", "right"]
+                    text: I18n.tr("Swipe from the bottom-right corner")
+                    options: root.actionLabels
+                    optionValues: root.actionValues
+                    currentValue: TouchGestureService.cornerBottomRight
+                    onValueChanged: value => TouchGestureService.setAction("cornerBottomRight", value)
+                }
+            }
+        }
     }
 }

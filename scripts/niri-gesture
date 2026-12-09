@@ -14,9 +14,7 @@ screen=$3
 shift 3
 
 if command -v dms >/dev/null 2>&1; then
-    dms ipc call gestureOsd show "$label" "$icon" "$screen" >/dev/null 2>&1 || true
-    # Give the OSD one frame before the action changes the screen.
-    sleep 0.12
+    dms ipc call gestureOsd show "$label" "$icon" "$screen" >/dev/null 2>&1 &
 fi
 
 exec niri msg action "$@"

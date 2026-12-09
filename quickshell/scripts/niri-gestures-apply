@@ -62,6 +62,10 @@ edgeLeft=focus-column-left
 edgeRight=focus-column-right
 edgeTop=
 edgeBottom=
+cornerTopLeft=
+cornerTopRight=
+cornerBottomLeft=
+cornerBottomRight=
 
 is_action() {
     case " $ACTION_NAMES " in
@@ -86,7 +90,7 @@ load_settings() {
             3 | 4) fingers=$value ;;
             esac
             ;;
-        tap | tapMore | swipeMoreDown | swipeMoreUp | holdLeft | holdRight | holdUp | holdDown | edgeLeft | edgeRight | edgeTop | edgeBottom)
+        tap | tapMore | swipeMoreDown | swipeMoreUp | holdLeft | holdRight | holdUp | holdDown | edgeLeft | edgeRight | edgeTop | edgeBottom | cornerTopLeft | cornerTopRight | cornerBottomLeft | cornerBottomRight)
             if [ -z "$value" ] || is_action "$value"; then
                 eval "$key=\$value"
             fi
@@ -214,6 +218,14 @@ build_gestures() {
         action_line '        ' right "$edgeRight"
         action_line '        ' top "$edgeTop"
         action_line '        ' bottom "$edgeBottom"
+        printf '    }\n'
+    fi
+    if [ -n "$cornerTopLeft$cornerTopRight$cornerBottomLeft$cornerBottomRight" ]; then
+        printf '    touchscreen-corner-swipe {\n'
+        action_line '        ' top-left "$cornerTopLeft"
+        action_line '        ' top-right "$cornerTopRight"
+        action_line '        ' bottom-left "$cornerBottomLeft"
+        action_line '        ' bottom-right "$cornerBottomRight"
         printf '    }\n'
     fi
     printf '}\n'

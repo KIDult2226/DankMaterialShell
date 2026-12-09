@@ -14,6 +14,7 @@ DockContextMenuBase {
     property bool hidePin: false
     property var desktopEntry: null
     property var dockApps: null
+    property var sourceButton: null
     readonly property bool appPinned: appData?.isPinned === true || (!dockApps?.barHosted && dockApps?.isPinnedApp(appData?.appId) === true)
     readonly property bool isDmsWindow: Paths.isDmsAppId(appData?.appId)
     readonly property var settingsJumpGroups: visible && appData?.appId === "dms_settings" ? buildSettingsJumpGroups() : []
@@ -28,6 +29,7 @@ DockContextMenuBase {
         foldersExpanded = false;
         desktopEntry = entry || null;
         dockApps = parentDockApps || null;
+        sourceButton = button || null;
         options = dockApps?.options ?? ({});
         show(button, dockHeight, dockScreen);
     }
@@ -263,6 +265,7 @@ DockContextMenuBase {
                 onPressed: mouse => actionRipple.trigger(mouse.x, mouse.y)
                 onClicked: {
                     if (modelData) {
+                        root.sourceButton?.updateLaunchOriginFromIcon?.();
                         SessionService.launchDesktopAction(root.desktopEntry, modelData);
                     }
                     root.close();
@@ -475,6 +478,7 @@ DockContextMenuBase {
             onPressed: mouse => nvidiaRipple.trigger(mouse.x, mouse.y)
             onClicked: {
                 if (root.desktopEntry) {
+                    root.sourceButton?.updateLaunchOriginFromIcon?.();
                     SessionService.launchDesktopEntry(root.desktopEntry, true);
                 }
                 root.close();

@@ -92,6 +92,7 @@ DockContextMenuBase {
             const focused = toplevels.findIndex(toplevel => button.isToplevelFocused(toplevel));
             button.activateWindow(toplevels[(focused + 1) % toplevels.length]);
         } else {
+            button?.updateLaunchOriginFromIcon?.();
             strip?.launchApp(member.appId, member.core, member.entry);
         }
         close();

@@ -119,6 +119,7 @@ signal windowPending(var data)
         configFeatures = reportedFeatures();
         fetchOutputs();
         generateNiriInputConfig();
+        generateNiriAnimationsConfig();
     }
 
     Connections {
@@ -199,6 +200,7 @@ signal windowPending(var data)
                 return;
             generateNiriInputConfig();
             generateNiriLayoutConfig();
+            generateNiriAnimationsConfig();
         }
     }
 
@@ -471,6 +473,8 @@ signal windowPending(var data)
             break;
         case 'WindowPending':
             root.windowPending(event.WindowPending);
+            if (typeof SessionService !== "undefined" && SessionService.launchPlaceholderActive)
+                SessionService._matchLaunchPlaceholderPending(event.WindowPending);
             break;
         case 'WindowLayoutsChanged':
             handleWindowLayoutsChanged(event.WindowLayoutsChanged);
@@ -701,6 +705,8 @@ signal windowPending(var data)
         const existingIndex = windows.findIndex(w => w.id === window.id);
         if (existingIndex < 0) {
             windows = sortWindowsByLayout([...windows, window]);
+            if (typeof SessionService !== "undefined" && SessionService.launchPlaceholderActive)
+                SessionService._matchLaunchPlaceholderWindow();
             return;
         }
 
@@ -708,6 +714,8 @@ signal windowPending(var data)
         updatedWindows[existingIndex] = window;
         if (!differsOnlyInTitle(windows[existingIndex], window)) {
             windows = sortWindowsByLayout(updatedWindows);
+            if (typeof SessionService !== "undefined" && SessionService.launchPlaceholderActive)
+                SessionService._matchLaunchPlaceholderWindow();
             return;
         }
         titleOnlyWindowsUpdate = true;

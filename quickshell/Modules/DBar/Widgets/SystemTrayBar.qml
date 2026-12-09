@@ -772,14 +772,50 @@ BasePill {
                 acceptedButtons: Qt.LeftButton | Qt.RightButton
                 cursorShape: Qt.PointingHandCursor
                 enabled: root.inlineExpanded
+                property real _pressX: 0
+                property real _pressY: 0
+                property bool _longPressTriggered: false
+
+                Timer {
+                    id: inlineLongPressTimer
+                    interval: Timing.longPress
+                    repeat: false
+                    onTriggered: {
+                        if (!inlineTrayItemArea.pressed || !trayItem)
+                            return;
+                        inlineTrayItemArea._longPressTriggered = true;
+                        const syntheticMouse = { x: inlineTrayItemArea._pressX, y: inlineTrayItemArea._pressY };
+                        root.openInlineTrayContextMenu(trayItem, inlineTrayItemArea, syntheticMouse, inlineVisualContent);
+                    }
+                }
 
                 onPressed: mouse => {
                     const pos = mapToItem(inlineVisualContent, mouse.x, mouse.y);
                     inlineItemRipple.trigger(pos.x, pos.y);
                     root.cancelHoverOnPress(mouse);
+                    _longPressTriggered = false;
+                    _pressX = mouse.x;
+                    _pressY = mouse.y;
+                    if (mouse.button === Qt.LeftButton)
+                        inlineLongPressTimer.start();
                 }
 
+                onPositionChanged: mouse => {
+                    if (!pressed)
+                        return;
+                    if (Math.hypot(mouse.x - _pressX, mouse.y - _pressY) > 12)
+                        inlineLongPressTimer.stop();
+                }
+
+                onReleased: inlineLongPressTimer.stop()
+                onCanceled: inlineLongPressTimer.stop()
+
                 onClicked: mouse => {
+                    inlineLongPressTimer.stop();
+                    if (_longPressTriggered) {
+                        _longPressTriggered = false;
+                        return;
+                    }
                     if (root._swipeConsumedClick)
                         return;
                     if (mouse.button === Qt.LeftButton) {
@@ -981,12 +1017,15 @@ BasePill {
                 onPositionChanged: mouse => {
                     if (!root)
                         return;
-                    if (!_swipeDown && !dragHandler.longPressing && !dragHandler.dragging
-                        && pressed && mouse.y - _swipePressY > root.swipeThreshold) {
-                        _swipeDown = true;
-                        root._traySwipeDown = true;
-                        longPressTimer.stop();
-                        root.openTrayOverflowFromSwipe();
+                    if (!_swipeDown && !dragHandler.longPressing && !dragHandler.dragging && pressed) {
+                        if (mouse.y - _swipePressY > root.swipeThreshold) {
+                            _swipeDown = true;
+                            root._traySwipeDown = true;
+                            longPressTimer.stop();
+                            root.openTrayOverflowFromSwipe();
+                        } else if (Math.hypot(mouse.x - dragHandler.dragStartPos.x, mouse.y - dragHandler.dragStartPos.y) > 12) {
+                            longPressTimer.stop();
+                        }
                     }
                     const axisOffset = root.isVerticalOrientation ? (mouse.y - dragHandler.dragStartPos.y) : (mouse.x - dragHandler.dragStartPos.x);
                     if (dragHandler.longPressing && !dragHandler.dragging && Math.abs(axisOffset) > 5) {
