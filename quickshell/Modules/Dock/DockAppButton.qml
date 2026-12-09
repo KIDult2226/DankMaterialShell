@@ -282,6 +282,7 @@ Item {
         property bool mouseDrag: false
         onPressed: mouse => {
             if (mouse.button === Qt.LeftButton && appData) {
+                root.updateLaunchCursor(mouse.x, mouse.y);
                 mouseDrag = !!root.dockApps?.mixedStrip && mouse.source === Qt.MouseEventNotSynthesized;
                 dragStartPos = Qt.point(mouse.x, mouse.y);
                 longPressTimer.start();
