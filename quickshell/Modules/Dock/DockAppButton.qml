@@ -350,7 +350,6 @@ Item {
                 if (windowToplevel) {
                     if (restoreSpecialWorkspaceWindow(windowToplevel))
                         return;
-                    SessionService.startWindowPlaceholder(root.appData, windowToplevel, PopoutManager.hoverCursorGlobalX, PopoutManager.hoverCursorGlobalY);
                     CompositorService.toggleToplevel(windowToplevel);
                 }
                 break;
@@ -378,7 +377,6 @@ Item {
                     if (groupedToplevel) {
                         if (restoreSpecialWorkspaceWindow(groupedToplevel))
                             return;
-                        SessionService.startWindowPlaceholder(root.appData, groupedToplevel, PopoutManager.hoverCursorGlobalX, PopoutManager.hoverCursorGlobalY);
                         CompositorService.toggleToplevel(groupedToplevel);
                     }
                 } else {
