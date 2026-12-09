@@ -42,9 +42,11 @@ Singleton {
     property string launchPlaceholderIcon: ""
     property real launchPlaceholderOriginX: 0
     property real launchPlaceholderOriginY: 0
+    property real launchPlaceholderIconSize: 40
     property string launchPlaceholderStartScreen: ""
     property real launchPlaceholderRequestedX: 0
     property real launchPlaceholderRequestedY: 0
+    property real launchPlaceholderRequestedIconSize: 0
     property var launchPlaceholderRequestedScreen: null
     property double launchPlaceholderRequestedAt: 0
     property string launchPlaceholderHintFile: ""
@@ -359,11 +361,12 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
         return String(id || "").toLowerCase().replace(/\.desktop$/, "");
     }
 
-    function rememberLaunchOrigin(gx, gy, screen) {
+    function rememberLaunchOrigin(gx, gy, screen, iconSize) {
         if (!Number.isFinite(gx) || !Number.isFinite(gy))
             return;
         root.launchPlaceholderRequestedX = gx;
         root.launchPlaceholderRequestedY = gy;
+        root.launchPlaceholderRequestedIconSize = (Number.isFinite(iconSize) && iconSize > 0) ? iconSize : 0;
         root.launchPlaceholderRequestedScreen = screen || _screenAt(gx, gy);
         root.launchPlaceholderRequestedAt = Date.now();
     }
@@ -441,6 +444,8 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
         root.launchPlaceholderIcon = Paths.getAppIcon(desktopEntry.id || root.launchPlaceholderAppId, desktopEntry) || "";
         root.launchPlaceholderOriginX = gx;
         root.launchPlaceholderOriginY = gy;
+        root.launchPlaceholderIconSize = (hasRequested && root.launchPlaceholderRequestedIconSize > 0)
+            ? root.launchPlaceholderRequestedIconSize : 40;
         root.launchPlaceholderStartScreen = screen.name;
         root.launchPlaceholderHintFile = "";
         root.launchPlaceholderTargetScreen = "";

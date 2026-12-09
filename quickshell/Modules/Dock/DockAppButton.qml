@@ -62,11 +62,17 @@ Item {
         dockApps?.refreshDesktopEntries();
     }
 
-    function updateLaunchCursor(x, y) {
-        const point = dockApps?.surfaceContext?.screenPoint(root, x, y);
+    function updateLaunchOriginFromIcon() {
+        // The launch card must grow from the dock icon itself, not the pixel
+        // under the pointer (which is where the small duplicated icon used to
+        // appear). iconSlot's scene transform includes hover magnification.
+        const target = iconSlot;
+        const point = dockApps?.surfaceContext?.screenPoint(target, target.width / 2, target.height / 2);
         if (point) {
+            const scale = target.scale || 1;
+            const size = root.actualIconSize * scale;
             PopoutManager.updateHoverCursor(point.x, point.y);
-            SessionService.rememberLaunchOrigin(point.x, point.y, dockApps?.surfaceContext?.screen ?? null);
+            SessionService.rememberLaunchOrigin(point.x, point.y, dockApps?.surfaceContext?.screen ?? null, size);
         }
     }
 
@@ -284,7 +290,7 @@ Item {
         property bool mouseDrag: false
         onPressed: mouse => {
             if (mouse.button === Qt.LeftButton && appData) {
-                root.updateLaunchCursor(mouse.x, mouse.y);
+                root.updateLaunchOriginFromIcon();
                 mouseDrag = !!root.dockApps?.mixedStrip && mouse.source === Qt.MouseEventNotSynthesized;
                 dragStartPos = Qt.point(mouse.x, mouse.y);
                 longPressTimer.start();
@@ -426,7 +432,8 @@ Item {
             if (!appData || (root.isFolder && mouse.button !== Qt.RightButton))
                 return;
 
-            root.updateLaunchCursor(mouse.x, mouse.y);
+            if (mouse.button === Qt.LeftButton || mouse.button === Qt.MiddleButton)
+                root.updateLaunchOriginFromIcon();
 
             if (mouse.button === Qt.MiddleButton) {
                 if (root.options.middleClickAction === "launch") {

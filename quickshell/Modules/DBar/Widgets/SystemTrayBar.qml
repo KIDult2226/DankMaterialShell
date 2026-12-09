@@ -470,6 +470,12 @@ BasePill {
         return Math.min(Theme.launcherWidthMicro, width);
     }
 
+    function _measureTrayMenuHeight() {
+        const count = (trayMenuMeasure.children?.values?.length ?? 0) + 1;
+        const wanted = count * BarMetrics.menuRowHeight + BarMetrics.menuPadding * 2;
+        return Math.min(Math.max(BarMetrics.menuRowHeight, wanted), Math.max(BarMetrics.menuRowHeight, (root.parentScreen?.height || Theme.launcherHeightDefault) - Theme.spacingXL));
+    }
+
     function _presentTrayMenu() {
         if (root._pendingTrayPresent === null)
             return;
@@ -479,6 +485,7 @@ BasePill {
         root._pendingTrayScreen = null;
         trayMenuPresentFallback.stop();
         trayMenuState.computedWidth = root._measureTrayMenuWidth(trayMenuState.trayItem);
+        trayMenuState.computedHeight = root._measureTrayMenuHeight();
         if (screen)
             TrayMenuManager.registerMenu(screen.name, root.trayMenuPopout());
 
@@ -1220,14 +1227,9 @@ BasePill {
             implicitWidth: Math.max(Theme.fieldDefaultWidth, trayMenuState.computedWidth)
             implicitHeight: _rawH
 
-            // Width is measured from the D-Bus menu before the popout opens.
-            // Do not retarget it once the content loads: that caused a visible
-            // 280px -> natural-width jump after the open animation.
-            onImplicitHeightChanged: trayMenuState.computedHeight = implicitHeight
-            Component.onCompleted: {
-                trayMenuState.computedHeight = implicitHeight;
-                trayContent.forceActiveFocus();
-            }
+            // Width and height are premeasured from the D-Bus menu before the
+            // popout opens. Do not retarget them once content loads.
+            Component.onCompleted: trayContent.forceActiveFocus()
 
             Keys.forwardTo: [trayContent]
 

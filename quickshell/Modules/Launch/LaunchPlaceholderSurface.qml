@@ -26,7 +26,7 @@ PanelWindow {
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
     mask: Region {}
 
-    readonly property int iconSize: 40
+    readonly property int iconSize: SessionService.launchPlaceholderIconSize > 0 ? Math.round(SessionService.launchPlaceholderIconSize) : 40
     readonly property bool onLaunchScreen: screen !== null
         && SessionService.launchPlaceholderStartScreen === screen.name
     readonly property rect iconRect: screen ? Qt.rect(
@@ -90,13 +90,6 @@ PanelWindow {
         targetAnimation.restart();
     }
 
-    function startKickAnimation() {
-        if (motionDuration <= 0)
-            return;
-        kickAnimation.duration = Math.max(1, Math.round(motionDuration * 0.35));
-        kickAnimation.restart();
-    }
-
     onVisibleChanged: {
         if (visible) {
             progress = 0;
@@ -106,10 +99,7 @@ PanelWindow {
             fadeAnimation.stop();
             if (SessionService.launchPlaceholderHasTarget)
                 startTargetAnimation();
-            else
-                startKickAnimation();
         } else {
-            kickAnimation.stop();
             targetAnimation.stop();
             fadeTimer.stop();
             fadeAnimation.stop();
@@ -128,7 +118,6 @@ PanelWindow {
                 SessionService.finishLaunchPlaceholder();
                 return;
             }
-            kickAnimation.stop();
             fadeTimer.stop();
             fadeAnimation.stop();
             fading = false;
@@ -146,22 +135,11 @@ PanelWindow {
 
         function onLaunchPlaceholderActiveChanged() {
             if (!SessionService.launchPlaceholderActive) {
-                kickAnimation.stop();
                 targetAnimation.stop();
                 fadeTimer.stop();
                 fadeAnimation.stop();
             }
         }
-    }
-
-    NumberAnimation {
-        id: kickAnimation
-        target: root
-        property: "progress"
-        from: 0
-        to: 0.08
-        duration: 50
-        easing.type: Easing.Linear
     }
 
     NumberAnimation {
@@ -233,7 +211,7 @@ PanelWindow {
             anchors.centerIn: parent
             width: root.iconSize
             height: root.iconSize
-            scale: 1 + 0.25 * Math.min(1, root.progress * 2)
+            scale: 1
             opacity: 1 - Math.min(1, Math.max(0, (root.progress - 0.2) / 0.55))
             source: SessionService.launchPlaceholderIcon
             sourceSize: Qt.size(96, 96)

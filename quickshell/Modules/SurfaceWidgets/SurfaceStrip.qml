@@ -44,7 +44,7 @@ FocusScope {
                 return;
             const id = DockConfig.unitOf(item);
             const start = positionAt(index);
-            const end = start + allocatedSizes[index];
+            const end = start + layoutAllocatedSizes[index];
             const last = spans[spans.length - 1];
             if (last?.id === id)
                 last.end = end;
@@ -65,11 +65,11 @@ FocusScope {
         let position = 0;
         for (const index of order) {
             const scale = scales?.[index] ?? 1.0;
-            const extra = scales ? (scale - 1.0) * allocatedSizes[index] * expansionRatio : 0;
-            offset += allocated.gaps[position++] ?? 0;
+            const extra = scales ? (scale - 1.0) * layoutAllocatedSizes[index] * expansionRatio : 0;
+            offset += layoutAllocated.gaps[position++] ?? 0;
             result[index] = offset + extra / 2;
             if (participating[index])
-                offset += allocatedSizes[index] + extra + spacing;
+                offset += layoutAllocatedSizes[index] + extra + spacing;
         }
         return result;
     }
@@ -157,6 +157,7 @@ FocusScope {
     // calculation, producing the magnificationScales binding loop.
     property real restScrollX: 0
     property real restScrollY: 0
+    property var restUnalignedPositions: []
     readonly property real restCursorX: stripHoverHandler.point.scenePosition.x - restOriginX + restScrollX - (root.vertical ? root.crossOverflow : 0)
     readonly property real restCursorY: stripHoverHandler.point.scenePosition.y - restOriginY + restScrollY - (root.vertical ? 0 : root.crossOverflow)
     Binding {
@@ -184,6 +185,20 @@ FocusScope {
         target: root
         property: "restScrollY"
         value: scroll.contentY
+        when: root.magnificationProgress <= 0.001
+        restoreMode: Binding.RestoreNone
+    }
+    Binding {
+        target: root
+        property: "restAllocated"
+        value: allocated
+        when: root.magnificationProgress <= 0.001
+        restoreMode: Binding.RestoreNone
+    }
+    Binding {
+        target: root
+        property: "restUnalignedPositions"
+        value: unalignedPositions
         when: root.magnificationProgress <= 0.001
         restoreMode: Binding.RestoreNone
     }
@@ -215,29 +230,36 @@ FocusScope {
     readonly property real gapSpace: Math.max(0, participating.filter(Boolean).length - 1) * spacing
     readonly property var allocated: DockConfig.allocation(sizes, flexible, availableSize, spacing, model.map(item => fillAvailable && centerUnits.includes(DockConfig.unitOf(item))))
     readonly property var allocatedSizes: allocated.sizes
+    // Frozen at rest so magnification cannot feed the host width back into allocation.
+    property var restAllocated: null
+    readonly property var layoutAllocated: (magnificationProgress > 0.001 && restAllocated) ? restAllocated : allocated
+    readonly property var layoutAllocatedSizes: layoutAllocated.sizes
+    readonly property var layoutUnalignedPositions: (magnificationProgress > 0.001 && restUnalignedPositions.length) ? restUnalignedPositions : unalignedPositions
     // Scales depend only on the pointer in the rest frame (strip origin latched before the dock grows)
     // and on unaligned rest positions, so the displaced layout cannot feed back into them.
     readonly property var magnificationScales: {
         if (!magnificationExpand || magnificationProgress <= 0.001)
-            return allocatedSizes.map(() => 1.0);
+            return model.map(() => 1.0);
         const cursor = vertical ? restCursorY : restCursorX;
-        return allocatedSizes.map((size, i) => {
+        return layoutAllocatedSizes.map((size, i) => {
             if (flexible[i] || !participating[i])
                 return 1.0;
-            const center = (unalignedPositions[i] ?? 0) + size / 2;
+            const center = (layoutUnalignedPositions[i] ?? 0) + size / 2;
             const factor = DockConfig.magnificationFactor(Math.abs(center - cursor), influenceRadius, magnificationProfile);
             return 1.0 + (maxMagnification - 1.0) * factor * magnificationProgress;
         });
     }
     // Upper bound for the expansion, set by hosts that have a finite amount of room to grow into.
     property real expansionLimit: Infinity
-    readonly property real uncappedMagnificationExpansion: magnificationScales.reduce((sum, scale, i) => sum + (scale - 1.0) * (allocatedSizes[i] ?? 0), 0)
+    readonly property real uncappedMagnificationExpansion: magnificationProgress <= 0.001
+        ? 0
+        : magnificationScales.reduce((sum, scale, i) => sum + (scale - 1.0) * (layoutAllocatedSizes[i] ?? 0), 0)
     readonly property real totalMagnificationExpansion: Math.min(expansionLimit, uncappedMagnificationExpansion)
     // Shrinks each slot's extra so the displaced icons fit the capped expansion.
     readonly property real expansionRatio: uncappedMagnificationExpansion > 0 ? totalMagnificationExpansion / uncappedMagnificationExpansion : 1.0
     readonly property real restLength: sizes.reduce((sum, size) => sum + size, 0) + gapSpace
     readonly property real preferredLength: restLength + totalMagnificationExpansion
-    readonly property real baseContentLength: allocatedSizes.reduce((sum, size) => sum + size, 0) + allocated.gaps.reduce((sum, gap) => sum + gap, 0) + gapSpace
+    readonly property real baseContentLength: layoutAllocatedSizes.reduce((sum, size) => sum + size, 0) + layoutAllocated.gaps.reduce((sum, gap) => sum + gap, 0) + gapSpace
     readonly property real contentLength: baseContentLength + totalMagnificationExpansion
     readonly property bool interactionActive: {
         layoutRevision;
@@ -284,7 +306,7 @@ FocusScope {
         for (let i = 0; i < model.length; i++) {
             if (!participating[i] || !accepts(model[i]))
                 continue;
-            if (position < positionAt(i) + allocatedSizes[i] / 2)
+            if (position < positionAt(i) + layoutAllocatedSizes[i] / 2)
                 return i;
             last = i;
         }
@@ -299,7 +321,7 @@ FocusScope {
         return model.findIndex((entry, index) => {
             if (!participating[index])
                 return false;
-            const size = allocatedSizes[index];
+            const size = layoutAllocatedSizes[index];
             // Pins shift during a reorder; hit test where they are drawn.
             return Math.abs(position - ((previewPositions[index] ?? positionAt(index)) + size / 2)) <= size / 4 && accepts(entry);
         });
@@ -415,8 +437,8 @@ FocusScope {
                         easing.bezierCurve: Theme.expressiveCurves.expressiveDefaultSpatial
                     }
                 }
-                width: root.vertical ? root.width : root.allocatedSizes[index] ?? 0
-                height: root.vertical ? root.allocatedSizes[index] ?? 0 : root.height
+                width: root.vertical ? root.width : root.layoutAllocatedSizes[index] ?? 0
+                height: root.vertical ? root.layoutAllocatedSizes[index] ?? 0 : root.height
                 activeFocusOnTab: !flexible && modelData.appData?.type !== "separator" && (root.participating[index] ?? false) && modelData.enabled !== false
                 onActiveFocusChanged: if (activeFocus)
                     root.revealItem(slot)
