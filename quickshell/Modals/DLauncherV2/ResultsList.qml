@@ -15,6 +15,7 @@ Item {
     id: root
 
     property var controller: null
+    property var parentModal: null
     property var keyForwardTargets: []
     property Item focusReturnTarget: null
     property int gridColumns: controller?.gridColumns ?? 4
@@ -908,6 +909,7 @@ Item {
                     visible: active
                     sourceComponent: LauncherRow {
                         id: resultRow
+                        parentModal: root.parentModal
                         keyForwardTargets: root.keyForwardTargets
                         firstInGroup: delegateRoot.rowData?.firstInGroup ?? true
                         lastInGroup: delegateRoot.rowData?.lastInGroup ?? true
@@ -918,7 +920,7 @@ Item {
                         flatIndex: delegateRoot.rowData?.flatIndex ?? -1
 
                         onClicked: {
-                            SessionService.rememberLaunchOriginFromItem(resultRow);
+                            SessionService.rememberLaunchOriginFromItem(resultRow, root.parentModal);
                             if (root.controller && delegateRoot.rowData?.item) {
                                 root.controller.executeItem(delegateRoot.rowData.item);
                             }
@@ -1279,6 +1281,7 @@ Item {
 
                                         LauncherTile {
                                             id: gridTile
+                                            parentModal: root.parentModal
                                             externalHighlight: true
                                             bare: gridCellDelegate.isBare
                                             item: gridCellDelegate.modelData?.item ?? null
@@ -1310,6 +1313,7 @@ Item {
 
                                         TileItem {
                                             id: imageTileItem
+                                            parentModal: root.parentModal
                                             externalHighlight: true
                                             item: gridCellDelegate.modelData?.item ?? null
                                             isSelected: (gridCellDelegate.modelData?.flatIndex ?? -1) === root.controller?.selectedFlatIndex
