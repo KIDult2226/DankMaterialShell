@@ -29,7 +29,7 @@ PanelWindow {
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
     mask: Region {}
 
-    readonly property int iconSize: 48
+    readonly property int iconSize: 40
     readonly property bool onLaunchScreen: screen !== null
         && SessionService.launchPlaceholderStartScreen === screen.name
     readonly property rect iconRect: screen ? Qt.rect(
@@ -55,7 +55,7 @@ PanelWindow {
     readonly property real pw: iconRect.width + (windowRect.width - iconRect.width) * progress
     readonly property real ph: iconRect.height + (windowRect.height - iconRect.height) * progress
     readonly property real visualRadius: 14 + (Theme.windowRadius - 14) * progress
-    readonly property real visualIcon: iconSize + 48 * progress
+    readonly property real visualIcon: iconSize + 56 * progress
     readonly property real titleOpacity: Math.max(0, (progress - 0.55) / 0.45)
 
     onVisibleChanged: {
@@ -144,8 +144,11 @@ PanelWindow {
         Rectangle {
             anchors.fill: parent
             radius: root.visualRadius
+            // At progress 0 this is exactly the clicked icon, not a card.
+            // The window surface fades in as the rect grows.
             color: Theme.surfaceContainer
-            border.width: root.progress < 0.98 ? 1 : 0
+            opacity: Math.min(1, root.progress * 6)
+            border.width: root.progress > 0.05 && root.progress < 0.98 ? 1 : 0
             border.color: Qt.rgba(1, 1, 1, 0.10)
         }
 
