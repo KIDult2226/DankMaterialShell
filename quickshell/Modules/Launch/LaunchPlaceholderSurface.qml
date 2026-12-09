@@ -47,21 +47,25 @@ PanelWindow {
         const i = iconRect;
         const cx = i.x + i.width / 2;
         const cy = i.y + i.height / 2;
+        // Nearest edge, not the largest signed gap. A dock icon near the
+        // bottom must funnel through the bottom even when it is sideways
+        // outside a narrow window.
         const d = [
-            [0, cy - (w.y + w.height)],
-            [1, w.x - cx],
-            [2, cx - (w.x + w.width)],
-            [3, w.y - cy]
+            [0, Math.abs(cy - (w.y + w.height))],
+            [1, Math.abs(cx - w.x)],
+            [2, Math.abs(cx - (w.x + w.width))],
+            [3, Math.abs(cy - w.y)]
         ];
         let best = d[0];
         for (let n = 1; n < d.length; n++) {
-            if (d[n][1] > best[1])
+            if (d[n][1] < best[1])
                 best = d[n];
         }
         return best[0];
     }
     property real genieMorph: 1
     property bool fading: false
+    property bool genieRunning: false
 
     readonly property bool onLaunchScreen: screen !== null
         && SessionService.launchPlaceholderScreenName === screen.name
@@ -71,10 +75,10 @@ PanelWindow {
             genieMorph = 1;
             fading = false;
             contentRoot.opacity = 1;
-            if (SessionService.launchPlaceholderHasTarget)
+            if (SessionService.launchPlaceholderHasTarget) {
+                genieRunning = true;
                 genieAnimation.restart();
-            if (SessionService.launchPlaceholderContentReady)
-                fadeTimer.restart();
+            }
         } else {
             genieAnimation.stop();
             fadeTimer.stop();
@@ -90,20 +94,20 @@ PanelWindow {
                 genieMorph = 1;
                 fading = false;
                 contentRoot.opacity = 1;
+                genieRunning = true;
                 genieAnimation.restart();
-                if (SessionService.launchPlaceholderContentReady)
-                    fadeTimer.restart();
             }
         }
 
         function onLaunchPlaceholderContentReadyChanged() {
-            if (SessionService.launchPlaceholderContentReady && SessionService.launchPlaceholderActive)
+            if (SessionService.launchPlaceholderContentReady && SessionService.launchPlaceholderActive && !root.genieRunning)
                 fadeTimer.restart();
         }
 
         function onLaunchPlaceholderActiveChanged() {
             if (!SessionService.launchPlaceholderActive) {
                 genieAnimation.stop();
+                genieRunning = false;
                 fadeTimer.stop();
                 fadeAnimation.stop();
             }
@@ -112,7 +116,7 @@ PanelWindow {
 
     Timer {
         id: fadeTimer
-        interval: 200
+        interval: 80
         onTriggered: fadeAnimation.restart()
     }
 
@@ -135,32 +139,17 @@ PanelWindow {
         to: 0
         duration: 420
         easing.type: Easing.OutCubic
+        onFinished: {
+            root.genieRunning = false;
+            if (SessionService.launchPlaceholderContentReady)
+                fadeTimer.restart();
+        }
     }
 
     Item {
         id: contentRoot
         anchors.fill: parent
         opacity: 1
-
-    // Zero-delay feedback: the app icon at the click point while the app has
-    // not produced a pending window rect yet. It is the Genie start point.
-    Image {
-        id: startIcon
-        visible: root.visible && root.onLaunchScreen
-            && !SessionService.launchPlaceholderHasTarget
-        x: root.iconRect.x
-        y: root.iconRect.y
-        width: root.iconRect.width
-        height: root.iconRect.height
-        source: SessionService.launchPlaceholderIcon
-        sourceSize: Qt.size(width, height)
-        asynchronous: true
-        smooth: true
-        fillMode: Image.PreserveAspectFit
-        scale: root.visible ? 1 : 0.72
-        opacity: 1
-        Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
-    }
 
     // The placeholder card content is rendered at the final window rect and
     // warped by the Genie shader; its texture is never translated.
