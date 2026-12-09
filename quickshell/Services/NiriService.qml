@@ -46,6 +46,8 @@ Singleton {
     property bool _touchpadStateInitialized: false
     signal touchpadToggled
 
+signal windowPending(var data)
+
     // Not bound to capabilities: they empty on every socket drop and would rewrite input.kdl twice.
     property var configFeatures: []
 
@@ -466,6 +468,9 @@ Singleton {
             break;
         case 'WindowOpenedOrChanged':
             handleWindowOpenedOrChanged(event.WindowOpenedOrChanged);
+            break;
+        case 'WindowPending':
+            root.windowPending(event.WindowPending);
             break;
         case 'WindowLayoutsChanged':
             handleWindowLayoutsChanged(event.WindowLayoutsChanged);

@@ -50,7 +50,10 @@ PanelWindow {
             card.y = root.targetY;
             card.width = root.targetWidth;
             card.height = root.targetHeight;
-            fadeTimer.restart();
+            if (SessionService.launchPlaceholderContentReady)
+                fadeTimer.restart();
+            else
+                fadeTimer.stop();
         } else {
             card.x = root.startX;
             card.y = root.startY;
@@ -71,6 +74,11 @@ PanelWindow {
 
         function onLaunchPlaceholderHasTargetChanged() {
             if (root.visible && root.onLaunchScreen && SessionService.launchPlaceholderHasTarget)
+                root.snapToState();
+        }
+
+        function onLaunchPlaceholderContentReadyChanged() {
+            if (root.visible && root.onLaunchScreen && SessionService.launchPlaceholderContentReady)
                 root.snapToState();
         }
 
