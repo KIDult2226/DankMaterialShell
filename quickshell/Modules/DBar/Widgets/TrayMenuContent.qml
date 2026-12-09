@@ -19,7 +19,10 @@ Item {
     signal closeRequested()
     signal actionTriggered()
 
-    implicitWidth: Math.max(Theme.fieldDefaultWidth, menuColumn.implicitWidth)
+    // Width is owned by the tray popout (premeasured from the D-Bus menu).
+    // Keeping this constant avoids the old implicitWidth <-> root.width loop
+    // that retargeted the popup after its first frame.
+    implicitWidth: Theme.fieldDefaultWidth
     implicitHeight: menuColumn.implicitHeight
     width: implicitWidth
     height: implicitHeight

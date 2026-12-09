@@ -1207,10 +1207,9 @@ BasePill {
             focus: true
             property alias entryStack: trayContent.entryStack
 
-            readonly property real _rawW: Math.min(Theme.launcherWidthMicro, Math.max(Theme.fieldDefaultWidth, trayContent.implicitWidth + BarMetrics.menuPadding * 2))
             readonly property real _rawH: Math.min(Math.max(BarMetrics.menuRowHeight, trayContent.implicitHeight + BarMetrics.menuPadding * 2), Math.max(BarMetrics.menuRowHeight, (root.parentScreen?.height || Theme.launcherHeightDefault) - Theme.spacingXL))
 
-            implicitWidth: _rawW
+            implicitWidth: Math.max(Theme.fieldDefaultWidth, trayMenuState.computedWidth)
             implicitHeight: _rawH
 
             // Width is measured from the D-Bus menu before the popout opens.
