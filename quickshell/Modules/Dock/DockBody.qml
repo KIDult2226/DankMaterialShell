@@ -875,7 +875,10 @@ FocusScope {
                     model: DockConfig.surfaceItems(dock.config.widgets, (applicationStrip?.items ?? []).map(item => applicationStrip.overflowExpanded ? Object.assign({}, item, {
                             isInOverflow: false
                         }) : item), dock.config.order)
-                    availableSize: dock.isVertical ? height : width
+                    // Allocation must use the base dock length, never the
+                    // magnification-expanded width (that fed scales back into
+                    // themselves through availableSize).
+                    availableSize: Math.max(0, (dock.isVertical ? dockBackground.targetHeight : dockBackground.targetWidth) - dock.config.spacing * 2)
                     expansionLimit: Math.max(0, dock.availablePrimary - widgetStrip.restLength - dock.config.spacing * 2)
                     fillAvailable: dock.config.mode === "taskbar"
                     centerUnits: fillAvailable ? DockConfig.centerGroup(DockConfig.unitList(dock.config.widgets, DockConfig.pinUnits(applicationStrip?.items ?? []), dock.config.order), dock.config.widgets) : []
