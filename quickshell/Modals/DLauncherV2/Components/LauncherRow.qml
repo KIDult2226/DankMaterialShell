@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import qs.Common
+import qs.Services
 import qs.DCommon.Widgets
 import qs.Modals.DLauncherV2
 import qs.Widgets as Widgets
@@ -10,6 +11,11 @@ import "../ControllerUtils.js" as ControllerUtils
 
 DListItem {
     id: root
+
+    onIsSelectedChanged: {
+        if (isSelected)
+            SessionService.rememberLaunchOriginFromItem(root);
+    }
 
     LayoutMirroring.enabled: I18n.isRtl
     LayoutMirroring.childrenInherit: true

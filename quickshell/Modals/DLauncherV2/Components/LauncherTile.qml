@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import qs.Common
+import qs.Services
 import qs.DCommon.Widgets
 import qs.Modals.DLauncherV2
 import qs.Widgets as Widgets
@@ -31,6 +32,11 @@ Rectangle {
     readonly property color contentColor: isSelected ? Theme.onSelectedContainer : tintedTarget ? Theme.onPrimaryContainer : Theme.onSurface
     property var item: null
     property bool isSelected: false
+
+    onIsSelectedChanged: {
+        if (isSelected)
+            SessionService.rememberLaunchOriginFromItem(root);
+    }
     property bool isHovered: itemArea.containsMouse
     property var controller: null
     property int flatIndex: -1
@@ -245,6 +251,7 @@ Rectangle {
             }
             swallowClick = false;
             rippleLayer.trigger(mouse.x, mouse.y);
+            SessionService.rememberLaunchOriginFromItem(root);
             const scenePos = mapToItem(null, mouse.x, mouse.y);
             root.dragPressed(scenePos.x, scenePos.y, mouse.source === Qt.MouseEventNotSynthesized);
         }

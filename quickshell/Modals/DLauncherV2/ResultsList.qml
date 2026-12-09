@@ -758,6 +758,7 @@ Item {
                     active: delegateRoot.rowType === "list_item"
                     visible: active
                     sourceComponent: LauncherRow {
+                        id: resultRow
                         keyForwardTargets: root.keyForwardTargets
                         firstInGroup: delegateRoot.rowData?.firstInGroup ?? true
                         lastInGroup: delegateRoot.rowData?.lastInGroup ?? true
@@ -768,6 +769,7 @@ Item {
                         flatIndex: delegateRoot.rowData?.flatIndex ?? -1
 
                         onClicked: {
+                            SessionService.rememberLaunchOriginFromItem(resultRow);
                             if (root.controller && delegateRoot.rowData?.item) {
                                 root.controller.executeItem(delegateRoot.rowData.item);
                             }

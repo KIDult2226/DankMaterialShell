@@ -368,6 +368,17 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
         root.launchPlaceholderRequestedAt = Date.now();
     }
 
+    function rememberLaunchOriginFromItem(item) {
+        if (!item || item.width <= 0 || item.height <= 0)
+            return;
+        const win = item.Window ? item.Window.window : null;
+        const scr = win?.screen ?? null;
+        const p = item.mapToItem(null, item.width / 2, item.height / 2);
+        if (!p)
+            return;
+        rememberLaunchOrigin(p.x + (scr?.x ?? 0), p.y + (scr?.y ?? 0), scr);
+    }
+
     function _screenAt(gx, gy) {
         for (let i = 0; i < Quickshell.screens.length; i++) {
             const s = Quickshell.screens[i];
@@ -486,6 +497,13 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
     function _matchLaunchPlaceholderPending(data) {
         if (!root.launchPlaceholderActive || root.launchPlaceholderContentReady)
             return;
+        const pendingId = _normalizeLaunchAppId(data.app_id || "");
+        const wanted = root.launchPlaceholderAppId;
+        if (pendingId && wanted
+            && pendingId !== wanted
+            && !pendingId.includes(wanted)
+            && !wanted.includes(pendingId))
+            return;
         root._queueLaunchPlaceholderTarget(data, false);
     }
 
@@ -535,7 +553,7 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
 
     Timer {
         id: launchPlaceholderNoWindowTimer
-        interval: 1500
+        interval: 4000
         onTriggered: {
             if (root.launchPlaceholderActive && !root.launchPlaceholderHasTarget && !root.launchPlaceholderContentReady)
                 root.finishLaunchPlaceholder();

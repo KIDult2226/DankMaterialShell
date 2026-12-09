@@ -438,6 +438,24 @@ BasePill {
         return rows * itemSize + (rows - 1) * spacing + popupPadding * 2;
     }
 
+    TextMetrics {
+        id: trayMenuTextMetrics
+        font.pixelSize: Theme.fontSizeSmall
+    }
+
+    function _measureTrayMenuWidth(item) {
+        let width = 280;
+        const children = item?.menu?.children ?? [];
+        for (let i = 0; i < children.length; i++) {
+            const text = children[i]?.text || "";
+            if (!text)
+                continue;
+            trayMenuTextMetrics.text = text;
+            width = Math.max(width, trayMenuTextMetrics.advanceWidth + Theme.spacingS * 4 + Theme.iconSizeSmall + Theme.spacingM);
+        }
+        return Math.min(Theme.launcherWidthMicro, width);
+    }
+
     readonly property Component overflowContent: overflowContentComponent
     readonly property Component trayMenuContent: trayMenuContentComponent
     readonly property real trayMenuWidth: trayMenuState.computedWidth
@@ -1059,8 +1077,8 @@ BasePill {
             readonly property bool popupUsesVerticalLine: root.useSingleLineOverflowPopup && root.isVerticalOrientation
             readonly property real popupPadding: Theme.spacingS + (popupUsesVerticalLine ? 3 : 0)
 
-            implicitWidth: root.overflowRawWidth
-            implicitHeight: root.overflowRawHeight
+            implicitWidth: Math.max(1, root.overflowRawWidth)
+            implicitHeight: Math.max(1, root.overflowRawHeight)
 
             Flickable {
                 anchors.centerIn: parent
@@ -1143,10 +1161,11 @@ BasePill {
             implicitWidth: _rawW
             implicitHeight: _rawH
 
-            onImplicitWidthChanged: trayMenuState.computedWidth = implicitWidth
+            // Width is measured from the D-Bus menu before the popout opens.
+            // Do not retarget it once the content loads: that caused a visible
+            // 280px -> natural-width jump after the open animation.
             onImplicitHeightChanged: trayMenuState.computedHeight = implicitHeight
             Component.onCompleted: {
-                trayMenuState.computedWidth = implicitWidth;
                 trayMenuState.computedHeight = implicitHeight;
                 trayContent.forceActiveFocus();
             }
@@ -1203,6 +1222,7 @@ BasePill {
 
         trayMenuState.trayItem = item;
         trayMenuState.menuHandle = item?.menu ?? null;
+        trayMenuState.computedWidth = root._measureTrayMenuWidth(item);
         trayMenuState.openedByHover = byHover === true;
 
         PopoutManager.closeAllPopouts();
