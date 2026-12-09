@@ -189,7 +189,7 @@ var NIRI_GROUP_NODES = {
 };
 
 // Opacity is clamped by niri, so a bouncy spring only makes these fades look late
-var NIRI_FADE_NODES = ["window-close", "screenshot-ui-open", "recent-windows-close"];
+var NIRI_FADE_NODES = ["screenshot-ui-open", "recent-windows-close"];
 
 var NIRI_EPSILON = {
     "workspace-switch": "0.0001",
@@ -238,7 +238,7 @@ var NIRI_PRESETS = {
     dms: {
         "workspace-switch": spring("0.80", 523, "0.0001"),
         "window-open": eased(150, "ease-out-expo"),
-        "window-close": eased(150, "ease-out-quad"),
+        "window-close": eased(150, "ease-out-expo"),
         "horizontal-view-movement": spring("0.85", 423, "0.0001"),
         "window-movement": spring("0.75", 323, "0.0001"),
         "window-resize": spring("0.85", 423, "0.0001"),
