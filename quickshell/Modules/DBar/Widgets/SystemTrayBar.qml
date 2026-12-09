@@ -459,7 +459,7 @@ BasePill {
             trayMenuTextMetrics.text = titleText;
             width = Math.max(width, trayMenuTextMetrics.advanceWidth + Theme.spacingS * 4 + Theme.iconSizeSmall + Theme.spacingM);
         }
-        const children = trayMenuMeasure.children ?? [];
+        const children = trayMenuMeasure.children?.values ?? [];
         for (let i = 0; i < children.length; i++) {
             const text = children[i]?.text || "";
             if (!text)
@@ -493,6 +493,14 @@ BasePill {
     Connections {
         target: trayMenuMeasure
         function onChildrenChanged() {
+            if (root._pendingTrayPresent !== null)
+                root._presentTrayMenu();
+        }
+    }
+
+    Connections {
+        target: trayMenuMeasure.children
+        function onValuesChanged() {
             if (root._pendingTrayPresent !== null)
                 root._presentTrayMenu();
         }
@@ -1284,7 +1292,7 @@ BasePill {
         root._pendingTrayScreen = screen;
         trayMenuMeasure.menu = item?.menu ?? null;
         trayMenuState.computedWidth = root._measureTrayMenuWidth(item);
-        if (item?.menu && (trayMenuMeasure.children?.length ?? 0) === 0)
+        if (item?.menu && (trayMenuMeasure.children?.values?.length ?? 0) === 0)
             trayMenuPresentFallback.restart();
         else
             root._presentTrayMenu();

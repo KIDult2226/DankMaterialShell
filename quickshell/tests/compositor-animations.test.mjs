@@ -132,7 +132,7 @@ test("overrides bounce spatial nodes only and keep fades flat", () => {
     const niri = Anim.generate("niri", { compositorAnimationPreset: "stock", compositorAnimationOverrides: { open: { duration: 150, bounce: 30 }, popups: { duration: 500, bounce: 50 } } });
     const node = name => niri.match(new RegExp(`    ${name} \\{\\n        (.*)\\n`))[1];
     assert.equal(node("window-open"), "spring damping-ratio=0.7 stiffness=4225 epsilon=0.0001");
-    assert.equal(node("window-close"), "spring damping-ratio=1.0 stiffness=4225 epsilon=0.0001");
+    assert.equal(node("window-close"), "spring damping-ratio=0.7 stiffness=4225 epsilon=0.0001");
     assert.equal(node("exit-confirmation-open-close"), "spring damping-ratio=0.5 stiffness=380 epsilon=0.01");
     assert.equal(node("screenshot-ui-open"), "spring damping-ratio=1.0 stiffness=380 epsilon=0.001");
     assert.equal(node("workspace-switch"), "spring damping-ratio=1.0 stiffness=1000 epsilon=0.0001");

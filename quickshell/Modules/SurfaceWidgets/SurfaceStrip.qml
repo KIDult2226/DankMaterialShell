@@ -152,8 +152,13 @@ FocusScope {
     // Strip origin in scene coordinates, latched while the dock is at rest; the dock moves its origin as it grows.
     property real restOriginX: 0
     property real restOriginY: 0
-    readonly property real restCursorX: stripHoverHandler.point.scenePosition.x - restOriginX + scroll.contentX - (root.vertical ? root.crossOverflow : 0)
-    readonly property real restCursorY: stripHoverHandler.point.scenePosition.y - restOriginY + scroll.contentY - (root.vertical ? 0 : root.crossOverflow)
+    // The scroll offset must also be latched in the rest frame. Reading the
+    // live contentX here fed the magnified contentLength back into the scale
+    // calculation, producing the magnificationScales binding loop.
+    property real restScrollX: 0
+    property real restScrollY: 0
+    readonly property real restCursorX: stripHoverHandler.point.scenePosition.x - restOriginX + restScrollX - (root.vertical ? root.crossOverflow : 0)
+    readonly property real restCursorY: stripHoverHandler.point.scenePosition.y - restOriginY + restScrollY - (root.vertical ? 0 : root.crossOverflow)
     Binding {
         target: root
         property: "restOriginX"
@@ -165,6 +170,20 @@ FocusScope {
         target: root
         property: "restOriginY"
         value: stripHoverHandler.point.scenePosition.y - stripHoverHandler.point.position.y
+        when: root.magnificationProgress <= 0.001
+        restoreMode: Binding.RestoreNone
+    }
+    Binding {
+        target: root
+        property: "restScrollX"
+        value: scroll.contentX
+        when: root.magnificationProgress <= 0.001
+        restoreMode: Binding.RestoreNone
+    }
+    Binding {
+        target: root
+        property: "restScrollY"
+        value: scroll.contentY
         when: root.magnificationProgress <= 0.001
         restoreMode: Binding.RestoreNone
     }

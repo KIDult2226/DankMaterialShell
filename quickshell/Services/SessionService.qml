@@ -482,6 +482,10 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
     function _queueLaunchPlaceholderTarget(data, exact) {
         if (!root.launchPlaceholderActive || !data || !data.tile_pos || !data.tile_size)
             return;
+        // The first configure is the launch target. Later duplicate niri
+        // events must not retarget/restart the card mid-flight.
+        if (root.launchPlaceholderHasTarget)
+            return;
         // Apply the target immediately: delaying it makes niri's alpha fade
         // expose the real window before the Genie starts.
         root.launchPlaceholderTargetScreen = data.output || root.launchPlaceholderStartScreen;
@@ -495,7 +499,7 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
 
     function _applyLaunchPlaceholderTarget() {
         const pending = root._launchPlaceholderPendingTarget;
-        if (!pending || !root.launchPlaceholderActive)
+        if (!pending || !root.launchPlaceholderActive || root.launchPlaceholderHasTarget)
             return;
         const data = pending.data;
         root.launchPlaceholderTargetScreen = data.output || root.launchPlaceholderStartScreen;
