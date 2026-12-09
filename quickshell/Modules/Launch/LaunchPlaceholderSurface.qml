@@ -172,7 +172,9 @@ PanelWindow {
         Rectangle {
             anchors.fill: parent
             radius: Theme.windowRadius
-            color: Theme.readableSurface
+            // The mask must hide the real window until it fades; readableSurface
+            // is deliberately translucent and lets the window show through.
+            color: Theme.surfaceContainer
             border.width: 1
             border.color: Qt.rgba(1, 1, 1, 0.10)
         }
