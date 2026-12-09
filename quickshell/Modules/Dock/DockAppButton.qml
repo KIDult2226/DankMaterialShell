@@ -62,6 +62,12 @@ Item {
         dockApps?.refreshDesktopEntries();
     }
 
+    function updateLaunchCursor(x, y) {
+        const point = dockApps?.surfaceContext?.screenPoint(root, x, y);
+        if (point)
+            PopoutManager.updateHoverCursor(point.x, point.y);
+    }
+
     function launchAppInstance() {
         if (!appData?.appId || isFolder)
             return;
@@ -416,6 +422,8 @@ Item {
         onClicked: mouse => {
             if (!appData || (root.isFolder && mouse.button !== Qt.RightButton))
                 return;
+
+            root.updateLaunchCursor(mouse.x, mouse.y);
 
             if (mouse.button === Qt.MiddleButton) {
                 if (root.options.middleClickAction === "launch") {
