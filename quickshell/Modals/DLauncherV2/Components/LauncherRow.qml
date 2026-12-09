@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import qs.Common
 import qs.DCommon.Common as DCommon
+import qs.Services
 import qs.DCommon.Widgets
 import qs.Modals.DLauncherV2
 import qs.Widgets as Widgets
@@ -12,6 +13,11 @@ import "../LiveSections.js" as Live
 
 DListItem {
     id: root
+
+    onIsSelectedChanged: {
+        if (isSelected)
+            SessionService.rememberLaunchOriginFromItem(root);
+    }
 
     LayoutMirroring.enabled: I18n.isRtl
     LayoutMirroring.childrenInherit: true

@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
 import qs.Common
+import qs.Services
 import qs.Modals.DLauncherV2.Components
 
 Item {
@@ -61,6 +62,7 @@ Item {
                     }
 
                     LauncherRow {
+                        id: sectionRow
                         required property var modelData
                         required property int index
 
@@ -72,7 +74,10 @@ Item {
                         controller: root.controller
                         flatIndex: root.startIndex + index
 
-                        onClicked: root.itemClicked(root.startIndex + index)
+                        onClicked: {
+                            SessionService.rememberLaunchOriginFromItem(sectionRow);
+                            root.itemClicked(root.startIndex + index);
+                        }
                         onRightClicked: (mouseX, mouseY) => {
                             root.itemRightClicked(root.startIndex + index, modelData, mouseX, mouseY);
                         }

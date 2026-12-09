@@ -63,9 +63,16 @@ PanelWindow {
             progress = 0;
             fading = false;
             card.opacity = 1;
-            if (SessionService.launchPlaceholderHasTarget)
+            fadeTimer.stop();
+            fadeAnimation.stop();
+            if (SessionService.launchPlaceholderHasTarget) {
+                targetAnimation.from = 0;
                 targetAnimation.restart();
+            } else {
+                kickAnimation.restart();
+            }
         } else {
+            kickAnimation.stop();
             targetAnimation.stop();
             fadeTimer.stop();
             fadeAnimation.stop();
@@ -85,24 +92,45 @@ PanelWindow {
                 SessionService.finishLaunchPlaceholder();
                 return;
             }
-            progress = 0;
+            kickAnimation.stop();
+            fadeTimer.stop();
+            fadeAnimation.stop();
             fading = false;
             card.opacity = 1;
+            targetAnimation.from = Math.max(0.001, progress);
+            targetAnimation.to = 1;
             targetAnimation.restart();
         }
 
         function onLaunchPlaceholderContentReadyChanged() {
-            if (SessionService.launchPlaceholderContentReady && SessionService.launchPlaceholderActive)
+            // Content-ready can arrive before the target is known. Do not
+            // fade the card while the expansion is still running, and do not
+            // start a fade before the target animation exists.
+            if (SessionService.launchPlaceholderContentReady
+                && SessionService.launchPlaceholderActive
+                && SessionService.launchPlaceholderHasTarget
+                && !targetAnimation.running)
                 fadeTimer.restart();
         }
 
         function onLaunchPlaceholderActiveChanged() {
             if (!SessionService.launchPlaceholderActive) {
+                kickAnimation.stop();
                 targetAnimation.stop();
                 fadeTimer.stop();
                 fadeAnimation.stop();
             }
         }
+    }
+
+    NumberAnimation {
+        id: kickAnimation
+        target: root
+        property: "progress"
+        from: 0
+        to: 0.08
+        duration: 140
+        easing.type: Easing.OutCubic
     }
 
     NumberAnimation {
@@ -113,6 +141,11 @@ PanelWindow {
         to: 1
         duration: 500
         easing.type: Easing.OutCubic
+        onFinished: {
+            if (SessionService.launchPlaceholderContentReady
+                && SessionService.launchPlaceholderActive)
+                fadeTimer.restart();
+        }
     }
 
     Timer {
@@ -147,7 +180,7 @@ PanelWindow {
             // At progress 0 this is exactly the clicked icon, not a card.
             // The window surface fades in as the rect grows.
             color: Theme.surfaceContainer
-            opacity: Math.max(0, (root.progress - 0.3) * 3)
+            opacity: Math.min(1, root.progress * 5)
             border.width: root.progress > 0.4 && root.progress < 0.98 ? 1 : 0
             border.color: Qt.rgba(1, 1, 1, 0.10)
         }
