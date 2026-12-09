@@ -31,6 +31,25 @@ Singleton {
     property string inhibitReason: "Keep system awake"
     property string nvidiaCommand: ""
 
+    // Shell-managed launch placeholder. The overlay surface reads these while
+    // the app's first buffer is still pending.
+    property bool launchPlaceholderActive: false
+    property string launchPlaceholderAppId: ""
+    property string launchPlaceholderTitle: ""
+    property string launchPlaceholderIcon: ""
+    property real launchPlaceholderOriginX: 0
+    property real launchPlaceholderOriginY: 0
+    property string launchPlaceholderStartScreen: ""
+    property string launchPlaceholderTargetScreen: ""
+    property bool launchPlaceholderHasTarget: false
+    property real launchPlaceholderTargetX: 0
+    property real launchPlaceholderTargetY: 0
+    property real launchPlaceholderTargetWidth: 0
+    property real launchPlaceholderTargetHeight: 0
+    property var _launchPlaceholderBaseline: []
+    property double _launchPlaceholderStartedAt: 0
+    readonly property string launchPlaceholderScreenName: launchPlaceholderHasTarget ? launchPlaceholderTargetScreen : launchPlaceholderStartScreen
+
     property bool loginctlAvailable: false
     property string sessionId: ""
     property string sessionPath: ""
@@ -326,6 +345,124 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
         });
     }
 
+    function _normalizeLaunchAppId(id) {
+        return String(id || "").toLowerCase().replace(/\.desktop$/, "");
+    }
+
+    function _screenAt(gx, gy) {
+        for (let i = 0; i < Quickshell.screens.length; i++) {
+            const s = Quickshell.screens[i];
+            if (gx >= s.x && gx < s.x + s.width && gy >= s.y && gy < s.y + s.height)
+                return s;
+        }
+        return null;
+    }
+
+    function finishLaunchPlaceholder() {
+        root.launchPlaceholderActive = false;
+        root.launchPlaceholderHasTarget = false;
+        launchPlaceholderTimer.stop();
+    }
+
+    function _startLaunchPlaceholder(desktopEntry, gx, gy) {
+        if (!desktopEntry)
+            return false;
+        if (gx === 0 && gy === 0)
+            return false;
+        if (Date.now() - PopoutManager.hoverCursorUpdatedAt > 2000)
+            return false;
+        const screen = _screenAt(gx, gy);
+        if (!screen)
+            return false;
+
+        root.launchPlaceholderActive = true;
+        root.launchPlaceholderHasTarget = false;
+        root.launchPlaceholderAppId = _normalizeLaunchAppId(desktopEntry.id || desktopEntry.execString || "");
+        root.launchPlaceholderTitle = desktopEntry.name || root.launchPlaceholderAppId;
+        root.launchPlaceholderIcon = Paths.getAppIcon(desktopEntry.id || root.launchPlaceholderAppId, desktopEntry) || "";
+        root.launchPlaceholderOriginX = gx;
+        root.launchPlaceholderOriginY = gy;
+        root.launchPlaceholderStartScreen = screen.name;
+        root.launchPlaceholderTargetScreen = "";
+        root._launchPlaceholderBaseline = NiriService.windows.map(w => w.id);
+        root._launchPlaceholderStartedAt = Date.now();
+        launchPlaceholderTimer.restart();
+        return true;
+    }
+
+    function _writeLaunchHint(desktopEntry, gx, gy) {
+        const runtime = Quickshell.env("XDG_RUNTIME_DIR") || "";
+        if (!runtime)
+            return;
+        const dir = runtime + "/niri/launch-hints";
+        const file = dir + "/" + Date.now() + "-" + Math.floor(Math.random() * 1000000) + ".json";
+        const appId = desktopEntry.id || desktopEntry.execString || "";
+        const payload = JSON.stringify({
+            app_id: appId,
+            origin: [gx, gy],
+            created: Date.now()
+        });
+        Quickshell.execDetached({
+            command: ["sh", "-c", "mkdir -p \"$1\" && printf '%s' \"$2\" > \"$3\"", "sh", dir, payload, file]
+        });
+    }
+
+    function _matchLaunchPlaceholderWindow() {
+        if (!root.launchPlaceholderActive || root.launchPlaceholderHasTarget)
+            return;
+        const wanted = root.launchPlaceholderAppId;
+        let match = null;
+        for (let i = 0; i < NiriService.windows.length; i++) {
+            const w = NiriService.windows[i];
+            if (root._launchPlaceholderBaseline.indexOf(w.id) >= 0)
+                continue;
+            const id = _normalizeLaunchAppId(w.app_id);
+            if (id === wanted || (id && wanted && (id.indexOf(wanted) >= 0 || wanted.indexOf(id) >= 0))) {
+                match = w;
+                break;
+            }
+        }
+        if (!match) {
+            for (let i = 0; i < NiriService.windows.length; i++) {
+                if (root._launchPlaceholderBaseline.indexOf(NiriService.windows[i].id) < 0) {
+                    match = NiriService.windows[i];
+                    break;
+                }
+            }
+        }
+        if (!match)
+            return;
+
+        const ws = NiriService.workspaces[match.workspace_id];
+        const layout = match.layout || {};
+        const pos = layout.tile_pos_in_workspace_view;
+        const size = layout.window_size || layout.tile_size;
+        if (!pos || !size) {
+            finishLaunchPlaceholder();
+            return;
+        }
+
+        root.launchPlaceholderTargetScreen = ws?.output || root.launchPlaceholderStartScreen;
+        root.launchPlaceholderTargetX = pos[0];
+        root.launchPlaceholderTargetY = pos[1];
+        root.launchPlaceholderTargetWidth = size[0];
+        root.launchPlaceholderTargetHeight = size[1];
+        root.launchPlaceholderHasTarget = true;
+    }
+
+    Timer {
+        id: launchPlaceholderTimer
+        interval: 12000
+        onTriggered: root.finishLaunchPlaceholder()
+    }
+
+    Connections {
+        target: NiriService
+        function onWindowsChanged() {
+            root._matchLaunchPlaceholderWindow();
+        }
+    }
+
     function launchDesktopEntry(desktopEntry, useNvidia, args) {
         if (!desktopEntry || !desktopEntry.command)
             return;
@@ -334,6 +471,10 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
 
         const appId = desktopEntry.id || desktopEntry.execString || desktopEntry.exec || "";
         const override = SessionData.getAppOverride(appId);
+
+        const placeholderStarted = !args?.length && _startLaunchPlaceholder(desktopEntry, PopoutManager.hoverCursorGlobalX, PopoutManager.hoverCursorGlobalY);
+        if (placeholderStarted)
+            _writeLaunchHint(desktopEntry, launchPlaceholderOriginX, launchPlaceholderOriginY);
 
         const dgpu = useNvidia || (override?.launchOnDgpu && nvidiaCommand);
         if (dgpu && nvidiaCommand)
@@ -351,6 +492,10 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
 
         const overrideEnv = override?.envVars ? parseEnvVars(override.envVars) : {};
         const finalEnv = restoreWrapperEnv(Object.assign({}, cursorEnv, overrideEnv));
+        if (placeholderStarted) {
+            finalEnv["DMS_LAUNCH_PLACEHOLDER"] = "1";
+            finalEnv["DMS_LAUNCH_ORIGIN"] = Math.round(launchPlaceholderOriginX) + "," + Math.round(launchPlaceholderOriginY);
+        }
 
         if (desktopEntry.runInTerminal) {
             const terminal = SessionData.resolveTerminal() || "xterm";
