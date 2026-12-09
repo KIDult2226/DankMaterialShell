@@ -67,12 +67,18 @@ Item {
         // under the pointer (which is where the small duplicated icon used to
         // appear). iconSlot's scene transform includes hover magnification.
         const target = iconSlot;
+        const screen = dockApps?.surfaceContext?.screen ?? null;
+        // A dock click on a non-focused output must make that output the
+        // launch target, otherwise niri opens the app on the previously
+        // focused monitor and the launch card is hidden as cross-output.
+        if (screen?.name && CompositorService.isNiri && NiriService.currentOutput !== screen.name)
+            NiriService.focusMonitor(screen.name);
         const point = dockApps?.surfaceContext?.screenPoint(target, target.width / 2, target.height / 2);
         if (point) {
             const scale = target.scale || 1;
             const size = root.actualIconSize * scale;
             PopoutManager.updateHoverCursor(point.x, point.y);
-            SessionService.rememberLaunchOrigin(point.x, point.y, dockApps?.surfaceContext?.screen ?? null, size);
+            SessionService.rememberLaunchOrigin(point.x, point.y, screen, size);
         }
     }
 
