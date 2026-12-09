@@ -70,9 +70,11 @@ PanelWindow {
         if (visible) {
             genieMorph = 1;
             fading = false;
-            shader.opacity = 1;
+            contentRoot.opacity = 1;
             if (SessionService.launchPlaceholderHasTarget)
                 genieAnimation.restart();
+            if (SessionService.launchPlaceholderContentReady)
+                fadeTimer.restart();
         } else {
             genieAnimation.stop();
             fadeTimer.stop();
@@ -87,13 +89,15 @@ PanelWindow {
             if (SessionService.launchPlaceholderHasTarget) {
                 genieMorph = 1;
                 fading = false;
-                shader.opacity = 1;
+                contentRoot.opacity = 1;
                 genieAnimation.restart();
+                if (SessionService.launchPlaceholderContentReady)
+                    fadeTimer.restart();
             }
         }
 
         function onLaunchPlaceholderContentReadyChanged() {
-            if (SessionService.launchPlaceholderContentReady && SessionService.launchPlaceholderHasTarget)
+            if (SessionService.launchPlaceholderContentReady && SessionService.launchPlaceholderActive)
                 fadeTimer.restart();
         }
 
@@ -108,13 +112,13 @@ PanelWindow {
 
     Timer {
         id: fadeTimer
-        interval: 250
+        interval: 200
         onTriggered: fadeAnimation.restart()
     }
 
     NumberAnimation {
         id: fadeAnimation
-        target: shader
+        target: contentRoot
         property: "opacity"
         from: 1
         to: 0
@@ -132,6 +136,11 @@ PanelWindow {
         duration: 420
         easing.type: Easing.OutCubic
     }
+
+    Item {
+        id: contentRoot
+        anchors.fill: parent
+        opacity: 1
 
     // Zero-delay feedback: the app icon at the click point while the app has
     // not produced a pending window rect yet. It is the Genie start point.
@@ -235,5 +244,6 @@ PanelWindow {
             fragmentShader: Qt.resolvedUrl("../../Shaders/qsb/genie.frag.qsb")
 
         }
+    }
     }
 }
