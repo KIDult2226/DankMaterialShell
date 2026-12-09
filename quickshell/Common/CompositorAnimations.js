@@ -288,6 +288,8 @@ function generateNiri(preset, overrides, slowdown) {
             out += "        duration-ms " + n.durationMs + "\n        curve \"" + n.curve + "\"\n";
         else
             out += "        spring damping-ratio=" + n.damping + " stiffness=" + n.stiffness + " epsilon=" + n.epsilon + "\n";
+        if (name === "window-open" && preset !== "stock")
+            out += "        from-pointer\n";
         out += "    }\n";
     }
     return out + "}\n";
