@@ -467,52 +467,6 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
         root._queueLaunchPlaceholderTarget(data, false);
     }
 
-    function startWindowPlaceholder(appData, toplevel, gx, gy) {
-        if (!root.launchPlaceholderEnabled || !appData || !toplevel)
-            return false;
-        const wanted = _normalizeLaunchAppId(appData.appId || "");
-        let win = null;
-        const nid = toplevel.niriWindowId ?? toplevel.niriId ?? toplevel.windowId;
-        if (nid !== undefined)
-            win = NiriService.windows.find(w => w.id === nid);
-        if (!win && wanted)
-            win = NiriService.windows.find(w => _normalizeLaunchAppId(w.app_id) === wanted);
-        if (!win && toplevel.title)
-            win = NiriService.windows.find(w => w.title === toplevel.title);
-        if (!win)
-            return false;
-        const layout = win.layout || {};
-        const pos = layout.tile_pos_in_workspace_view;
-        const size = layout.window_size || layout.tile_size;
-        if (!pos || !size)
-            return false;
-        const ws = NiriService.workspaces[win.workspace_id];
-        const output = ws?.output || "";
-        const screen = Quickshell.screens.find(s => s.name === output) || Quickshell.screens[0];
-        if (!screen)
-            return false;
-        const startScreen = _screenAt(gx, gy) || screen;
-        root.launchPlaceholderHasTarget = false;
-        root.launchPlaceholderContentReady = false;
-        root.launchPlaceholderHintFile = "";
-        root.launchPlaceholderAppId = wanted;
-        root.launchPlaceholderTitle = appData.name || win.title || wanted;
-        root.launchPlaceholderIcon = Paths.getAppIcon(appData.appId || win.app_id, appData) || "";
-        root.launchPlaceholderOriginX = gx;
-        root.launchPlaceholderOriginY = gy;
-        root.launchPlaceholderStartScreen = startScreen.name;
-        root.launchPlaceholderTargetScreen = output || screen.name;
-        root.launchPlaceholderTargetX = pos[0];
-        root.launchPlaceholderTargetY = pos[1];
-        root.launchPlaceholderTargetWidth = size[0];
-        root.launchPlaceholderTargetHeight = size[1];
-        root.launchPlaceholderActive = true;
-        root.launchPlaceholderHasTarget = true;
-        root.launchPlaceholderContentReady = true;
-        launchPlaceholderNoWindowTimer.stop();
-        launchPlaceholderTimer.restart();
-        return true;
-    }
 
     function _matchLaunchPlaceholderWindow() {
         if (!root.launchPlaceholderActive || root.launchPlaceholderContentReady)
