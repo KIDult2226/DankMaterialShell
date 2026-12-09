@@ -64,8 +64,10 @@ Item {
 
     function updateLaunchCursor(x, y) {
         const point = dockApps?.surfaceContext?.screenPoint(root, x, y);
-        if (point)
+        if (point) {
             PopoutManager.updateHoverCursor(point.x, point.y);
+            SessionService.rememberLaunchOrigin(point.x, point.y, dockApps?.surfaceContext?.screen ?? null);
+        }
     }
 
     function launchAppInstance() {

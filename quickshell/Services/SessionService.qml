@@ -43,7 +43,11 @@ Singleton {
     property real launchPlaceholderOriginX: 0
     property real launchPlaceholderOriginY: 0
     property string launchPlaceholderStartScreen: ""
-property string launchPlaceholderHintFile: ""
+    property real launchPlaceholderRequestedX: 0
+    property real launchPlaceholderRequestedY: 0
+    property var launchPlaceholderRequestedScreen: null
+    property double launchPlaceholderRequestedAt: 0
+    property string launchPlaceholderHintFile: ""
     property string launchPlaceholderTargetScreen: ""
     property bool launchPlaceholderHasTarget: false
     property bool launchPlaceholderContentReady: false
@@ -355,6 +359,15 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
         return String(id || "").toLowerCase().replace(/\.desktop$/, "");
     }
 
+    function rememberLaunchOrigin(gx, gy, screen) {
+        if (!Number.isFinite(gx) || !Number.isFinite(gy))
+            return;
+        root.launchPlaceholderRequestedX = gx;
+        root.launchPlaceholderRequestedY = gy;
+        root.launchPlaceholderRequestedScreen = screen || _screenAt(gx, gy);
+        root.launchPlaceholderRequestedAt = Date.now();
+    }
+
     function _screenAt(gx, gy) {
         for (let i = 0; i < Quickshell.screens.length; i++) {
             const s = Quickshell.screens[i];
@@ -376,13 +389,22 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
     function _startLaunchPlaceholder(desktopEntry, gx, gy) {
         if (!desktopEntry)
             return false;
+        const hasRequested = root.launchPlaceholderRequestedAt > 0
+            && Date.now() - root.launchPlaceholderRequestedAt < 1000;
+        if (hasRequested) {
+            gx = root.launchPlaceholderRequestedX;
+            gy = root.launchPlaceholderRequestedY;
+        } else if (Date.now() - PopoutManager.hoverCursorUpdatedAt > 2000) {
+            return false;
+        }
         if (gx === 0 && gy === 0)
             return false;
-        if (Date.now() - PopoutManager.hoverCursorUpdatedAt > 2000)
-            return false;
-        const screen = _screenAt(gx, gy);
+        const screen = (hasRequested && root.launchPlaceholderRequestedScreen)
+            ? root.launchPlaceholderRequestedScreen
+            : _screenAt(gx, gy);
         if (!screen)
             return false;
+        root.launchPlaceholderRequestedAt = 0;
 
         // Reset every geometry field before flipping active; otherwise the
         // surface sees the previous launch's target on the active change and
