@@ -63,10 +63,14 @@ PanelWindow {
     readonly property real yProgress: Aosp.emphasized(progress)
     readonly property real sizeProgress: Aosp.emphasized(progress) * Aosp.bounceScale(progress, motionBounce)
 
-    readonly property real px: iconRect.x + (windowRect.x - iconRect.x) * xProgress
-    readonly property real py: iconRect.y + (windowRect.y - iconRect.y) * yProgress
     readonly property real pw: iconRect.width + (windowRect.width - iconRect.width) * sizeProgress
     readonly property real ph: iconRect.height + (windowRect.height - iconRect.height) * sizeProgress
+    readonly property real iconCenterX: iconRect.x + iconRect.width * 0.5
+    readonly property real iconCenterY: iconRect.y + iconRect.height * 0.5
+    readonly property real windowCenterX: windowRect.x + windowRect.width * 0.5
+    readonly property real windowCenterY: windowRect.y + windowRect.height * 0.5
+    readonly property real px: iconCenterX + (windowCenterX - iconCenterX) * xProgress - pw * 0.5
+    readonly property real py: iconCenterY + (windowCenterY - iconCenterY) * yProgress - ph * 0.5
     readonly property real visualRadius: 14 + (Theme.windowRadius - 14) * yProgress
     readonly property real titleOpacity: Math.max(0, (yProgress - 0.55) / 0.45)
     readonly property real scrimOpacity: (Theme.isLightMode ? 0.18 : 0.32)

@@ -46,8 +46,11 @@ function pathValue(t, segments) {
         const seg = segments[i];
         const endX = seg[4];
         const endY = seg[5];
-        if (i !== segments.length - 1 && x > endX)
+        if (i !== segments.length - 1 && x > endX) {
+            startX = endX;
+            startY = endY;
             continue;
+        }
         const spanX = endX - startX;
         const spanY = endY - startY;
         if (spanX <= 0)

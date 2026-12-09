@@ -34,6 +34,10 @@ Singleton {
     property string edgeRight: "focus-column-right"
     property string edgeTop: ""
     property string edgeBottom: ""
+    property string cornerTopLeft: ""
+    property string cornerTopRight: ""
+    property string cornerBottomLeft: ""
+    property string cornerBottomRight: ""
 
     // Live niri-rotate.service state, only queried when the settings page opens.
     property bool autoRotateActive: false
@@ -68,6 +72,10 @@ Singleton {
         root.edgeRight = root._validAction(adapter.edgeRight, "focus-column-right", true);
         root.edgeTop = root._validAction(adapter.edgeTop, "", true);
         root.edgeBottom = root._validAction(adapter.edgeBottom, "", true);
+        root.cornerTopLeft = root._validAction(adapter.cornerTopLeft, "", true);
+        root.cornerTopRight = root._validAction(adapter.cornerTopRight, "", true);
+        root.cornerBottomLeft = root._validAction(adapter.cornerBottomLeft, "", true);
+        root.cornerBottomRight = root._validAction(adapter.cornerBottomRight, "", true);
         if (!root.autoRotateKnown)
             root.autoRotateActive = root.autoRotate;
     }
@@ -90,6 +98,10 @@ Singleton {
         adapter.edgeRight = root.edgeRight;
         adapter.edgeTop = root.edgeTop;
         adapter.edgeBottom = root.edgeBottom;
+        adapter.cornerTopLeft = root.cornerTopLeft;
+        adapter.cornerTopRight = root.cornerTopRight;
+        adapter.cornerBottomLeft = root.cornerBottomLeft;
+        adapter.cornerBottomRight = root.cornerBottomRight;
         fileView.writeAdapter();
     }
 
@@ -196,6 +208,10 @@ Singleton {
             property string edgeRight: "focus-column-right"
             property string edgeTop: ""
             property string edgeBottom: ""
+            property string cornerTopLeft: ""
+            property string cornerTopRight: ""
+            property string cornerBottomLeft: ""
+            property string cornerBottomRight: ""
         }
     }
 
