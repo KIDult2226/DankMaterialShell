@@ -43,6 +43,7 @@ Singleton {
     property string launchPlaceholderTargetScreen: ""
     property bool launchPlaceholderHasTarget: false
     property bool launchPlaceholderContentReady: false
+    property var _launchPlaceholderPendingTarget: null
     property real launchPlaceholderTargetX: 0
     property real launchPlaceholderTargetY: 0
     property real launchPlaceholderTargetWidth: 0
@@ -372,6 +373,8 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
         root.launchPlaceholderActive = false;
         root.launchPlaceholderHasTarget = false;
         root.launchPlaceholderContentReady = false;
+        root._launchPlaceholderPendingTarget = null;
+        launchPlaceholderApplyTimer.stop();
         launchPlaceholderTimer.stop();
     }
 
@@ -391,6 +394,8 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
         // animates the old large card back down to the icon.
         root.launchPlaceholderHasTarget = false;
         root.launchPlaceholderContentReady = false;
+        root._launchPlaceholderPendingTarget = null;
+        launchPlaceholderApplyTimer.stop();
         root.launchPlaceholderAppId = _normalizeLaunchAppId(desktopEntry.id || desktopEntry.execString || "");
         root.launchPlaceholderTitle = desktopEntry.name || root.launchPlaceholderAppId;
         root.launchPlaceholderIcon = Paths.getAppIcon(desktopEntry.id || root.launchPlaceholderAppId, desktopEntry) || "";
@@ -422,18 +427,34 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
         });
     }
 
-    function _matchLaunchPlaceholderPending(data) {
-        if (!root.launchPlaceholderActive || root.launchPlaceholderHasTarget)
+    function _queueLaunchPlaceholderTarget(data, exact) {
+        if (!root.launchPlaceholderActive || !data || !data.tile_pos || !data.tile_size)
             return;
-        if (!data || !data.tile_pos || !data.tile_size)
+        root._launchPlaceholderPendingTarget = {
+            "data": data,
+            "exact": exact
+        };
+        if (!launchPlaceholderApplyTimer.running)
+            launchPlaceholderApplyTimer.start();
+    }
+
+    function _applyLaunchPlaceholderTarget() {
+        const pending = root._launchPlaceholderPendingTarget;
+        if (!pending || !root.launchPlaceholderActive)
             return;
+        const data = pending.data;
         root.launchPlaceholderTargetScreen = data.output || root.launchPlaceholderStartScreen;
         root.launchPlaceholderTargetX = data.tile_pos[0];
         root.launchPlaceholderTargetY = data.tile_pos[1];
         root.launchPlaceholderTargetWidth = data.tile_size[0];
         root.launchPlaceholderTargetHeight = data.tile_size[1];
         root.launchPlaceholderHasTarget = true;
-        root.launchPlaceholderContentReady = false;
+    }
+
+    function _matchLaunchPlaceholderPending(data) {
+        if (!root.launchPlaceholderActive || root.launchPlaceholderContentReady)
+            return;
+        root._queueLaunchPlaceholderTarget(data, false);
     }
 
     function _matchLaunchPlaceholderWindow() {
@@ -471,19 +492,24 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
             return;
         }
 
-        root.launchPlaceholderTargetScreen = ws?.output || root.launchPlaceholderStartScreen;
-        root.launchPlaceholderTargetX = pos[0];
-        root.launchPlaceholderTargetY = pos[1];
-        root.launchPlaceholderTargetWidth = size[0];
-        root.launchPlaceholderTargetHeight = size[1];
-        root.launchPlaceholderHasTarget = true;
         root.launchPlaceholderContentReady = true;
+        root._queueLaunchPlaceholderTarget({
+            "output": ws?.output || root.launchPlaceholderStartScreen,
+            "tile_pos": pos,
+            "tile_size": size
+        }, true);
     }
 
     Timer {
         id: launchPlaceholderTimer
         interval: 12000
         onTriggered: root.finishLaunchPlaceholder()
+    }
+
+    Timer {
+        id: launchPlaceholderApplyTimer
+        interval: 100
+        onTriggered: root._applyLaunchPlaceholderTarget()
     }
 
     Connections {

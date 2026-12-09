@@ -110,19 +110,19 @@ PanelWindow {
 
         Behavior on x {
             enabled: !root.resetInstant
-            NumberAnimation { duration: 190; easing.type: Easing.OutCubic }
+            NumberAnimation { duration: 300; easing.type: Easing.OutCubic }
         }
         Behavior on y {
             enabled: !root.resetInstant
-            NumberAnimation { duration: 190; easing.type: Easing.OutCubic }
+            NumberAnimation { duration: 300; easing.type: Easing.OutCubic }
         }
         Behavior on width {
             enabled: !root.resetInstant
-            NumberAnimation { duration: 190; easing.type: Easing.OutCubic }
+            NumberAnimation { duration: 300; easing.type: Easing.OutCubic }
         }
         Behavior on height {
             enabled: !root.resetInstant
-            NumberAnimation { duration: 190; easing.type: Easing.OutCubic }
+            NumberAnimation { duration: 300; easing.type: Easing.OutCubic }
         }
 
         Rectangle {
