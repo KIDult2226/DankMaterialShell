@@ -39,6 +39,7 @@ PanelWindow {
     // Set while snapping back to the icon so the reset does not animate from
     // the previous launch's expanded rect.
     property bool resetInstant: false
+    property bool cardShown: false
 
     function snapToState() {
         if (!SessionService.launchPlaceholderActive)
@@ -50,15 +51,27 @@ PanelWindow {
             return;
         }
         if (SessionService.launchPlaceholderHasTarget) {
-            card.x = root.targetX;
-            card.y = root.targetY;
-            card.width = root.targetWidth;
-            card.height = root.targetHeight;
+            if (!root.cardShown) {
+                root.resetInstant = true;
+                card.x = root.targetX;
+                card.y = root.targetY;
+                card.width = root.targetWidth;
+                card.height = root.targetHeight;
+                root.resetInstant = false;
+                root.cardShown = true;
+            } else {
+                card.x = root.targetX;
+                card.y = root.targetY;
+                card.width = root.targetWidth;
+                card.height = root.targetHeight;
+            }
+            card.opacity = 1;
             if (SessionService.launchPlaceholderContentReady)
                 fadeTimer.restart();
             else
                 fadeTimer.stop();
         } else {
+            root.cardShown = false;
             root.resetInstant = true;
             card.x = root.startX;
             card.y = root.startY;
@@ -95,13 +108,14 @@ PanelWindow {
                 fadeTimer.stop();
                 fadeOut.stop();
                 card.opacity = 0;
+                root.cardShown = false;
             }
         }
     }
 
     Item {
         id: card
-        visible: root.onLaunchScreen
+        visible: root.onLaunchScreen && SessionService.launchPlaceholderHasTarget
         x: root.startX
         y: root.startY
         width: root.cardWidth
