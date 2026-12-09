@@ -377,7 +377,9 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
         if (!screen)
             return false;
 
-        root.launchPlaceholderActive = true;
+        // Reset every geometry field before flipping active; otherwise the
+        // surface sees the previous launch's target on the active change and
+        // animates the old large card back down to the icon.
         root.launchPlaceholderHasTarget = false;
         root.launchPlaceholderContentReady = false;
         root.launchPlaceholderAppId = _normalizeLaunchAppId(desktopEntry.id || desktopEntry.execString || "");
@@ -390,6 +392,7 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
         root._launchPlaceholderBaseline = NiriService.windows.map(w => w.id);
         root._launchPlaceholderStartedAt = Date.now();
         launchPlaceholderTimer.restart();
+        root.launchPlaceholderActive = true;
         return true;
     }
 
