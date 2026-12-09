@@ -404,10 +404,10 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
         return true;
     }
 
-    function _writeLaunchHint(desktopEntry, gx, gy) {
+    function _launchHintData(desktopEntry, gx, gy) {
         const runtime = Quickshell.env("XDG_RUNTIME_DIR") || "";
         if (!runtime)
-            return;
+            return null;
         const dir = runtime + "/niri/launch-hints";
         const file = dir + "/" + Date.now() + "-" + Math.floor(Math.random() * 1000000) + ".json";
         const appId = desktopEntry.id || desktopEntry.execString || "";
@@ -416,9 +416,20 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
             origin: [gx, gy],
             created: Date.now()
         });
-        Quickshell.execDetached({
-            command: ["sh", "-c", "mkdir -p \"$1\" && printf '%s' \"$2\" > \"$3\"", "sh", dir, payload, file]
-        });
+        return {
+            "dir": dir,
+            "file": file,
+            "payload": payload
+        };
+    }
+
+    // Write the launch hint in the same shell before exec'ing the app.
+    // A separate asynchronous hint write races the app's initial configure,
+    // so niri could miss it and open the real window before the placeholder.
+    function _hintLaunchCommand(cmd, hint) {
+        if (!hint)
+            return cmd;
+        return ["sh", "-c", "mkdir -p \"$1\" && printf '%s' \"$2\" > \"$3\" && shift 3 && exec \"$@\"", "sh", hint.dir, hint.payload, hint.file].concat(cmd);
     }
 
     function _queueLaunchPlaceholderTarget(data, exact) {
@@ -529,8 +540,7 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
         const override = SessionData.getAppOverride(appId);
 
         const placeholderStarted = root.launchPlaceholderEnabled && !args?.length && _startLaunchPlaceholder(desktopEntry, PopoutManager.hoverCursorGlobalX, PopoutManager.hoverCursorGlobalY);
-        if (placeholderStarted)
-            _writeLaunchHint(desktopEntry, launchPlaceholderOriginX, launchPlaceholderOriginY);
+        const launchHint = placeholderStarted ? _launchHintData(desktopEntry, launchPlaceholderOriginX, launchPlaceholderOriginY) : null;
 
         const dgpu = useNvidia || (override?.launchOnDgpu && nvidiaCommand);
         if (dgpu && nvidiaCommand)
@@ -558,7 +568,7 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
             const escapedCmd = cmd.map(arg => escapeShellArg(arg)).join(" ");
             const shellCmd = prefix.length > 0 ? `${prefix} ${escapedCmd}` : escapedCmd;
             Quickshell.execDetached({
-                command: [terminal, "-e", "sh", "-c", shellCmd],
+                command: _hintLaunchCommand([terminal, "-e", "sh", "-c", shellCmd], launchHint),
                 workingDirectory: workDir,
                 environment: finalEnv
             });
@@ -568,7 +578,7 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
         if (prefix.length > 0 && needsShellExecution(prefix)) {
             const escapedCmd = cmd.map(arg => escapeShellArg(arg)).join(" ");
             Quickshell.execDetached({
-                command: ["sh", "-c", `${prefix} ${escapedCmd}`],
+                command: _hintLaunchCommand(["sh", "-c", `${prefix} ${escapedCmd}`], launchHint),
                 workingDirectory: workDir,
                 environment: finalEnv
             });
@@ -579,7 +589,7 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
             cmd = LaunchUnit.prefixArgs(prefix, desktopEntry.id, LaunchUnit.randomSuffix()).concat(cmd);
 
         Quickshell.execDetached({
-            command: cmd,
+            command: _hintLaunchCommand(cmd, launchHint),
             workingDirectory: workDir,
             environment: finalEnv
         });
