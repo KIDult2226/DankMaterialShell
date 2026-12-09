@@ -232,78 +232,8 @@ PanelWindow {
             property real edge: root.edge
             property real morph: root.genieMorph
 
-            fragmentShader: `
-precision highp float;
-varying vec2 qt_TexCoord0;
-uniform sampler2D niri_tex;
-uniform vec4 window_rect;
-uniform vec4 target_rect;
-uniform vec4 texture_rect;
-uniform vec2 area_origin;
-uniform vec2 effect_size;
-uniform float dpr;
-uniform float edge;
-uniform float morph;
+            fragmentShader: Qt.resolvedUrl("../../Shaders/qsb/genie.frag.qsb")
 
-vec2 to_axis(vec2 p) {
-    if (edge < 0.5) return p;
-    if (edge < 1.5) return vec2(p.y, -p.x);
-    if (edge < 2.5) return p.yx;
-    return vec2(p.x, -p.y);
-}
-vec2 from_axis(vec2 p) {
-    if (edge < 0.5) return p;
-    if (edge < 1.5) return vec2(-p.y, p.x);
-    if (edge < 2.5) return p.yx;
-    return vec2(p.x, -p.y);
-}
-vec4 axis_rect(vec4 r) {
-    vec2 a = to_axis(r.xy);
-    vec2 b = to_axis(r.xy + r.zw);
-    return vec4(min(a, b), abs(b - a));
-}
-float funnel_pull(float distance) {
-    float u = clamp(distance, 0.0, 1.0);
-    for (int i = 0; i < 4; i++) {
-        float y = u * (1.35 + u * (-0.75 + 0.4 * u));
-        float dy = 1.35 + u * (-1.5 + 1.2 * u);
-        u = clamp(u - (y - distance) / dy, 0.0, 1.0);
-    }
-    return u * u * (3.0 - 2.0 * u);
-}
-void main() {
-    vec4 w = axis_rect(window_rect);
-    vec4 t = axis_rect(target_rect);
-    vec2 point = to_axis(area_origin + qt_TexCoord0 * effect_size);
-    float lead = smoothstep(0.0, 0.55, morph);
-    float gather = smoothstep(0.0, 0.4, morph);
-    float lag = smoothstep(0.38, 1.0, morph);
-    float mouth = t.y + t.w * 0.5;
-    float far_edge = mix(w.y, mouth, lag);
-    float feed = smoothstep(0.55, 1.0, morph);
-    float near_edge = mix(w.y + w.w, mouth, lead) + w.w * feed;
-    float length = max(near_edge - far_edge, 0.001);
-    float row = (point.y - far_edge) / length;
-    float distance = clamp((point.y - w.y) / max(mouth - w.y, 0.001), 0.0, 1.0);
-    float pull = funnel_pull(distance) * gather;
-    float width = mix(w.z, t.z, pull);
-    float center = mix(w.x + w.z * 0.5, t.x + t.z * 0.5, pull);
-    float column = (point.x - center) / max(width, 0.001) + 0.5;
-    vec2 src_pt = from_axis(w.xy + vec2(column, row) * w.zw);
-    vec2 uv = (src_pt - window_rect.xy) / window_rect.zw;
-    uv = (uv - texture_rect.xy) / texture_rect.zw;
-    vec2 extent = (edge < 0.5 || edge > 2.5)
-        ? vec2(width, length) : vec2(length, width);
-    vec2 coverage = clamp(min(uv, 1.0 - uv) * extent * texture_rect.zw * dpr + 0.5, 0.0, 1.0);
-    vec4 texture_bounds = axis_rect(vec4(window_rect.xy + texture_rect.xy * window_rect.zw,
-                                        texture_rect.zw * window_rect.zw));
-    float intake = mix(max(mouth, texture_bounds.y + texture_bounds.w), mouth, lead);
-    float intake_coverage = clamp((intake - point.y) * dpr + 0.5, 0.0, 1.0);
-    vec4 color = texture2D(niri_tex, clamp(uv, 0.0, 1.0))
-        * (coverage.x * coverage.y * intake_coverage);
-    gl_FragColor = color;
-}
-`
         }
     }
 }
