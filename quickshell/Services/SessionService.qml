@@ -27,6 +27,9 @@ Singleton {
     property bool firmwareSetupAdvertised: false
     readonly property bool firmwareSetupSupported: !isBSD && firmwareSetupAdvertised && (systemctlCommandAvailable || loginctlCommandAvailable)
     property bool inhibitorAvailable: true
+    // The shell-owned launch card is opt-in: while it is off, apps open
+    // through niri's normal window-open animation at their tiled position.
+    readonly property bool launchPlaceholderEnabled: false
     property bool idleInhibited: false
     property string inhibitReason: "Keep system awake"
     property string nvidiaCommand: ""
@@ -523,7 +526,7 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
         const appId = desktopEntry.id || desktopEntry.execString || desktopEntry.exec || "";
         const override = SessionData.getAppOverride(appId);
 
-        const placeholderStarted = !args?.length && _startLaunchPlaceholder(desktopEntry, PopoutManager.hoverCursorGlobalX, PopoutManager.hoverCursorGlobalY);
+        const placeholderStarted = root.launchPlaceholderEnabled && !args?.length && _startLaunchPlaceholder(desktopEntry, PopoutManager.hoverCursorGlobalX, PopoutManager.hoverCursorGlobalY);
         if (placeholderStarted)
             _writeLaunchHint(desktopEntry, launchPlaceholderOriginX, launchPlaceholderOriginY);
 
