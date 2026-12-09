@@ -111,7 +111,7 @@ PanelWindow {
             id: content
             anchors.centerIn: parent
             width: Math.min(96, parent.width - 32)
-            height: parent.height
+            height: 130
 
             SequentialAnimation on opacity {
                 running: !SessionService.launchPlaceholderHasTarget
@@ -123,7 +123,7 @@ PanelWindow {
             Image {
                 id: appIcon
                 anchors.horizontalCenter: parent.horizontalCenter
-                y: 28
+                y: 8
                 width: 64
                 height: 64
                 source: SessionService.launchPlaceholderIcon
@@ -137,7 +137,7 @@ PanelWindow {
 
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
-                y: 32
+                y: 12
                 text: SessionService.launchPlaceholderTitle.charAt(0)
                 visible: appIcon.source == ""
                 color: Theme.surfaceText
@@ -147,7 +147,7 @@ PanelWindow {
 
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
-                y: 104
+                y: 96
                 width: parent.width
                 text: SessionService.launchPlaceholderTitle
                 color: Theme.surfaceText
