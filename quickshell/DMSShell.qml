@@ -7,6 +7,7 @@ import qs.Modals
 import qs.Modules
 import qs.Modules.DBar.Popouts
 import qs.Modules.Dock
+import qs.Modules.Launch
 import qs.Modules.Lock
 import qs.Widgets
 import qs.Modules.Notifications.Popup
@@ -48,6 +49,15 @@ Item {
         model: ShellLayout.realScreens
 
         DPopoutSurface {
+            required property var modelData
+            screen: modelData
+        }
+    }
+
+    Variants {
+        model: ShellLayout.realScreens
+
+        LaunchPlaceholderSurface {
             required property var modelData
             screen: modelData
         }

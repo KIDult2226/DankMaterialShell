@@ -20,10 +20,12 @@ Singleton {
 
     property real hoverCursorGlobalX: 0
     property real hoverCursorGlobalY: 0
+    property double hoverCursorUpdatedAt: 0
 
     function updateHoverCursor(gx, gy) {
         hoverCursorGlobalX = gx;
         hoverCursorGlobalY = gy;
+        hoverCursorUpdatedAt = Date.now();
     }
 
     function cursorOverBar(gx, gy, padding, excludedWindow) {
