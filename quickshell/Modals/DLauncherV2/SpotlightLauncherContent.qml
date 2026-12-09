@@ -57,6 +57,17 @@ FocusScope {
 
     Component.onCompleted: resizeAnimEnableTimer.restart()
 
+    HoverHandler {
+        id: launchHover
+        onPointChanged: {
+            const modal = root.parentModal;
+            if (!modal)
+                return;
+            const p = point.position;
+            PopoutManager.updateHoverCursor(modal.alignedX + p.x, modal.alignedY + p.y);
+        }
+    }
+
     Timer {
         id: resizeAnimEnableTimer
         interval: Theme.expressiveDurations.expressiveEffects
