@@ -424,12 +424,14 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
     function _queueLaunchPlaceholderTarget(data, exact) {
         if (!root.launchPlaceholderActive || !data || !data.tile_pos || !data.tile_size)
             return;
-        root._launchPlaceholderPendingTarget = {
-            "data": data,
-            "exact": exact
-        };
-        if (!launchPlaceholderApplyTimer.running)
-            launchPlaceholderApplyTimer.start();
+        // Apply the target immediately: delaying it makes niri's alpha fade
+        // expose the real window before the Genie starts.
+        root.launchPlaceholderTargetScreen = data.output || root.launchPlaceholderStartScreen;
+        root.launchPlaceholderTargetX = data.tile_pos[0];
+        root.launchPlaceholderTargetY = data.tile_pos[1];
+        root.launchPlaceholderTargetWidth = data.tile_size[0];
+        root.launchPlaceholderTargetHeight = data.tile_size[1];
+        root.launchPlaceholderHasTarget = true;
     }
 
     function _applyLaunchPlaceholderTarget() {
