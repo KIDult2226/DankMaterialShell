@@ -36,6 +36,10 @@ PanelWindow {
     readonly property bool onLaunchScreen: screen !== null
         && SessionService.launchPlaceholderScreenName === screen.name
 
+    // Set while snapping back to the icon so the reset does not animate from
+    // the previous launch's expanded rect.
+    property bool resetInstant: false
+
     function snapToState() {
         if (!SessionService.launchPlaceholderActive)
             return;
@@ -55,10 +59,12 @@ PanelWindow {
             else
                 fadeTimer.stop();
         } else {
+            root.resetInstant = true;
             card.x = root.startX;
             card.y = root.startY;
             card.width = root.cardWidth;
             card.height = root.cardHeight;
+            root.resetInstant = false;
             fadeTimer.stop();
             fadeOut.stop();
         }
@@ -102,10 +108,22 @@ PanelWindow {
         height: root.cardHeight
         opacity: 1
 
-        Behavior on x { NumberAnimation { duration: 190; easing.type: Easing.OutCubic } }
-        Behavior on y { NumberAnimation { duration: 190; easing.type: Easing.OutCubic } }
-        Behavior on width { NumberAnimation { duration: 190; easing.type: Easing.OutCubic } }
-        Behavior on height { NumberAnimation { duration: 190; easing.type: Easing.OutCubic } }
+        Behavior on x {
+            enabled: !root.resetInstant
+            NumberAnimation { duration: 190; easing.type: Easing.OutCubic }
+        }
+        Behavior on y {
+            enabled: !root.resetInstant
+            NumberAnimation { duration: 190; easing.type: Easing.OutCubic }
+        }
+        Behavior on width {
+            enabled: !root.resetInstant
+            NumberAnimation { duration: 190; easing.type: Easing.OutCubic }
+        }
+        Behavior on height {
+            enabled: !root.resetInstant
+            NumberAnimation { duration: 190; easing.type: Easing.OutCubic }
+        }
 
         Rectangle {
             anchors.fill: parent
