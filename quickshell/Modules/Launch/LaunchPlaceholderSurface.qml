@@ -4,10 +4,14 @@ import Quickshell.Wayland
 import qs.Common
 import qs.Services
 
-// Shell launch card drawn with the same Genie funnel math as niri's
-// render_helpers/shaders/genie.frag. The card content is a texture; it is
-// warped from the clicked icon into the predicted window rect, never moved
-// with x/y/width/height animations.
+// Launch card modelled on AOSP Launcher3's app-launch transition
+// (QuickstepTransitionManager): the placeholder window itself grows from the
+// clicked icon rect to the target tile rect in pure 2D, with the corner radius
+// converging on the window radius. No separate icon card and no warp shader.
+//
+// The real window is already behind this overlay. It stays hidden by the card
+// until niri reports the window, then the card fades out in 120 ms. This is the
+// same crossfade contract md3 uses for releaseLaunchScreen().
 PanelWindow {
     id: root
 
@@ -25,62 +29,44 @@ PanelWindow {
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
     mask: Region {}
 
-    readonly property int iconSize: 64
+    readonly property int iconSize: 48
+    readonly property bool onLaunchScreen: screen !== null
+        && SessionService.launchPlaceholderStartScreen === screen.name
     readonly property rect iconRect: screen ? Qt.rect(
         SessionService.launchPlaceholderOriginX - screen.x - iconSize / 2,
         SessionService.launchPlaceholderOriginY - screen.y - iconSize / 2,
         iconSize, iconSize) : Qt.rect(0, 0, iconSize, iconSize)
+    readonly property bool targetOnLaunchScreen: onLaunchScreen
+        && (!SessionService.launchPlaceholderHasTarget
+            || SessionService.launchPlaceholderTargetScreen === SessionService.launchPlaceholderStartScreen)
     readonly property rect windowRect: SessionService.launchPlaceholderHasTarget ? Qt.rect(
         SessionService.launchPlaceholderTargetX,
         SessionService.launchPlaceholderTargetY,
         Math.max(1, SessionService.launchPlaceholderTargetWidth),
         Math.max(1, SessionService.launchPlaceholderTargetHeight)) : iconRect
-    readonly property rect genieArea: {
-        const x = Math.min(windowRect.x, iconRect.x) - 20;
-        const y = Math.min(windowRect.y, iconRect.y) - 20;
-        const r = Math.max(windowRect.x + windowRect.width, iconRect.x + iconRect.width) + 20;
-        const b = Math.max(windowRect.y + windowRect.height, iconRect.y + iconRect.height) + 20;
-        return Qt.rect(x, y, Math.max(1, r - x), Math.max(1, b - y));
-    }
-    readonly property real edge: {
-        const w = windowRect;
-        const i = iconRect;
-        const cx = i.x + i.width / 2;
-        const cy = i.y + i.height / 2;
-        // Nearest edge, not the largest signed gap. A dock icon near the
-        // bottom must funnel through the bottom even when it is sideways
-        // outside a narrow window.
-        const d = [
-            [0, Math.abs(cy - (w.y + w.height))],
-            [1, Math.abs(cx - w.x)],
-            [2, Math.abs(cx - (w.x + w.width))],
-            [3, Math.abs(cy - w.y)]
-        ];
-        let best = d[0];
-        for (let n = 1; n < d.length; n++) {
-            if (d[n][1] < best[1])
-                best = d[n];
-        }
-        return best[0];
-    }
-    property real genieMorph: 1
-    property bool fading: false
-    property bool genieRunning: false
 
-    readonly property bool onLaunchScreen: screen !== null
-        && SessionService.launchPlaceholderScreenName === screen.name
+    // 0 = icon rect, 1 = target tile rect. The card exists from the click, so
+    // there is no gap before the launch animation becomes visible.
+    property real progress: 0
+    property bool fading: false
+
+    readonly property real px: iconRect.x + (windowRect.x - iconRect.x) * progress
+    readonly property real py: iconRect.y + (windowRect.y - iconRect.y) * progress
+    readonly property real pw: iconRect.width + (windowRect.width - iconRect.width) * progress
+    readonly property real ph: iconRect.height + (windowRect.height - iconRect.height) * progress
+    readonly property real visualRadius: 14 + (Theme.windowRadius - 14) * progress
+    readonly property real visualIcon: iconSize + 48 * progress
+    readonly property real titleOpacity: Math.max(0, (progress - 0.55) / 0.45)
 
     onVisibleChanged: {
         if (visible) {
-            genieMorph = 1;
+            progress = 0;
             fading = false;
-            contentRoot.opacity = 1;
-            if (SessionService.launchPlaceholderHasTarget) {
-                genieRunning = true;
-                genieAnimation.restart();
-            }
+            card.opacity = 1;
+            if (SessionService.launchPlaceholderHasTarget)
+                targetAnimation.restart();
         } else {
-            genieAnimation.stop();
+            targetAnimation.stop();
             fadeTimer.stop();
             fadeAnimation.stop();
         }
@@ -90,13 +76,19 @@ PanelWindow {
         target: SessionService
 
         function onLaunchPlaceholderHasTargetChanged() {
-            if (SessionService.launchPlaceholderHasTarget) {
-                genieMorph = 1;
-                fading = false;
-                contentRoot.opacity = 1;
-                genieRunning = true;
-                genieAnimation.restart();
+            if (!SessionService.launchPlaceholderHasTarget)
+                return;
+            if (SessionService.launchPlaceholderTargetScreen
+                && SessionService.launchPlaceholderTargetScreen !== SessionService.launchPlaceholderStartScreen) {
+                // Do not fly a card between outputs. niri will still open the
+                // real window; letting the overlay jump monitors is worse.
+                SessionService.finishLaunchPlaceholder();
+                return;
             }
+            progress = 0;
+            fading = false;
+            card.opacity = 1;
+            targetAnimation.restart();
         }
 
         function onLaunchPlaceholderContentReadyChanged() {
@@ -106,12 +98,21 @@ PanelWindow {
 
         function onLaunchPlaceholderActiveChanged() {
             if (!SessionService.launchPlaceholderActive) {
-                genieAnimation.stop();
-                genieRunning = false;
+                targetAnimation.stop();
                 fadeTimer.stop();
                 fadeAnimation.stop();
             }
         }
+    }
+
+    NumberAnimation {
+        id: targetAnimation
+        target: root
+        property: "progress"
+        from: 0
+        to: 1
+        duration: 500
+        easing.type: Easing.OutCubic
     }
 
     Timer {
@@ -122,7 +123,7 @@ PanelWindow {
 
     NumberAnimation {
         id: fadeAnimation
-        target: contentRoot
+        target: card
         property: "opacity"
         from: 1
         to: 0
@@ -131,44 +132,28 @@ PanelWindow {
         onFinished: SessionService.finishLaunchPlaceholder()
     }
 
-    NumberAnimation {
-        id: genieAnimation
-        target: root
-        property: "genieMorph"
-        from: 1
-        to: 0
-        duration: 420
-        easing.type: Easing.OutCubic
-        onFinished: root.genieRunning = false
-    }
-
     Item {
-        id: contentRoot
-        anchors.fill: parent
+        id: card
+        visible: root.onLaunchScreen && root.targetOnLaunchScreen
+        x: root.px
+        y: root.py
+        width: root.pw
+        height: root.ph
         opacity: 1
-
-    // The placeholder card content is rendered at the final window rect and
-    // warped by the Genie shader; its texture is never translated.
-    Item {
-        id: cardContent
-        width: root.windowRect.width
-        height: root.windowRect.height
 
         Rectangle {
             anchors.fill: parent
-            radius: Theme.windowRadius
-            // The mask must hide the real window until it fades; readableSurface
-            // is deliberately translucent and lets the window show through.
+            radius: root.visualRadius
             color: Theme.surfaceContainer
-            border.width: 1
+            border.width: root.progress < 0.98 ? 1 : 0
             border.color: Qt.rgba(1, 1, 1, 0.10)
         }
 
         Image {
             id: cardIcon
             anchors.centerIn: parent
-            width: Math.min(96, parent.width - 32)
-            height: width
+            width: root.visualIcon
+            height: root.visualIcon
             source: SessionService.launchPlaceholderIcon
             sourceSize: Qt.size(width, height)
             asynchronous: true
@@ -186,44 +171,8 @@ PanelWindow {
             font.pixelSize: Theme.fontSizeMedium
             horizontalAlignment: Text.AlignHCenter
             elide: Text.ElideRight
-            visible: SessionService.launchPlaceholderTitle.length > 0
+            opacity: root.titleOpacity
+            visible: text.length > 0
         }
-    }
-
-    Item {
-        id: shader
-        visible: root.onLaunchScreen
-            && SessionService.launchPlaceholderHasTarget
-        x: root.genieArea.x
-        y: root.genieArea.y
-        width: root.genieArea.width
-        height: root.genieArea.height
-
-        ShaderEffect {
-            id: genieShader
-            anchors.fill: parent
-            property ShaderEffectSource niri_tex: ShaderEffectSource {
-                sourceItem: cardContent
-                hideSource: true
-                live: true
-                recursive: false
-            }
-            property vector4d window_rect: Qt.vector4d(
-                root.windowRect.x, root.windowRect.y,
-                root.windowRect.width, root.windowRect.height)
-            property vector4d target_rect: Qt.vector4d(
-                root.iconRect.x, root.iconRect.y,
-                root.iconRect.width, root.iconRect.height)
-            property vector4d texture_rect: Qt.vector4d(0, 0, 1, 1)
-            property vector2d area_origin: Qt.vector2d(root.genieArea.x, root.genieArea.y)
-            property vector2d effect_size: Qt.vector2d(root.genieArea.width, root.genieArea.height)
-            property real dpr: root.screen ? root.screen.devicePixelRatio : 1
-            property real edge: root.edge
-            property real morph: root.genieMorph
-
-            fragmentShader: Qt.resolvedUrl("../../Shaders/qsb/genie.frag.qsb")
-
-        }
-    }
     }
 }
