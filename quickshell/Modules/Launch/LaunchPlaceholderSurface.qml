@@ -52,7 +52,7 @@ PanelWindow {
         };
     }
     readonly property real motionSlowdown: CompositorAnimations.slowdownOf(SettingsData)
-    readonly property bool motionDisabled: Theme.reduceMotion || SettingsData.reduceMotion
+    readonly property bool motionDisabled: Theme.motionOff || Theme.reduceMotion || SettingsData.reduceMotion
     readonly property int motionDuration: motionDisabled ? 0 : Math.max(1, Math.round(openMotion.duration * motionSlowdown))
     readonly property real motionBounce: motionDisabled ? 0 : openMotion.bounce
 
