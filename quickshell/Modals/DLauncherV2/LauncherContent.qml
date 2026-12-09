@@ -714,6 +714,7 @@ FocusScope {
 
                 ResultsList {
                     id: resultsList
+                    parentModal: root.parentModal
                     focusReturnTarget: searchField
                     keyForwardTargets: [root]
                     anchors.fill: parent

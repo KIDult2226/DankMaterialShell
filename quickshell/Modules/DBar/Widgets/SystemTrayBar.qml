@@ -443,9 +443,23 @@ BasePill {
         font.pixelSize: Theme.fontSizeSmall
     }
 
+    QsMenuOpener {
+        id: trayMenuMeasure
+        menu: null
+    }
+
+    property var _pendingTrayPresent: null
+    property var _pendingTrayScreen: null
+
     function _measureTrayMenuWidth(item) {
         let width = 280;
-        const children = item?.menu?.children ?? [];
+        const title = item?.tooltipTitle || item?.id || "";
+        if (title) {
+            const titleText = root.isAutoOverflowTrayItem(item) ? title + " · " + I18n.tr("Keep in Bar") : title;
+            trayMenuTextMetrics.text = titleText;
+            width = Math.max(width, trayMenuTextMetrics.advanceWidth + Theme.spacingS * 4 + Theme.iconSizeSmall + Theme.spacingM);
+        }
+        const children = trayMenuMeasure.children ?? [];
         for (let i = 0; i < children.length; i++) {
             const text = children[i]?.text || "";
             if (!text)
@@ -454,6 +468,41 @@ BasePill {
             width = Math.max(width, trayMenuTextMetrics.advanceWidth + Theme.spacingS * 4 + Theme.iconSizeSmall + Theme.spacingM);
         }
         return Math.min(Theme.launcherWidthMicro, width);
+    }
+
+    function _presentTrayMenu() {
+        if (root._pendingTrayPresent === null)
+            return;
+        const byHover = root._pendingTrayPresent;
+        const screen = root._pendingTrayScreen;
+        root._pendingTrayPresent = null;
+        root._pendingTrayScreen = null;
+        trayMenuPresentFallback.stop();
+        trayMenuState.computedWidth = root._measureTrayMenuWidth(trayMenuState.trayItem);
+        if (screen)
+            TrayMenuManager.registerMenu(screen.name, root.trayMenuPopout());
+
+        trayMenuState.showMenu = true;
+        const item = trayMenuState.trayItem;
+        if (byHover)
+            PopoutManager.requestHoverPopout(root.trayMenuPopout(), undefined, "tray-menu-" + (item?.id ?? ""));
+        else
+            PopoutManager.requestPopout(root.trayMenuPopout(), undefined, "tray-menu-" + (item?.id ?? ""));
+    }
+
+    Connections {
+        target: trayMenuMeasure
+        function onChildrenChanged() {
+            if (root._pendingTrayPresent !== null)
+                root._presentTrayMenu();
+        }
+    }
+
+    Timer {
+        id: trayMenuPresentFallback
+        interval: 150
+        repeat: false
+        onTriggered: root._presentTrayMenu()
     }
 
     readonly property Component overflowContent: overflowContentComponent
@@ -1113,6 +1162,9 @@ BasePill {
 
         function close() {
             showMenu = false;
+            root._pendingTrayPresent = null;
+            root._pendingTrayScreen = null;
+            root.trayMenuPresentFallback.stop();
             root._unregisterMenuIfMatches(root.trayMenuPopoutRef);
             root.trayMenuPopoutRef?.close();
         }
@@ -1222,7 +1274,6 @@ BasePill {
 
         trayMenuState.trayItem = item;
         trayMenuState.menuHandle = item?.menu ?? null;
-        trayMenuState.computedWidth = root._measureTrayMenuWidth(item);
         trayMenuState.openedByHover = byHover === true;
 
         PopoutManager.closeAllPopouts();
@@ -1230,14 +1281,14 @@ BasePill {
         if (root.useOverflowPopup)
             root.menuOpen = false;
 
-        if (screen)
-            TrayMenuManager.registerMenu(screen.name, root.trayMenuPopout());
-
-        trayMenuState.showMenu = true;
-        if (byHover)
-            PopoutManager.requestHoverPopout(root.trayMenuPopout(), undefined, "tray-menu-" + (item?.id ?? ""));
+        root._pendingTrayPresent = byHover === true;
+        root._pendingTrayScreen = screen;
+        trayMenuMeasure.menu = item?.menu ?? null;
+        trayMenuState.computedWidth = root._measureTrayMenuWidth(item);
+        if (item?.menu && (trayMenuMeasure.children?.length ?? 0) === 0)
+            trayMenuPresentFallback.restart();
         else
-            PopoutManager.requestPopout(root.trayMenuPopout(), undefined, "tray-menu-" + (item?.id ?? ""));
+            root._presentTrayMenu();
     }
 
     function showForTrayItemAtGlobalPoint(item, gx, gy, triggerWidth, screen, atBottom, vertical, axisObj, byHover) {

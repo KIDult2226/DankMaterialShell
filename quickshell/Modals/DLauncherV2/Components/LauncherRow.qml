@@ -12,9 +12,11 @@ import "../ControllerUtils.js" as ControllerUtils
 DListItem {
     id: root
 
+    property var parentModal: null
+
     onIsSelectedChanged: {
         if (isSelected)
-            SessionService.rememberLaunchOriginFromItem(root);
+            SessionService.rememberLaunchOriginFromItem(root, parentModal);
     }
 
     LayoutMirroring.enabled: I18n.isRtl

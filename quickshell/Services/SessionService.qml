@@ -368,9 +368,21 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
         root.launchPlaceholderRequestedAt = Date.now();
     }
 
-    function rememberLaunchOriginFromItem(item) {
+    function rememberLaunchOriginFromItem(item, modal) {
         if (!item || item.width <= 0 || item.height <= 0)
             return;
+        // Modal content lives inside a positioned popout surface. Mapping to
+        // the window scene includes that surface origin only by accident of
+        // the current full-screen host; use the modal's content root and its
+        // alignedX/alignedY so this matches LauncherContent's HoverHandler.
+        const ref = modal?.contentLoader?.item ?? null;
+        if (ref && Number.isFinite(modal.alignedX) && Number.isFinite(modal.alignedY)) {
+            const p = item.mapToItem(ref, item.width / 2, item.height / 2);
+            if (!p)
+                return;
+            rememberLaunchOrigin(modal.alignedX + p.x, modal.alignedY + p.y, modal.screen ?? null);
+            return;
+        }
         const win = item.Window ? item.Window.window : null;
         const scr = win?.screen ?? null;
         const p = item.mapToItem(null, item.width / 2, item.height / 2);

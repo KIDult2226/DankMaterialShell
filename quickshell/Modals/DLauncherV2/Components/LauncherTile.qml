@@ -32,10 +32,11 @@ Rectangle {
     readonly property color contentColor: isSelected ? Theme.onSelectedContainer : tintedTarget ? Theme.onPrimaryContainer : Theme.onSurface
     property var item: null
     property bool isSelected: false
+    property var parentModal: null
 
     onIsSelectedChanged: {
         if (isSelected)
-            SessionService.rememberLaunchOriginFromItem(root);
+            SessionService.rememberLaunchOriginFromItem(root, parentModal);
     }
     property bool isHovered: itemArea.containsMouse
     property var controller: null
@@ -251,7 +252,7 @@ Rectangle {
             }
             swallowClick = false;
             rippleLayer.trigger(mouse.x, mouse.y);
-            SessionService.rememberLaunchOriginFromItem(root);
+            SessionService.rememberLaunchOriginFromItem(root, parentModal);
             const scenePos = mapToItem(null, mouse.x, mouse.y);
             root.dragPressed(scenePos.x, scenePos.y, mouse.source === Qt.MouseEventNotSynthesized);
         }

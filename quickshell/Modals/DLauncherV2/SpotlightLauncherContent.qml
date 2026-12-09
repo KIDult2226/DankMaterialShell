@@ -477,6 +477,7 @@ FocusScope {
 
         ResultsList {
             id: resultsList
+            parentModal: root.parentModal
             focusReturnTarget: searchInput
             keyForwardTargets: [searchKeyHandler]
             availableHeight: Math.max(0, root._maxResultsH - root._resultsTopGap - root.resultsBottomInset)
