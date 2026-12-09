@@ -146,6 +146,72 @@ PanelWindow {
         }
     }
 
+    // Immediate feedback: this small card is visible from the click until
+    // niri reports the window target. Without it the overlay is empty during
+    // app startup, which reads as "no animation at all".
+    Item {
+        id: waitingCard
+        visible: root.onLaunchScreen
+            && SessionService.launchPlaceholderActive
+            && !SessionService.launchPlaceholderHasTarget
+        width: 176
+        height: 132
+        x: Math.max(8, Math.min(root.width - width - 8,
+            root.iconRect.x + root.iconRect.width / 2 - width / 2))
+        y: Math.max(8, Math.min(root.height - height - 8,
+            root.iconRect.y - height - 10))
+        scale: visible ? 1 : 0.72
+        opacity: visible ? 1 : 0
+
+        Behavior on scale {
+            NumberAnimation {
+                duration: 140
+                easing.type: Easing.OutCubic
+            }
+        }
+        Behavior on opacity {
+            NumberAnimation {
+                duration: 140
+                easing.type: Easing.OutCubic
+            }
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            radius: Theme.windowRadius
+            color: Theme.surfaceContainer
+            border.width: 1
+            border.color: Qt.rgba(1, 1, 1, 0.10)
+        }
+
+        Image {
+            id: waitingIcon
+            anchors.top: parent.top
+            anchors.topMargin: 16
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: 56
+            height: 56
+            source: SessionService.launchPlaceholderIcon
+            sourceSize: Qt.size(width, height)
+            asynchronous: true
+            smooth: true
+            fillMode: Image.PreserveAspectFit
+        }
+
+        Text {
+            anchors.top: waitingIcon.bottom
+            anchors.topMargin: 10
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: parent.width - 24
+            text: SessionService.launchPlaceholderTitle
+            color: Theme.surfaceText
+            font.pixelSize: Theme.fontSizeSmall
+            horizontalAlignment: Text.AlignHCenter
+            elide: Text.ElideRight
+            visible: text.length > 0
+        }
+    }
+
     Item {
         id: contentRoot
         anchors.fill: parent
