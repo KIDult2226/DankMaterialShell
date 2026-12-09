@@ -79,116 +79,6 @@ Item {
     property real _frozenMotionX: 0
     property real _frozenMotionY: 0
 
-    // Genie warp for the app-drawer panel when it is opened from the dock
-    // launcher icon. The panel is a full-screen layer-shell surface; the
-    // shader draws its captured content from the dock icon into the final
-    // panel rect, then hands the frame back to the real panel.
-    property real launcherGenieMorph: 1
-    property bool launcherGenieActive: false
-    property bool launcherGenieSession: false
-    property real launcherOriginX: -1
-    property real launcherOriginY: -1
-    property real launcherOriginSize: 48
-    property string launcherOriginScreen: ""
-
-    readonly property int launcherGenieDuration: root.animationsEnabled && !Theme.reduceMotion ? Math.max(140, root.launcherAnimationDuration) : 0
-    readonly property real launcherGenieIconSize: Theme.px(root.launcherOriginSize, root.dpr)
-    readonly property rect launcherGenieIconRect: Qt.rect(
-        Theme.snap(root.launcherOriginX - effectiveScreen.x, root.dpr) - launcherGenieIconSize / 2,
-        Theme.snap(root.launcherOriginY - effectiveScreen.y, root.dpr) - launcherGenieIconSize / 2,
-        launcherGenieIconSize, launcherGenieIconSize)
-    readonly property rect launcherGenieWindowRect: Qt.rect(root.alignedX, root.alignedY, root.alignedWidth, root.alignedHeight)
-    readonly property rect launcherGenieArea: {
-        const w = root.launcherGenieWindowRect;
-        const i = root.launcherGenieIconRect;
-        const x = Math.min(w.x, i.x) - 24;
-        const y = Math.min(w.y, i.y) - 24;
-        const r = Math.max(w.x + w.width, i.x + i.width) + 24;
-        const b = Math.max(w.y + w.height, i.y + i.height) + 24;
-        return Qt.rect(x, y, Math.max(1, r - x), Math.max(1, b - y));
-    }
-    readonly property real launcherGenieEdge: {
-        const w = root.launcherGenieWindowRect;
-        const i = root.launcherGenieIconRect;
-        const cx = i.x + i.width / 2;
-        const cy = i.y + i.height / 2;
-        const d = [
-            [0, Math.abs(cy - (w.y + w.height))],
-            [1, Math.abs(cx - w.x)],
-            [2, Math.abs(cx - (w.x + w.width))],
-            [3, Math.abs(cy - w.y)]
-        ];
-        let best = d[0];
-        for (let n = 1; n < d.length; n++) {
-            if (d[n][1] < best[1])
-                best = d[n];
-        }
-        return best[0];
-    }
-
-    function _recordLauncherGenieOrigin() {
-        const origin = PopoutManager.consumeLauncherGenieOrigin(effectiveScreen?.name ?? "");
-        if (!origin)
-            return false;
-        launcherOriginX = origin.x;
-        launcherOriginY = origin.y;
-        launcherOriginSize = origin.size;
-        launcherOriginScreen = origin.screen;
-        root.launcherGenieSession = true;
-        return true;
-    }
-
-    function _startLauncherGenie() {
-        if (!root.animationsEnabled || Theme.reduceMotion)
-            return;
-        if (root.launcherOriginX < 0 || root.launcherOriginY < 0)
-            return;
-        if (root.launcherOriginScreen && effectiveScreen && root.launcherOriginScreen !== effectiveScreen.name)
-            return;
-        root.launcherGenieClosing = false;
-        root.launcherGenieActive = true;
-        root.launcherGenieMorph = 1;
-        launcherGenieOpen.restart();
-    }
-
-    function _finishLauncherGenie() {
-        launcherGenieOpen.stop();
-        launcherGenieClose.stop();
-        root.launcherGenieActive = false;
-        root.launcherGenieClosing = false;
-        root.launcherGenieMorph = 1;
-        root.animationsEnabled = true;
-        if (root.spotlightOpen) {
-            root._motionActive = true;
-            root.keyboardActive = true;
-            root._focusSearchField("");
-        }
-        if (root.isClosing)
-            root._finishClose();
-    }
-
-    NumberAnimation {
-        id: launcherGenieOpen
-        target: root
-        property: "launcherGenieMorph"
-        from: 1
-        to: 0
-        duration: root.launcherGenieDuration
-        easing.type: Easing.OutCubic
-        onFinished: root._finishLauncherGenie()
-    }
-
-    NumberAnimation {
-        id: launcherGenieClose
-        target: root
-        property: "launcherGenieMorph"
-        from: 0
-        to: 1
-        duration: root.launcherGenieDuration
-        easing.type: Easing.InCubic
-        onFinished: root._finishLauncherGenie()
-    }
-
     TransientSurfaceTracker {
         id: transientSurfaces
     }
@@ -570,7 +460,7 @@ Item {
 
         if (spotlightContent.searchField) {
             spotlightContent.searchField.text = targetQuery;
-            if (!connected && !root.launcherGenieSession)
+            if (!connected)
                 _focusSearchField(query);
         }
         if (spotlightContent.controller)
@@ -596,21 +486,14 @@ Item {
     }
 
     function _openCommon(query, mode) {
-        const originRecorded = !spotlightOpen && !isClosing && _recordLauncherGenieOrigin();
         if (!spotlightOpen && !isClosing)
-            _fluidMotionActive = Theme.isFluidEffect && !originRecorded;
-        if (originRecorded) {
-            animationsEnabled = false;
-            _motionActive = false;
-        }
+            _fluidMotionActive = Theme.isFluidEffect;
         closeCleanupTimer.stop();
         if (connected) {
             _openConnected(query, mode);
-        } else {
-            _openFloating(query, mode);
+            return;
         }
-        if (originRecorded)
-            Qt.callLater(root._startLauncherGenie);
+        _openFloating(query, mode);
     }
 
     function _openConnected(query, mode) {
@@ -647,13 +530,13 @@ Item {
         _ensureContentLoadedAndInitialize(query || "", mode || "");
 
         Qt.callLater(() => {
-            if (!root.spotlightOpen || root.launcherGenieSession)
+            if (!root.spotlightOpen)
                 return;
             root.animationsEnabled = true;
             root._motionActive = true;
 
             Qt.callLater(() => {
-                if (!root.spotlightOpen || root.launcherGenieSession)
+                if (!root.spotlightOpen)
                     return;
                 root.keyboardActive = true;
                 root._focusSearchField(query);
@@ -680,8 +563,7 @@ Item {
         contentWindow.visible = true;
         openedFromOverview = false;
 
-        if (!root.launcherGenieSession)
-            keyboardActive = true;
+        keyboardActive = true;
         ModalManager.openModal(modalHandle);
 
         _ensureContentLoadedAndInitialize(query || "", mode || "");
@@ -708,12 +590,7 @@ Item {
         spotlightContent?.closeTransientUi?.();
         openedFromOverview = false;
         isClosing = true;
-        if (root.launcherGenieSession && !root.launcherGenieClosing && !root.launcherGenieActive) {
-            root.launcherGenieClosing = true;
-            root.launcherGenieMorph = 0;
-            launcherGenieClose.restart();
-        }
-        if (!connected || (!Theme.isDirectionalEffect && !root.launcherGenieClosing))
+        if (!connected || !Theme.isDirectionalEffect)
             contentVisible = false;
 
         keyboardActive = false;
@@ -725,8 +602,7 @@ Item {
         ModalManager.closeModal(modalHandle);
         if (!isClosing)
             return;
-        if (!root.launcherGenieClosing)
-            closeCleanupTimer.start();
+        closeCleanupTimer.start();
         _finishFluidClose();
     }
 
@@ -905,48 +781,6 @@ Item {
             id: surfaceChrome
             anchors.fill: parent
             sourceComponent: root.connected ? connectedChrome : floatingChrome
-        }
-
-        Item {
-            id: launcherGenieOverlay
-            visible: root.launcherGenieActive || root.launcherGenieClosing
-            x: root.launcherGenieArea.x
-            y: root.launcherGenieArea.y
-            width: root.launcherGenieArea.width
-            height: root.launcherGenieArea.height
-            z: 100
-
-            ShaderEffectSource {
-                id: launcherGenieSource
-                sourceItem: launcherGenieOverlay.visible ? surfaceChrome.item : null
-                sourceRect: Qt.rect(root.launcherGenieWindowRect.x, root.launcherGenieWindowRect.y, root.launcherGenieWindowRect.width, root.launcherGenieWindowRect.height)
-                x: root.launcherGenieWindowRect.x - root.launcherGenieArea.x
-                y: root.launcherGenieWindowRect.y - root.launcherGenieArea.y
-                width: root.launcherGenieWindowRect.width
-                height: root.launcherGenieWindowRect.height
-                hideSource: launcherGenieOverlay.visible
-                live: true
-                recursive: false
-            }
-
-            ShaderEffect {
-                anchors.fill: parent
-                property ShaderEffectSource niri_tex: launcherGenieSource
-                property vector4d window_rect: Qt.vector4d(
-                    root.launcherGenieWindowRect.x, root.launcherGenieWindowRect.y,
-                    root.launcherGenieWindowRect.width, root.launcherGenieWindowRect.height)
-                property vector4d target_rect: Qt.vector4d(
-                    root.launcherGenieIconRect.x, root.launcherGenieIconRect.y,
-                    root.launcherGenieIconRect.width, root.launcherGenieIconRect.height)
-                property vector4d texture_rect: Qt.vector4d(0, 0, 1, 1)
-                property vector2d area_origin: Qt.vector2d(root.launcherGenieArea.x, root.launcherGenieArea.y)
-                property vector2d effect_size: Qt.vector2d(root.launcherGenieArea.width, root.launcherGenieArea.height)
-                property real dpr: root.dpr
-                property real edge: root.launcherGenieEdge
-                property real morph: root.launcherGenieMorph
-
-                fragmentShader: Qt.resolvedUrl("../../Shaders/qsb/genie.frag.qsb")
-            }
         }
 
         FocusScope {

@@ -29,7 +29,7 @@ Singleton {
     property bool inhibitorAvailable: true
     // The shell-owned launch card is opt-in: while it is off, apps open
     // through niri's normal window-open animation at their tiled position.
-    readonly property bool launchPlaceholderEnabled: true
+    readonly property bool launchPlaceholderEnabled: false
     property bool idleInhibited: false
     property string inhibitReason: "Keep system awake"
     property string nvidiaCommand: ""

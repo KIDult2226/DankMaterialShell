@@ -17,9 +17,6 @@ Item {
     readonly property string tooltipText: I18n.tr("Applications")
 
     function activate() {
-        const point = dockApps?.surfaceContext?.screenPoint(root, width / 2, height / 2);
-        if (point)
-            PopoutManager.recordLauncherGenieOrigin(point.x, point.y, Math.max(24, Math.min(width, height)), dockApps?.surfaceContext?.screen?.name ?? "");
         PopoutService.toggleDankLauncherV2();
     }
 

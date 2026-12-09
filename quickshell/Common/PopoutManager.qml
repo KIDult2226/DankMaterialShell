@@ -28,33 +28,6 @@ Singleton {
         hoverCursorUpdatedAt = Date.now();
     }
 
-    // Dock launcher icon origin for the app-drawer Genie warp. Consumed once
-    // by the launcher host so keyboard/bar-triggered opens stay unaffected.
-    property var launcherGenieOrigin: null
-
-    function recordLauncherGenieOrigin(gx, gy, size, screenName) {
-        root.launcherGenieOrigin = {
-            x: gx,
-            y: gy,
-            size: size,
-            screen: screenName ?? "",
-            at: Date.now()
-        };
-    }
-
-    function consumeLauncherGenieOrigin(screenName) {
-        const origin = root.launcherGenieOrigin;
-        if (!origin)
-            return null;
-        root.launcherGenieOrigin = null;
-        if (screenName && origin.screen && origin.screen !== screenName)
-            return null;
-        // A stale dock click must not drive a later keyboard-triggered open.
-        if (Date.now() - origin.at > 2000)
-            return null;
-        return origin;
-    }
-
     function cursorOverBar(gx, gy, padding, excludedWindow) {
         const pad = padding !== undefined ? padding : 16;
         const bars = KeyboardFocus.barWindows || [];
