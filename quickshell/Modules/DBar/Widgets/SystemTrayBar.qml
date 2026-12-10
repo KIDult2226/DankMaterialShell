@@ -349,7 +349,7 @@ BasePill {
         }
     }
 
-    scale: root._traySwipeDown ? 0.96 : 1
+    scale: root._traySwipeDown ? 0.96 : (root.isHovered || root.isTouchActive) ? 1.06 : 1
 
     Behavior on scale {
         enabled: !Theme.reduceMotion
@@ -949,6 +949,10 @@ BasePill {
                         _swipePressY = mouse.y;
                         dragHandler.dragStartPos = Qt.point(mouse.x, mouse.y);
                         longPressTimer.start();
+                    } else if (mouse.button === Qt.RightButton) {
+                        longPressTimer.stop();
+                        dragHandler.longPressing = false;
+                        dragHandler.dragging = false;
                     }
                 }
 

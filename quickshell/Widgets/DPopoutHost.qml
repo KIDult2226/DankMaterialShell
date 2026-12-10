@@ -935,8 +935,10 @@ Item {
     function _retargetBody() {
         if (isClosing)
             return;
-        if (!resizeMotion)
-            _setBody(renderedAlignedY, alignedWidth, renderedAlignedHeight);
+        if (!resizeMotion) {
+            _snapBody();
+            return;
+        }
         if (!_geometryMotion) {
             _snapBody();
             return;
