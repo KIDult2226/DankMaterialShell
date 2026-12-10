@@ -42,6 +42,8 @@ var niriFeatureProbes = []niriFeatureProbe{
 	{"niri.layer-block-out-kind", "layer-rule", `block-out-from "screencast" kind="hide"`},
 	{NiriCapTypeInOverview, "layer-rule", `focus-on-type-in-overview true`},
 	{"niri.transparent-fullscreen-backdrop", "layout", `fullscreen-backdrop-color "transparent"`},
+	{"niri.rule-ssd-titlebar", "window-rule", `ssd-titlebar true`},
+	{"niri.ssd-titlebar", "layout", "ssd-titlebar {\n    height 32\n}"},
 	{"niri.output-drm-lease", `output "probe"`, `drm-lease`},
 	{"niri.output-hdr", `output "probe"`, "hdr mode=\"auto\" {\n    reference-luminance 203\n}"},
 	{"niri.focus-follows-mouse-outputs-only", "input", `focus-follows-mouse outputs-only=true`},
