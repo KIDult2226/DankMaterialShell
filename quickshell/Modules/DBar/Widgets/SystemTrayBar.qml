@@ -458,6 +458,7 @@ BasePill {
 
     property var _pendingTrayPresent: null
     property var _pendingTrayScreen: null
+    property double _trayMenuEmptySince: 0
 
     function _measureTrayMenuWidth(item) {
         let width = 280;
@@ -487,6 +488,21 @@ BasePill {
     function _presentTrayMenu() {
         if (root._pendingTrayPresent === null)
             return;
+        // A header-only first frame is worse than a short wait: the D-Bus menu
+        // can be empty for a few hundred ms while its entries arrive. Hold the
+        // popup until the shared opener has entries (or the hard cap expires).
+        if (trayMenuState.menuHandle && (trayMenuMeasure.children?.values?.length ?? 0) === 0) {
+            if (root._trayMenuEmptySince === 0)
+                root._trayMenuEmptySince = Date.now();
+            else if (Date.now() - root._trayMenuEmptySince > 1500)
+                root._trayMenuEmptySince = 0; // genuinely empty menu: show the header
+            else {
+                trayMenuPresentFallback.restart();
+                return;
+            }
+        } else {
+            root._trayMenuEmptySince = 0;
+        }
         const byHover = root._pendingTrayPresent;
         const screen = root._pendingTrayScreen;
         root._pendingTrayPresent = null;
@@ -1259,6 +1275,7 @@ BasePill {
             showMenu = false;
             root._pendingTrayPresent = null;
             root._pendingTrayScreen = null;
+            root._trayMenuEmptySince = 0;
             root.trayMenuPresentFallback?.stop();
             root._unregisterMenuIfMatches(root.trayMenuPopoutRef);
             root.trayMenuPopoutRef?.close();
