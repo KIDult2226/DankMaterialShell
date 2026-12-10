@@ -408,7 +408,7 @@ FocusScope {
                 // Widgets may scale themselves (the tray pill latches a zoom while
                 // its menu is open). Without this the later siblings paint over
                 // the enlarged pill and cut its corners off.
-                readonly property real widgetScale: widgetItem?.scale ?? 1
+                readonly property real widgetScale: widgetItem?.item?.scale ?? widgetItem?.scale ?? 1
                 z: dragging || unitDragging ? 100
                     : Math.max(targetScale > 1.01 ? Math.round(targetScale * 10) : 0,
                                widgetScale > 1.01 ? Math.round(widgetScale * 10) : 0)
