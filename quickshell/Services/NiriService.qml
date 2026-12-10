@@ -44,6 +44,10 @@ Singleton {
     property string edgeGestureZone: ""
     property string edgeGestureOutput: ""
     signal edgeGestureProgressChanged
+    // The SSD snap button was clicked; the shell shows its zone picker at the anchor.
+    signal ssdZonePickerRequested(var payload)
+    // Interactive window move progress, so shells can highlight drop zones.
+    signal interactiveMove(var payload)
 
     property var casts: []
     property bool hasCasts: casts.length > 0
@@ -497,6 +501,12 @@ signal windowPending(var data)
             break;
         case 'EdgeGestureProgress':
             handleEdgeGestureProgress(event.EdgeGestureProgress);
+            break;
+        case 'SsdZonePickerRequested':
+            root.ssdZonePickerRequested(event.SsdZonePickerRequested || {});
+            break;
+        case 'InteractiveMove':
+            root.interactiveMove(event.InteractiveMove || {});
             break;
         case 'ConfigLoaded':
             handleConfigLoaded(event.ConfigLoaded);
