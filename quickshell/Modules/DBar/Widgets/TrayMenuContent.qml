@@ -12,6 +12,10 @@ Item {
 
     property var trayItem: null
     property var menuHandle: trayItem?.menu ?? null
+    // The bar premeasures the D-Bus menu before opening the popout. Reuse the
+    // same opener for the top level so the first right-click cannot render a
+    // header-only popup while a second opener is still loading.
+    property var topLevelOpener: null
     property var anchorWindow: null
     property var bar: null
     // The menu's own background, which a disabled entry's icon fades into.
@@ -141,7 +145,7 @@ Item {
         DMenuDivider {}
 
         Repeater {
-            model: entryStack.count ? (subOpener.children ? subOpener.children : (topEntry()?.children || [])) : rootOpener.children
+            model: entryStack.count ? (subOpener.children ? subOpener.children : (topEntry()?.children || [])) : (topLevelOpener && topLevelOpener.children ? topLevelOpener.children : rootOpener.children)
 
             Item {
                 id: menuEntryDelegate

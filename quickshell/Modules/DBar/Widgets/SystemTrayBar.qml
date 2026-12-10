@@ -348,7 +348,7 @@ BasePill {
 
     readonly property real trayIconLoadScale: DockConfig.iconLoadScale(root.barConfig, null)
 
-    scale: root._traySwipeDown ? 0.96 : (root.isHovered || root.isTouchActive) ? 1.06 : 1
+    scale: root._traySwipeDown ? 0.96 : root.isMouseHovered ? 1.06 : 1
 
     Behavior on scale {
         enabled: !Theme.reduceMotion
@@ -514,7 +514,7 @@ BasePill {
 
     Timer {
         id: trayMenuPresentFallback
-        interval: 150
+        interval: 500
         repeat: false
         onTriggered: root._presentTrayMenu()
     }
@@ -789,6 +789,7 @@ BasePill {
 
             MouseArea {
                 id: inlineTrayItemArea
+                onEntered: if (trayItem?.menu) trayMenuMeasure.menu = trayItem.menu
                 y: root.isVerticalOrientation ? 0 : -root.topMargin
                 x: root.isVerticalOrientation ? -root.leftMargin : 0
                 width: parent.width + (root.isVerticalOrientation ? root.leftMargin + root.rightMargin : 0)
@@ -950,6 +951,7 @@ BasePill {
 
             MouseArea {
                 id: trayItemArea
+                onEntered: if (delegateRoot.trayItem?.menu) trayMenuMeasure.menu = delegateRoot.trayItem.menu
                 y: root.isVerticalOrientation ? 0 : -root.topMargin
                 x: root.isVerticalOrientation ? -root.leftMargin : 0
                 width: parent.width + (root.isVerticalOrientation ? root.leftMargin + root.rightMargin : 0)
@@ -1316,6 +1318,7 @@ BasePill {
                     width: menuFlickable.width
                     trayItem: trayMenuState.trayItem
                     menuHandle: trayMenuState.menuHandle
+                    topLevelOpener: trayMenuMeasure
                     anchorWindow: root.trayMenuPopoutRef?.contentWindow ?? null
                     containerRadius: Theme.windowRadius
                     inset: BarMetrics.menuPadding
