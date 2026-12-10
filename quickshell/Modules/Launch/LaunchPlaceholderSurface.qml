@@ -61,6 +61,9 @@ PanelWindow {
     // progress is linear time. Each axis is mapped through its own AOSP path.
     property real progress: 0
     property bool fading: false
+    // 0→1 on activation, so the card is visible with a lift on the very first
+    // frame instead of waiting for WindowPending in an invisible state.
+    property real takeoff: 0
     readonly property real xProgress: Aosp.appOpenX(progress)
     readonly property real yProgress: Aosp.emphasized(progress)
     readonly property real sizeProgress: Aosp.emphasized(progress) * Aosp.bounceScale(progress, motionBounce)
@@ -72,20 +75,38 @@ PanelWindow {
     readonly property real windowCenterX: windowRect.x + windowRect.width * 0.5
     readonly property real windowCenterY: windowRect.y + windowRect.height * 0.5
     readonly property real px: iconCenterX + (windowCenterX - iconCenterX) * xProgress - pw * 0.5
+    // A tiny upward lift during takeoff sells "it started on the icon" even
+    // before a target rectangle is known.
     readonly property real py: iconCenterY + (windowCenterY - iconCenterY) * yProgress - ph * 0.5
+        - 6 * takeoff * (1 - yProgress)
     readonly property real visualRadius: 14 + (Theme.windowRadius - 14) * yProgress
     readonly property real titleOpacity: Math.max(0, (yProgress - 0.55) / 0.45)
     readonly property real scrimOpacity: (Theme.isLightMode ? 0.18 : 0.32)
         * Aosp.decelerate15(Math.min(1, progress / 0.75))
         * (1 - Math.min(1, Math.max(0, (progress - 0.72) / 0.28)))
 
+    function revealAndFade() {
+        if (fading || !SessionService.launchPlaceholderActive)
+            return;
+        if (!SessionService.launchPlaceholderHasTarget || progress < 0.999)
+            return;
+        fading = true;
+        // The compositor reveals the real window exactly now; the card may only
+        // start fading after that, never before.
+        SessionService.revealLaunchPlaceholderWindow();
+        Qt.callLater(() => {
+            if (!SessionService.launchPlaceholderActive)
+                return;
+            fadeTimer.restart();
+        });
+    }
+
     function startTargetAnimation() {
         if (!SessionService.launchPlaceholderHasTarget)
             return;
         if (motionDuration <= 0) {
             progress = 1;
-            if (SessionService.launchPlaceholderContentReady)
-                fadeTimer.restart();
+            revealAndFade();
             return;
         }
         const from = Math.max(0.001, Math.min(1, progress));
@@ -100,16 +121,30 @@ PanelWindow {
         if (visible) {
             progress = 0;
             fading = false;
+            takeoff = 0;
             card.opacity = 1;
             fadeTimer.stop();
             fadeAnimation.stop();
+            takeoffAnimation.restart();
             if (SessionService.launchPlaceholderHasTarget)
                 startTargetAnimation();
         } else {
             targetAnimation.stop();
+            takeoffAnimation.stop();
             fadeTimer.stop();
             fadeAnimation.stop();
         }
+    }
+
+    NumberAnimation {
+        id: takeoffAnimation
+
+        target: root
+        property: "takeoff"
+        from: 0
+        to: 1
+        duration: root.motionDisabled ? 0 : 110
+        easing.type: Easing.OutCubic
     }
 
     Connections {
@@ -134,9 +169,8 @@ PanelWindow {
         function onLaunchPlaceholderContentReadyChanged() {
             if (SessionService.launchPlaceholderContentReady
                 && SessionService.launchPlaceholderActive
-                && SessionService.launchPlaceholderHasTarget
-                && progress >= 0.999)
-                fadeTimer.restart();
+                && SessionService.launchPlaceholderHasTarget)
+                revealAndFade();
         }
 
         function onLaunchPlaceholderActiveChanged() {
@@ -156,11 +190,7 @@ PanelWindow {
         to: 1
         duration: 500
         easing.type: Easing.Linear
-        onFinished: {
-            if (SessionService.launchPlaceholderContentReady
-                && SessionService.launchPlaceholderActive)
-                fadeTimer.restart();
-        }
+        onFinished: revealAndFade()
     }
 
     Timer {
@@ -171,7 +201,7 @@ PanelWindow {
                 SessionService.finishLaunchPlaceholder();
                 return;
             }
-            fadeAnimation.duration = Math.max(1, Math.round(motionDuration * 0.35));
+            fadeAnimation.duration = motionDisabled ? 1 : Math.max(60, Math.min(80, Math.round(motionDuration * 0.4)));
             fadeAnimation.restart();
         }
     }
@@ -207,7 +237,8 @@ PanelWindow {
             anchors.fill: parent
             radius: root.visualRadius
             color: Theme.surfaceContainer
-            opacity: Math.min(1, root.yProgress * 5)
+            // Visible on the first frame through takeoff, before any target exists.
+            opacity: Math.min(1, Math.max(root.takeoff * 0.55, root.yProgress * 5))
             border.width: 1
             border.color: Qt.rgba(1, 1, 1, 0.10 * (1 - root.yProgress))
         }
@@ -217,7 +248,7 @@ PanelWindow {
             anchors.centerIn: parent
             width: root.iconSize
             height: root.iconSize
-            scale: 1
+            scale: 0.9 + 0.1 * root.takeoff
             opacity: 1 - Math.min(1, Math.max(0, (root.progress - 0.2) / 0.55))
             source: SessionService.launchPlaceholderIcon
             sourceSize: Qt.size(96, 96)
