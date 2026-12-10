@@ -454,9 +454,17 @@ FocusScope {
             releaseTouchReveal();
     }
 
+    // Merged: QML rejects two handlers for the same signal in one object, and both the
+    // touch-latch expiry and the pointer-hover sticky reveal run on menu close.
     onContextMenuOpenChanged: {
-        if (touchReveal && !contextMenuOpen && !interactionActive)
+        if (contextMenuOpen)
+            return;
+        if (touchReveal && !interactionActive)
             releaseTouchReveal();
+        if (autoHide && !dock.pointerHovered) {
+            revealSticky = true;
+            revealHold.restart();
+        }
     }
 
     // Qt synthesizes mouse events for a tap, so containsMouse can stay latched after a
@@ -501,13 +509,6 @@ FocusScope {
             return !shouldHideForWindows || hoverOrActive;
 
         return !autoHide || hoverOrActive;
-    }
-
-    onContextMenuOpenChanged: {
-        if (!contextMenuOpen && autoHide && !dock.pointerHovered) {
-            revealSticky = true;
-            revealHold.restart();
-        }
     }
 
     onWindowPreviewOpenChanged: {
