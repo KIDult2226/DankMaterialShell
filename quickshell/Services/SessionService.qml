@@ -622,8 +622,27 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
 
 
     function _matchLaunchPlaceholderWindow() {
-        if (!root.launchPlaceholderActive || root.launchPlaceholderContentReady)
+        if (!root.launchPlaceholderActive)
             return;
+        // WindowPending carries geometry but no id; once the mapped event
+        // arrives, remember the real id so the reveal names it explicitly.
+        if (root.launchPlaceholderContentReady) {
+            if (root.launchPlaceholderWindowId >= 0)
+                return;
+            const baseline = root._launchPlaceholderBaseline;
+            for (let i = 0; i < NiriService.windows.length; i++) {
+                const w = NiriService.windows[i];
+                if (baseline.indexOf(w.id) >= 0)
+                    continue;
+                const id = _normalizeLaunchAppId(w.app_id);
+                const wantedId = root.launchPlaceholderAppId;
+                if (id === wantedId || (id && wantedId && (id.indexOf(wantedId) >= 0 || wantedId.indexOf(id) >= 0))) {
+                    root.launchPlaceholderWindowId = w.id;
+                    return;
+                }
+            }
+            return;
+        }
         const wanted = root.launchPlaceholderAppId;
         let match = null;
         for (let i = 0; i < NiriService.windows.length; i++) {
