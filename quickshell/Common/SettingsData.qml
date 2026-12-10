@@ -25,7 +25,8 @@ Singleton {
     id: root
     readonly property var log: Log.scoped("SettingsData")
 
-    readonly property int settingsConfigVersion: 49
+    readonly property int settingsConfigVersion: 51
+    property var _pendingRefreshModesMigration: null
 
     enum Position {
         Top,
@@ -203,6 +204,10 @@ Singleton {
     property string widgetBackgroundCustomColor: Spec.SPEC.widgetBackgroundCustomColor.def
     property real widgetBackgroundCustomStrength: Spec.SPEC.widgetBackgroundCustomStrength.def
     property string widgetColorMode: Spec.SPEC.widgetColorMode.def
+    property string widgetIconColor: Spec.SPEC.widgetIconColor.def
+    property string widgetIconCustomColor: Spec.SPEC.widgetIconCustomColor.def
+    property string widgetActiveColor: Spec.SPEC.widgetActiveColor.def
+    property string widgetActiveCustomColor: Spec.SPEC.widgetActiveCustomColor.def
     property string controlCenterTileColorMode: Spec.SPEC.controlCenterTileColorMode.def
     property string buttonColorMode: Spec.SPEC.buttonColorMode.def
     property int containerSaturation: Spec.SPEC.containerSaturation.def
@@ -482,6 +487,7 @@ Singleton {
     property var controlCenterWidgets: Spec.SPEC.controlCenterWidgets.def
 
     property var workspaceNameIcons: Spec.SPEC.workspaceNameIcons.def
+    property var firewallInterfaceNames: Spec.SPEC.firewallInterfaceNames.def
     property bool scrollTitleEnabled: Spec.SPEC.scrollTitleEnabled.def
     property bool audioVisualizerEnabled: Spec.SPEC.audioVisualizerEnabled.def
     property int audioWheelScrollAmount: Spec.SPEC.audioWheelScrollAmount.def
@@ -629,6 +635,8 @@ Singleton {
     property bool wellbeingBreakSuppressMeetings: Spec.SPEC.wellbeingBreakSuppressMeetings.def
     property bool wellbeingBreakPauseMedia: Spec.SPEC.wellbeingBreakPauseMedia.def
     property bool wellbeingBreakSound: Spec.SPEC.wellbeingBreakSound.def
+    property bool wellbeingBreakAllowSnooze: Spec.SPEC.wellbeingBreakAllowSnooze.def
+    property bool wellbeingBreakAllowSkip: Spec.SPEC.wellbeingBreakAllowSkip.def
 
     function getDashTabs() {
         const stored = Array.isArray(dashTabs) ? dashTabs : [];
@@ -716,20 +724,18 @@ Singleton {
     property bool iconFolderRecolor: Spec.SPEC.iconFolderRecolor.def
     property string iconAppStyle: Spec.SPEC.iconAppStyle.def
     property string iconShape: Spec.SPEC.iconShape.def
-    property bool iconGradient: Spec.SPEC.iconGradient.def
+    property string iconFinish: Spec.SPEC.iconFinish.def
+    property int iconFinishStrength: Spec.SPEC.iconFinishStrength.def
     property string iconTileColor: Spec.SPEC.iconTileColor.def
     property string iconColorSource: Spec.SPEC.iconColorSource.def
     property string iconTileStyle: Spec.SPEC.iconTileStyle.def
-    property int iconTileTone: Spec.SPEC.iconTileTone.def
-    property int iconOwnTone: Spec.SPEC.iconOwnTone.def
     property string iconFileStyle: Spec.SPEC.iconFileStyle.def
-    readonly property string iconStyle: IconFolders.style(iconAppStyle, iconShape, iconGradient, {
+    readonly property string iconStyle: IconFolders.style(iconAppStyle, iconShape, iconFinish, {
         "color": iconTileColor,
         "source": iconColorSource,
         "style": iconTileStyle,
-        "tone": iconTileTone,
-        "ownTone": iconOwnTone,
-        "files": iconFileStyle
+        "files": iconFileStyle,
+        "strength": iconFinishStrength
     })
     readonly property var iconStyleRunArgs: IconFolders.runArgs(iconTheme, iconStyle)
     readonly property string iconTheme: resolveIconTheme()
@@ -851,6 +857,8 @@ Singleton {
     property int batteryChargeLimitNotificationType: Spec.SPEC.batteryChargeLimitNotificationType.def
     property int batteryLowNotificationType: Spec.SPEC.batteryLowNotificationType.def
     property int batteryCriticalNotificationType: Spec.SPEC.batteryCriticalNotificationType.def
+    property string batteryPopoutStyle: Spec.SPEC.batteryPopoutStyle.def
+    property string batteryPopoutPowerStyle: Spec.SPEC.batteryPopoutPowerStyle.def
     property bool batteryAutoPowerSaver: Spec.SPEC.batteryAutoPowerSaver.def
     property bool lowerDisplayRefreshRateOnBattery: Spec.SPEC.lowerDisplayRefreshRateOnBattery.def
     property bool lockBeforeSuspend: Spec.SPEC.lockBeforeSuspend.def
@@ -1284,6 +1292,7 @@ Singleton {
     property bool osdVolumeEnabled: Spec.SPEC.osdVolumeEnabled.def
     property bool osdMediaVolumeEnabled: Spec.SPEC.osdMediaVolumeEnabled.def
     property bool osdMediaPlaybackEnabled: Spec.SPEC.osdMediaPlaybackEnabled.def
+    property bool osdBreakReminderEnabled: Spec.SPEC.osdBreakReminderEnabled.def
     property bool osdBrightnessEnabled: Spec.SPEC.osdBrightnessEnabled.def
     property bool osdIdleInhibitorEnabled: Spec.SPEC.osdIdleInhibitorEnabled.def
     property bool osdDoNotDisturbEnabled: Spec.SPEC.osdDoNotDisturbEnabled.def
@@ -1337,7 +1346,6 @@ Singleton {
     property var screenPreferences: Spec.SPEC.screenPreferences.def
     property var showOnLastDisplay: Spec.SPEC.showOnLastDisplay.def
     property var displayProfiles: Spec.SPEC.displayProfiles.def
-    property var displayPreviousRefreshModes: Spec.SPEC.displayPreviousRefreshModes.def
     property bool displayProfileAutoSelect: Spec.SPEC.displayProfileAutoSelect.def
     property bool displayShowDisconnected: Spec.SPEC.displayShowDisconnected.def
     property bool displaySnapToEdge: Spec.SPEC.displaySnapToEdge.def
@@ -1815,7 +1823,7 @@ Singleton {
             const out = (output || "").trim();
             // A folder overlay was never the system theme, and it is about to be removed.
             const restored = IconFolders.baseName(out.startsWith("restore:") ? out.substring(8) : "");
-            const theme = restored || IconFolders.baseName(out);
+            const theme = restored || IconFolders.baseName(root._portalIconTheme() || out);
             if (theme)
                 root.systemDefaultIconTheme = theme;
             root.updateGtkIconTheme();
@@ -1839,17 +1847,37 @@ Singleton {
             return;
         if (!SessionData.lastAppliedIconTheme)
             return;
+        if (_portalIconTheme()) {
+            followSystemIconTheme(_portalIconTheme());
+            return;
+        }
         const script = GSettings.getCmd("org.gnome.desktop.interface", "icon-theme");
 
-        Proc.runCommand("iconThemeDriftCheck", ["sh", "-c", script], (output, exitCode) => {
-            const platform = (output || "").trim();
-            if (!platform)
-                return;
-            if (IconFolders.isOwn(platform, SessionData.lastAppliedIconTheme, [root.iconThemeDark, root.iconThemeLight]))
-                return;
-            root.setIconThemeUnmanaged();
-            ToastService.showWarning(I18n.tr("Icon theme changed outside DMS; switched to System Default", "shown when an external tool overrides the icon theme DMS applied"));
-        });
+        Proc.runCommand("iconThemeDriftCheck", ["sh", "-c", script], output => root.followSystemIconTheme((output || "").trim()));
+    }
+
+    // The theme the portal serves, "" when it serves none.
+    function _portalIconTheme() {
+        return typeof PortalService !== "undefined" ? PortalService.systemIconTheme : "";
+    }
+
+    // A theme set outside DMS takes over from the one DMS applied.
+    function _releaseDriftedIconTheme(platform) {
+        if (!platform || resolveIconTheme() === "System Default" || !SessionData.lastAppliedIconTheme)
+            return false;
+        if (IconFolders.isOwn(platform, SessionData.lastAppliedIconTheme, [iconThemeDark, iconThemeLight]))
+            return false;
+        setIconThemeUnmanaged();
+        ToastService.showWarning(I18n.tr("Icon theme changed outside DMS; switched to System Default", "shown when an external tool overrides the icon theme DMS applied"));
+        return true;
+    }
+
+    function followSystemIconTheme(platform) {
+        if (resolveIconTheme() !== "System Default" && !_releaseDriftedIconTheme(platform))
+            return;
+        const theme = IconFolders.baseName(platform);
+        if (theme)
+            systemDefaultIconTheme = theme;
     }
 
     Connections {
@@ -1923,7 +1951,7 @@ Singleton {
             return;
         }
         const applied = resolveAppliedIconTheme();
-        // The portal write in _writeGtkIconTheme lands before its script, so back up first.
+        // The platform theme is saved before _writeGtkIconTheme replaces it.
         const backup = IconFolders.backupScript(_shellQuote(_iconThemeBackup), GSettings.getCmd("org.gnome.desktop.interface", "icon-theme"), _shellQuote(picked));
         Proc.runCommand("backupIconTheme", ["sh", "-c", backup], () => root._writeGtkIconTheme(applied));
     }
@@ -1933,31 +1961,32 @@ Singleton {
             return;
         SessionData.lastAppliedIconTheme = gtkThemeName;
         SessionData.saveSettings();
-        if (typeof DMSService !== "undefined" && DMSService.apiVersion >= 3 && typeof PortalService !== "undefined") {
-            PortalService.setSystemIconTheme(gtkThemeName);
-        }
+        // The core is the one GSettings writer when it runs, so it can tell its echoes from outside changes.
+        const viaCore = typeof DMSService !== "undefined" && DMSService.apiVersion >= 3 && typeof PortalService !== "undefined" && PortalService.setSystemIconTheme(gtkThemeName);
 
         const configScript = `mkdir -p ${_configDir}/gtk-3.0 ${_configDir}/gtk-4.0
+        theme_name=${_shellQuote(gtkThemeName)}
+        sed_name=$(printf '%s' "$theme_name" | sed 's/[\\\\/&]/\\\\&/g')
 
         for config_dir in ${_configDir}/gtk-3.0 ${_configDir}/gtk-4.0; do
         settings_file="$config_dir/settings.ini"
         [ -f "$settings_file" ] && [ ! -w "$settings_file" ] && continue
         if [ -f "$settings_file" ]; then
         if grep -q "^gtk-icon-theme-name=" "$settings_file"; then
-        sed -i 's/^gtk-icon-theme-name=.*/gtk-icon-theme-name=${gtkThemeName}/' "$settings_file"
+        sed -i "s/^gtk-icon-theme-name=.*/gtk-icon-theme-name=$sed_name/" "$settings_file"
         else
         if grep -q "\\[Settings\\]" "$settings_file"; then
-        sed -i '/\\[Settings\\]/a gtk-icon-theme-name=${gtkThemeName}' "$settings_file"
+        sed -i "/\\[Settings\\]/a gtk-icon-theme-name=$sed_name" "$settings_file"
         else
-        echo -e '\\n[Settings]\\ngtk-icon-theme-name=${gtkThemeName}' >> "$settings_file"
+        printf "\\n[Settings]\\ngtk-icon-theme-name=%s\\n" "$theme_name" >> "$settings_file"
         fi
         fi
         else
-        echo -e '[Settings]\\ngtk-icon-theme-name=${gtkThemeName}' > "$settings_file"
+        printf "[Settings]\\ngtk-icon-theme-name=%s\\n" "$theme_name" > "$settings_file"
         fi
         done
 
-        ${GSettings.setCmd("org.gnome.desktop.interface", "icon-theme", gtkThemeName)} || true`;
+        ${viaCore ? "" : GSettings.setCmd("org.gnome.desktop.interface", "icon-theme", gtkThemeName) + " || true"}`;
 
         Quickshell.execDetached(["sh", "-lc", configScript]);
     }
@@ -2224,6 +2253,9 @@ Singleton {
             newerSettingsBackup.path = `${_configDir}/dms/settings.v${oldVersion}.json`;
             newerSettingsBackup.setText(JSON.stringify(obj, null, 2));
         }
+        _pendingRefreshModesMigration = null;
+        if (obj.displayPreviousRefreshModes && !RefreshRateService.migratePreviousRefreshModes(obj.displayPreviousRefreshModes))
+            _pendingRefreshModesMigration = obj.displayPreviousRefreshModes;
         const legacyPins = oldVersion < 13 ? Store.extractPins(obj) : null;
         const sessionPayload = oldVersion < 15 ? Store.extractSessionPayload(obj) : null;
         const cachePayload = oldVersion < 15 ? Store.extractCachePayload(obj) : null;
@@ -2352,7 +2384,11 @@ Singleton {
                 setKeys.add(key);
             }
         }
-        return Store.toJson(root, setKeys);
+        const settings = Store.toJson(root, setKeys);
+        // Keep the only durable copy if the state file could not be read or written.
+        if (_pendingRefreshModesMigration)
+            settings.displayPreviousRefreshModes = _pendingRefreshModesMigration;
+        return settings;
     }
     function getCurrentSettingsJson() {
         return JSON.stringify(_getCurrentSettings(), null, 2);
@@ -2643,23 +2679,25 @@ Singleton {
         const iconPaths = dataDirs.map(d => d + "/icons").concat([homeDir + "/.icons"]);
         const pathsArg = iconPaths.join(" ");
 
+        const sampleDefault = _portalIconTheme() ? "" : `echo "SYSDEFAULT:$(${GSettings.getCmd("org.gnome.desktop.interface", "icon-theme")})"`;
         const script = `
-            echo "SYSDEFAULT:$(${GSettings.getCmd("org.gnome.desktop.interface", "icon-theme")})"
+            ${sampleDefault}
             {
                 for dir in ${pathsArg}; do
-                    [ -d "$dir" ] || continue
-                    for theme in "$dir"/*/; do
-                        [ -d "$theme" ] || continue
-                        basename "$theme"
-                    done
+                    [ -d "$dir" ] && set -- "$@" "$dir"/*/index.theme
                 done
+                # Cursor-only themes have no icon directories.
+                [ $# -gt 0 ] && grep -ls '^Directories[[:space:]]*=[[:space:]]*[^[:space:]]' "$@" | sed 's|/index.theme$||; s|.*/||'
                 ${IconFolders.shListSelf()}
             } | grep -v '^icons$' | grep -v '^default$' | grep -v '^hicolor$' | grep -v '^locolor$' | sort -u
         `;
 
         Proc.runCommand("detectIconThemes", ["sh", "-c", script], (output, exitCode) => {
             const found = IconFolders.parseThemeList(output);
-            if (found.systemDefault !== null)
+            const portal = root._portalIconTheme();
+            if (portal)
+                systemDefaultIconTheme = IconFolders.baseName(portal);
+            else if (found.systemDefault !== null)
                 systemDefaultIconTheme = found.systemDefault;
             availableIconThemes = found.themes;
         });
@@ -4299,18 +4337,6 @@ Singleton {
         const updated = JSON.parse(JSON.stringify(displayProfiles));
         delete updated[compositor][profileId];
         displayProfiles = updated;
-        saveSettings();
-    }
-
-    function setDisplayPreviousRefreshModes(compositor, modes) {
-        if (JSON.stringify(displayPreviousRefreshModes[compositor] || {}) === JSON.stringify(modes || {}))
-            return;
-        const updated = JSON.parse(JSON.stringify(displayPreviousRefreshModes));
-        if (Object.keys(modes || {}).length > 0)
-            updated[compositor] = modes;
-        else
-            delete updated[compositor];
-        displayPreviousRefreshModes = updated;
         saveSettings();
     }
 

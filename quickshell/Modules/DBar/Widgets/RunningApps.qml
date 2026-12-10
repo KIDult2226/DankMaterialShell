@@ -20,30 +20,6 @@ BasePill {
 
     property var widgetData: null
     property var hoveredItem: null
-
-    onHoveredItemChanged: {
-        if (hoveredItem)
-            return;
-        hideTooltip();
-    }
-
-    function hideTooltip() {
-        if (tooltipLoader.item)
-            tooltipLoader.item.hide();
-        tooltipLoader.active = false;
-    }
-
-    function edgeAnchor(item, popupHeight) {
-        if (isVerticalOrientation) {
-            const center = item.mapToItem(null, item.width / 2, item.height / 2);
-            const x = axis?.edge === "left" ? (barThickness + barSpacing + Theme.spacingXS) : (parentScreen.width - barThickness - barSpacing - Theme.spacingXS);
-            return Qt.point(x, center.y + minTooltipY);
-        }
-        const top = item.mapToItem(null, item.width / 2, 0);
-        const screenHeight = parentScreen ? parentScreen.height : Screen.height;
-        const y = axis?.edge === "bottom" ? (screenHeight - barThickness - barSpacing - Theme.spacingXS - popupHeight) : (barThickness + barSpacing + Theme.spacingXS);
-        return Qt.point(top.x, y);
-    }
     property var topBar: null
     property Item windowRoot: (Window.window ? Window.window.contentItem : null)
 
@@ -154,6 +130,8 @@ BasePill {
     readonly property bool compactMode: SettingsData.widgetOption("runningApps", widgetData, "runningAppsCompactMode")
     readonly property real appIconSize: Theme.barIconSize(barThickness, undefined, barConfig?.maximizeWidgetIcons, barConfig?.iconScale)
     readonly property real iconCellSize: appIconSize + 6
+    readonly property real itemVisualWidth: compactMode ? iconCellSize : (iconCellSize + Theme.spacingXS + 120)
+    readonly property real labelFontSize: Theme.barTextSize(barThickness, barConfig?.fontScale, barConfig?.maximizeWidgetText)
 
     readonly property string focusedAppId: {
         if (!sortedToplevels || sortedToplevels.length === 0)
@@ -207,8 +185,8 @@ BasePill {
 
     content: Component {
         Item {
-            implicitWidth: root.editingPlaceholder ? placeholderIcon.width : (layoutLoader.item ? layoutLoader.item.implicitWidth : 0)
-            implicitHeight: root.editingPlaceholder ? placeholderIcon.height : (layoutLoader.item ? layoutLoader.item.implicitHeight : 0)
+            implicitWidth: root.editingPlaceholder ? placeholderGrid.implicitWidth : (layoutLoader.item ? layoutLoader.item.implicitWidth : 0)
+            implicitHeight: root.editingPlaceholder ? placeholderGrid.implicitHeight : (layoutLoader.item ? layoutLoader.item.implicitHeight : 0)
 
             Loader {
                 id: layoutLoader
@@ -217,13 +195,71 @@ BasePill {
                 sourceComponent: root.isVerticalOrientation ? columnLayout : rowLayout
             }
 
-            DIcon {
-                id: placeholderIcon
+            Grid {
+                id: placeholderGrid
                 anchors.centerIn: parent
                 visible: root.editingPlaceholder
-                name: "apps"
-                size: root.appIconSize
-                color: root.contentColor
+                columns: root.isVerticalOrientation ? 1 : 3
+                spacing: Theme.spacingXS
+
+                Repeater {
+                    model: [
+                        {
+                            icon: "terminal",
+                            label: I18n.tr("Terminal", "Placeholder running app label while editing the bar")
+                        },
+                        {
+                            icon: "language",
+                            label: I18n.tr("Web browser", "Placeholder running app label while editing the bar")
+                        },
+                        {
+                            icon: "folder",
+                            label: I18n.tr("Files", "Placeholder running app label while editing the bar")
+                        }
+                    ]
+
+                    Item {
+                        id: placeholderItem
+                        required property var modelData
+                        required property int index
+                        readonly property bool isFocused: index === 0
+
+                        width: root.isVerticalOrientation ? root.barThickness : root.itemVisualWidth
+                        height: root.isVerticalOrientation ? root.iconCellSize : root.barThickness
+
+                        BarPillSurface {
+                            width: root.itemVisualWidth
+                            height: root.iconCellSize
+                            anchors.centerIn: parent
+                            style: BarMetrics.widgetStyle(root.barConfig)
+                            color: placeholderItem.isFocused ? Theme.selectedContainer : "transparent"
+
+                            DIcon {
+                                id: placeholderIcon
+                                anchors.left: parent.left
+                                anchors.leftMargin: root.compactMode ? Math.round((parent.width - root.appIconSize) / 2) : Theme.spacingXS
+                                anchors.verticalCenter: parent.verticalCenter
+                                name: placeholderItem.modelData.icon
+                                size: root.appIconSize
+                                color: placeholderItem.isFocused ? Theme.onSelectedContainer : Theme.widgetIconColor
+                            }
+
+                            StyledText {
+                                anchors.left: placeholderIcon.right
+                                anchors.leftMargin: Theme.spacingXS
+                                anchors.right: parent.right
+                                anchors.rightMargin: Theme.spacingS
+                                anchors.verticalCenter: parent.verticalCenter
+                                visible: !root.compactMode
+                                text: placeholderItem.modelData.label
+                                font.pixelSize: root.labelFontSize
+                                color: placeholderItem.isFocused ? Theme.onSelectedContainer : Theme.widgetTextColor
+                                elide: Text.ElideRight
+                                maximumLineCount: 1
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -299,7 +335,7 @@ BasePill {
                 }
                 return appName + (windowTitle ? " • " + windowTitle : "");
             }
-            readonly property real visualWidth: root.compactMode ? root.iconCellSize : (root.iconCellSize + Theme.spacingXS + 120)
+            readonly property real visualWidth: root.itemVisualWidth
 
             width: root.isVerticalOrientation ? root.barThickness : visualWidth
             height: root.isVerticalOrientation ? root.iconCellSize : root.barThickness
@@ -357,7 +393,7 @@ BasePill {
                     anchors.verticalCenter: parent.verticalCenter
                     size: root.appIconSize
                     name: "sports_esports"
-                    color: isFocused ? Theme.onSelectedContainer : Theme.widgetTextColor
+                    color: isFocused ? Theme.onSelectedContainer : Theme.widgetIconColor
                     visible: !iconImg.visible && Paths.isSteamApp(effectiveAppId)
                     opacity: delegateItem.isMinimized ? 0.4 : 1
                 }
@@ -407,7 +443,7 @@ BasePill {
                     anchors.verticalCenter: parent.verticalCenter
                     visible: !root.compactMode
                     text: windowTitle
-                    font.pixelSize: Theme.barTextSize(barThickness, barConfig?.fontScale, barConfig?.maximizeWidgetText)
+                    font.pixelSize: root.labelFontSize
                     color: isFocused ? Theme.onSelectedContainer : Theme.widgetTextColor
                     elide: Text.ElideRight
                     maximumLineCount: 1
@@ -455,16 +491,7 @@ BasePill {
                             toplevelObject.close();
                     }
                 }
-                onEntered: {
-                    root.hoveredItem = delegateItem;
-                    tooltipLoader.active = true;
-                    if (!tooltipLoader.item)
-                        return;
-                    const anchor = root.edgeAnchor(delegateItem, 35);
-                    const alignLeft = root.isVerticalOrientation && root.axis?.edge === "left";
-                    const alignRight = root.isVerticalOrientation && root.axis?.edge !== "left";
-                    tooltipLoader.item.show(delegateItem.tooltipText, anchor.x, anchor.y, root.parentScreen, alignLeft, alignRight);
-                }
+                onEntered: root.hoveredItem = delegateItem
                 onExited: {
                     if (root.hoveredItem === delegateItem)
                         root.hoveredItem = null;
@@ -473,12 +500,12 @@ BasePill {
         }
     }
 
-    Loader {
-        id: tooltipLoader
-
-        active: false
-
-        sourceComponent: DTooltip {}
+    PillTooltip {
+        id: tooltip
+        pill: root
+        anchorItem: root.hoveredItem
+        hovered: root.hoveredItem !== null
+        text: root.hoveredItem?.tooltipText ?? ""
     }
 
     function menuAnchorFor(item) {
@@ -492,7 +519,7 @@ BasePill {
     }
 
     function openContextMenu(toplevelObject, item) {
-        root.hideTooltip();
+        tooltip.suppress();
         windowContextMenu.currentWindow = toplevelObject ?? null;
         windowContextMenu.openFromBar(item ? root.menuAnchorFor(item) : root.contextMenuAnchor());
     }

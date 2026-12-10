@@ -121,11 +121,11 @@ FocusScope {
         z: 1000
 
         TapHandler {
-            acceptedButtons: Qt.BackButton
+            acceptedButtons: Qt.BackButton | Qt.ForwardButton
             acceptedDevices: PointerDevice.Mouse
             gesturePolicy: TapHandler.WithinBounds
             enabled: !root.transientOwnsFocus()
-            onTapped: root.content.goBack(false)
+            onTapped: (eventPoint, button) => button === Qt.ForwardButton ? root.parentModal.goForward(false) : root.content.goBack(false)
         }
     }
 

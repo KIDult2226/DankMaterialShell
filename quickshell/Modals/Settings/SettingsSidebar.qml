@@ -169,13 +169,7 @@ Item {
         }
         if (!where)
             return;
-        SettingsUiState.selectedBarId = where.barId;
-        SettingsUiState.selectedWidgetSection = where.section;
-        SettingsUiState.selectedWidgetIndex = where.index;
-        SettingsUiState.selectedDockId = "";
-        SettingsUiState.selectedWidgetTitle = widget?.text ?? widgetId;
-        SettingsUiState.selectedWidgetDescription = widget?.description ?? "";
-        SettingsUiState.selectedWidgetIcon = widget?.icon ?? "widgets";
+        SettingsUiState.selectBarWidget(widgetId, where);
         pageRequested("dankbar_widgets");
         if (BarWidgetCatalog.hasOptions(widgetId))
             parentModal?.navigateTo("bar_widget");
@@ -224,6 +218,15 @@ Item {
     height: parent.height
 
     Component.onCompleted: GreeterService.refresh()
+
+    // Rows scroll away behind the search field
+    DEdgeFade {
+        target: sidebarFlickable
+        anchors.left: sidebarFlickable.left
+        anchors.right: sidebarFlickable.right
+        anchors.bottom: sidebarFlickable.top
+        height: SettingsMetrics.searchBarGap + searchField.height / 2
+    }
 
     DSearchField {
         id: searchField
@@ -351,8 +354,8 @@ Item {
         anchors.bottom: parent.bottom
         anchors.topMargin: SettingsMetrics.searchBarGap
         clip: true
+        fadeEdges: false
         contentHeight: sidebarColumn.height
-        fadeSideInset: SettingsMetrics.paneMargin
 
         Column {
             id: sidebarColumn

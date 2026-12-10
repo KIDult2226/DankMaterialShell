@@ -30,20 +30,34 @@ Item {
     property bool acceptMiddleClick: false
     property bool isAutoHideBar: false
     property bool edgeHovered: false
-    readonly property bool isMouseHovered: mouseArea.containsMouse || visualContent.hovered || edgeHovered
+    property bool edgeHoveredTrailing: false
+    readonly property bool outerHovered: mouseArea.containsMouse || edgeHovered || edgeHoveredTrailing
+    readonly property real outerHoverX: mouseArea.containsMouse ? mouseArea.x + mouseArea.mouseX : (edgeHoveredTrailing ? width : 0)
+    readonly property real outerHoverY: mouseArea.containsMouse ? mouseArea.y + mouseArea.mouseY : (edgeHoveredTrailing ? height : 0)
+    readonly property bool isMouseHovered: visualContent.hovered || outerHovered
     property bool isLeftBarEdge: false
     property bool isRightBarEdge: false
     property bool isTopBarEdge: false
     property bool isBottomBarEdge: false
     property real crossEdgeExtension: 0
     property string segmentRole: "solo"
-    property real splitOffset: 0
     property var splitOffsets: []
-    readonly property var splitBounds: splitOffsets.length > 0 ? splitOffsets : (splitOffset > 0 ? [splitOffset] : [])
+    readonly property var splitBounds: splitOffsets
     property bool splitJoined: true
     property real splitGap: BarMetrics.segmentGap
     property bool splitBlurPerSegment: false
     property int pressedSegment: 0
+    readonly property int hoveredSegment: {
+        if (!visualContent.split)
+            return -1;
+        if (mouseArea.containsMouse)
+            return segmentIndexAt(mouseArea, mouseArea.mouseX, mouseArea.mouseY);
+        if (edgeHovered)
+            return 0;
+        if (edgeHoveredTrailing)
+            return splitBounds.length;
+        return -1;
+    }
     readonly property color defaultContentColor: Theme.widgetTextColor
     property color contentColor: defaultContentColor
     readonly property real dpr: parentScreen ? CompositorService.getScreenScale(parentScreen) : 1
@@ -351,6 +365,7 @@ Item {
                     bottomLeftRadius: fill.bottomLeftRadius
                     bottomRightRadius: fill.bottomRightRadius
                     enableRipple: false
+                    hovered: containsMouse || (visualContent.split ? root.hoveredSegment === segment.index : root.isMouseHovered)
                     acceptedButtons: Qt.LeftButton | Qt.RightButton | (root.acceptMiddleClick ? Qt.MiddleButton : Qt.NoButton)
                     disabled: !root.enableBackgroundHover || root.noBackground
                     cursorShape: root.enableCursor ? Qt.PointingHandCursor : Qt.ArrowCursor

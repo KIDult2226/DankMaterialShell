@@ -8,6 +8,7 @@ import qs.Services
 import qs.DCommon.Widgets
 import qs.Widgets
 import "../OverflowLayout.js" as OverflowLayout
+import "../../../Common/settings/DockConfig.js" as DockConfig
 
 BasePill {
     id: root
@@ -413,6 +414,7 @@ BasePill {
         }
     }
 
+    readonly property real trayIconLoadScale: DockConfig.iconLoadScale(root.barConfig, null)
     readonly property real trayIconSize: Theme.barIconSize(root.barThickness, undefined, root.barConfig?.maximizeWidgetIcons, root.barConfig?.iconScale)
     readonly property real trayItemSize: trayIconSize + Theme.spacingXS + Theme.spacingXXS
     readonly property int _baseSlotCount: displayedMainBarItems.length + (hasHiddenItems ? 1 : 0)
@@ -647,8 +649,8 @@ BasePill {
                 return Math.max(primaryAxis ? root._basePrimarySize : 0, measured ?? 0);
             }
 
-            implicitWidth: root.editingPlaceholder ? placeholderIcon.width : resolvedImplicitSize(!root.isVerticalOrientation, layoutItem?.implicitWidth)
-            implicitHeight: root.editingPlaceholder ? placeholderIcon.height : resolvedImplicitSize(root.isVerticalOrientation, layoutItem?.implicitHeight)
+            implicitWidth: root.editingPlaceholder ? placeholderGrid.implicitWidth : resolvedImplicitSize(!root.isVerticalOrientation, layoutItem?.implicitWidth)
+            implicitHeight: root.editingPlaceholder ? placeholderGrid.implicitHeight : resolvedImplicitSize(root.isVerticalOrientation, layoutItem?.implicitHeight)
 
             Loader {
                 id: layoutLoader
@@ -657,13 +659,41 @@ BasePill {
                 sourceComponent: root.isVerticalOrientation ? columnComp : rowComp
             }
 
-            DIcon {
-                id: placeholderIcon
+            Grid {
+                id: placeholderGrid
                 anchors.centerIn: parent
                 visible: root.editingPlaceholder
-                name: "apps"
-                size: root.trayIconSize
-                color: Theme.widgetIconColor
+                columns: root.isVerticalOrientation ? 1 : 3
+                spacing: root.configuredIconSpacing
+
+                Repeater {
+                    model: ["forum", "translate", "cloud_sync"]
+
+                    Item {
+                        required property string modelData
+                        required property int index
+                        width: root.isVerticalOrientation ? root.barThickness : root.trayItemSize
+                        height: root.isVerticalOrientation ? root.trayItemSize : root.barThickness
+
+                        BarPillSurface {
+                            width: root.trayItemSize
+                            height: root.trayItemSize
+                            anchors.centerIn: parent
+                            style: BarMetrics.widgetStyle(root.barConfig)
+                            vertical: root.isVerticalOrientation
+                            joinedStart: style === "segments" && index > 0
+                            joinedEnd: style === "segments" && index < 2
+                            color: "transparent"
+
+                            DIcon {
+                                anchors.centerIn: parent
+                                name: modelData
+                                size: root.trayIconSize
+                                color: Theme.widgetIconColor
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -701,7 +731,7 @@ BasePill {
                         anchors.centerIn: parent
                         name: root.toggleIconName()
                         size: root.trayIconSize
-                        color: Theme.widgetTextColor
+                        color: Theme.widgetIconColor
                     }
 
                     DRipple {
@@ -820,6 +850,7 @@ BasePill {
                     tray: root
                     trayItem: trayItem
                     source: iconSource
+                    loadScale: root.trayIconLoadScale
                 }
 
                 DRipple {
@@ -1009,6 +1040,7 @@ BasePill {
                     tray: root
                     trayItem: delegateRoot.trayItem
                     source: delegateRoot.iconSource
+                    loadScale: root.trayIconLoadScale
                 }
 
                 DRipple {
@@ -1204,7 +1236,7 @@ BasePill {
                         anchors.centerIn: parent
                         name: root.toggleIconName()
                         size: root.trayIconSize
-                        color: Theme.widgetTextColor
+                        color: Theme.widgetIconColor
                     }
 
                     DRipple {

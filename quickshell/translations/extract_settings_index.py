@@ -63,7 +63,8 @@ ABBREVIATIONS = {
 
 CATEGORY_KEYWORDS = {
     "Personalization": ["customize", "custom", "personal", "appearance"],
-    "Time & weather": ["clock", "forecast", "date"],
+    "Date & time": ["clock", "date"],
+    "Weather": ["forecast"],
     "Keyboard shortcuts": ["keys", "bindings", "hotkey"],
     "Bar": ["panel", "topbar", "statusbar"],
     "Applications": ["apps", "programs", "window", "rules", "matching", "floating"],
@@ -98,7 +99,7 @@ CATEGORY_KEYWORDS = {
 }
 
 TAB_INDEX_MAP = {
-    "TimeWeatherTab.qml": 1,
+    "DateTimeTab.qml": 1,
     "WeatherSettingsTab.qml": 56,
     "KeybindsTab.qml": 2,
     "DBarTab.qml": 3,
@@ -125,6 +126,8 @@ TAB_INDEX_MAP = {
     "NetworkVpnTab.qml": 41,
     "NetworkTailscaleTab.qml": 80,
     "NetworkCellularTab.qml": 47,
+    "NetworkFirewallTab.qml": 92,
+    "NetworkFirewallRuleTab.qml": 93,
     "PrinterTab.qml": 8,
     "LauncherTab.qml": 9,
     "ThemeColorsTab.qml": 10,
@@ -215,6 +218,7 @@ SIDEBAR_GATE_CONDITIONS = [
     ("hotspotOnly", "hotspotAvailable"),
     ("tailscaleOnly", "tailscaleAvailable"),
     ("fcitx5Only", "fcitx5Available"),
+    ("firewallOnly", "firewallAvailable"),
 ]
 
 FILE_PAGE_MAP = {
@@ -653,6 +657,8 @@ def find_settings_components(content, filename, wrappers, tab_meta, hub_meta):
                     condition_key = "islandDocked"
                 elif "selectedIslandFree" in visible_raw and "!dankBarTab.selectedIslandFree" not in visible_raw:
                     condition_key = "islandFree"
+                elif "!Theme.reduceMotion" in visible_raw:
+                    condition_key = "shellMotionEnabled"
             if filename in BAR_TAB_FILES and not condition_key:
                 if setting_key.startswith("frame"):
                     condition_key = "frameEnabled"

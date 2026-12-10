@@ -66,6 +66,7 @@
       "appearance",
       "background",
       "bg",
+      "clear",
       "color",
       "colors",
       "colour",
@@ -74,6 +75,7 @@
       "duotone",
       "dux",
       "dynamic",
+      "glass",
       "gray",
       "grey",
       "hue",
@@ -87,6 +89,7 @@
       "themed",
       "tint",
       "tinted",
+      "translucent",
       "wallpaper"
     ],
     "page": "personalization"
@@ -966,6 +969,7 @@
     "keywords": [
       "climate",
       "clock",
+      "date",
       "date,",
       "forecast",
       "locale",
@@ -1196,39 +1200,6 @@
     "icon": "blur_on"
   },
   {
-    "section": "iconOwnTone",
-    "label": "Dux app tone",
-    "tabIndex": -1,
-    "category": "Appearance",
-    "keywords": [
-      "app",
-      "appearance",
-      "art",
-      "background",
-      "badge",
-      "base",
-      "bg",
-      "colors",
-      "colour",
-      "colours",
-      "desktop",
-      "dux",
-      "hue",
-      "icon",
-      "image",
-      "labs",
-      "palette",
-      "picture",
-      "plate",
-      "shade",
-      "tile",
-      "tint",
-      "tone",
-      "wallpaper"
-    ],
-    "page": "personalization"
-  },
-  {
     "section": "controlCenterEditLayout",
     "label": "Edit layout",
     "tabIndex": -1,
@@ -1237,24 +1208,19 @@
       "add",
       "center",
       "control",
+      "dash",
+      "dashboard",
       "docked",
       "edit",
-      "editing",
       "interface",
       "layout",
-      "list",
       "mode",
       "panel",
       "sheet",
-      "sits",
       "style",
-      "where",
-      "while",
-      "widget",
       "widgets"
     ],
-    "page": "theme_surfaces",
-    "description": "Where the widget list sits while editing the Control Center"
+    "page": "theme_surfaces"
   },
   {
     "section": "fontFamily",
@@ -1342,6 +1308,41 @@
       "stretch",
       "tile",
       "tint",
+      "wallpaper"
+    ],
+    "page": "personalization"
+  },
+  {
+    "section": "iconFinishStrength",
+    "label": "Finish strength",
+    "tabIndex": -1,
+    "category": "Appearance",
+    "keywords": [
+      "appearance",
+      "background",
+      "bg",
+      "clear",
+      "colors",
+      "colour",
+      "colours",
+      "desktop",
+      "dux",
+      "finish",
+      "frost",
+      "frosted",
+      "glass",
+      "highlight",
+      "hue",
+      "icon",
+      "image",
+      "liquid",
+      "opacity",
+      "palette",
+      "picture",
+      "shade",
+      "strength",
+      "tint",
+      "transparency",
       "wallpaper"
     ],
     "page": "personalization"
@@ -2227,10 +2228,12 @@
       "connection",
       "connectivity",
       "ethernet",
+      "firewall",
       "hotspot",
       "internet",
       "network",
       "online",
+      "rule",
       "status",
       "tailscale",
       "vpn",
@@ -2239,7 +2242,7 @@
       "wireless"
     ],
     "icon": "wifi",
-    "description": "Wi-Fi, Ethernet, VPN",
+    "description": "Wi-Fi, Ethernet, VPN, Firewall",
     "conditionKey": "networkAvailable"
   },
   {
@@ -3065,39 +3068,6 @@
     "page": "personalization"
   },
   {
-    "section": "iconGradient",
-    "label": "Shaded icons",
-    "tabIndex": -1,
-    "category": "Appearance",
-    "keywords": [
-      "appearance",
-      "background",
-      "badge",
-      "base",
-      "bg",
-      "colors",
-      "colour",
-      "colours",
-      "desktop",
-      "dux",
-      "gradient",
-      "hue",
-      "icon",
-      "icons",
-      "image",
-      "palette",
-      "picture",
-      "plate",
-      "shade",
-      "shaded",
-      "shading",
-      "tile",
-      "tint",
-      "wallpaper"
-    ],
-    "page": "personalization"
-  },
-  {
     "section": "m3ElevationLink",
     "label": "Shadows",
     "tabIndex": -1,
@@ -3507,6 +3477,44 @@
     "page": "personalization"
   },
   {
+    "section": "iconFinish",
+    "label": "Tile finish",
+    "tabIndex": -1,
+    "category": "Appearance",
+    "keywords": [
+      "appearance",
+      "background",
+      "badge",
+      "base",
+      "bg",
+      "colors",
+      "colour",
+      "colours",
+      "desktop",
+      "dux",
+      "edge",
+      "finish",
+      "flat",
+      "gradient",
+      "highlight",
+      "hue",
+      "icon",
+      "image",
+      "palette",
+      "picture",
+      "plate",
+      "rim",
+      "shade",
+      "shaded",
+      "shading",
+      "shine",
+      "tile",
+      "tint",
+      "wallpaper"
+    ],
+    "page": "personalization"
+  },
+  {
     "section": "iconTileStyle",
     "label": "Tile style",
     "tabIndex": -1,
@@ -3535,38 +3543,6 @@
       "tint",
       "tonal",
       "vivid",
-      "wallpaper"
-    ],
-    "page": "personalization"
-  },
-  {
-    "section": "iconTileTone",
-    "label": "Tile tone",
-    "tabIndex": -1,
-    "category": "Appearance",
-    "keywords": [
-      "appearance",
-      "background",
-      "badge",
-      "base",
-      "bg",
-      "brightness",
-      "colors",
-      "colour",
-      "colours",
-      "dark",
-      "desktop",
-      "dux",
-      "hue",
-      "icon",
-      "image",
-      "light",
-      "palette",
-      "picture",
-      "plate",
-      "tile",
-      "tint",
-      "tone",
       "wallpaper"
     ],
     "page": "personalization"
@@ -4052,23 +4028,19 @@
     "section": "clockDateFormat",
     "label": "Bar format",
     "tabIndex": 1,
-    "category": "Time & weather",
+    "category": "Date & time",
     "keywords": [
       "bar",
-      "climate",
       "clock",
       "date",
       "date,",
-      "forecast",
       "format",
       "panel",
       "region",
       "statusbar",
       "taskbar",
-      "temperature",
       "time",
-      "topbar",
-      "weather"
+      "topbar"
     ],
     "parentLabel": "Date, time & region",
     "description": "Preview: %1"
@@ -4077,23 +4049,19 @@
     "section": "calendarSettings",
     "label": "Calendar",
     "tabIndex": 1,
-    "category": "Time & weather",
+    "category": "Date & time",
     "keywords": [
       "backend",
       "calendar",
-      "climate",
       "clock",
       "date",
       "date,",
       "day",
       "events",
-      "forecast",
       "month",
       "region",
       "tasks",
-      "temperature",
       "time",
-      "weather",
       "year"
     ],
     "parentLabel": "Date, time & region",
@@ -4103,11 +4071,10 @@
     "section": "calendarBackend",
     "label": "Calendar backend",
     "tabIndex": 1,
-    "category": "Time & weather",
+    "category": "Date & time",
     "keywords": [
       "backend",
       "calendar",
-      "climate",
       "clock",
       "daemon",
       "dankcalendar",
@@ -4115,13 +4082,10 @@
       "date,",
       "day",
       "events",
-      "forecast",
       "khal",
       "month",
       "region",
-      "temperature",
       "time",
-      "weather",
       "year"
     ],
     "parentLabel": "Date, time & region"
@@ -4130,45 +4094,59 @@
     "section": "dateFormat",
     "label": "Date",
     "tabIndex": 1,
-    "category": "Time & weather",
+    "category": "Date & time",
     "keywords": [
       "calendar",
-      "climate",
       "clock",
       "date",
       "date,",
-      "forecast",
       "format",
       "region",
-      "temperature",
-      "time",
-      "weather"
+      "time"
     ],
     "parentLabel": "Date, time & region",
     "icon": "calendar_today"
   },
   {
+    "section": "_tab_1",
+    "label": "Date & time",
+    "tabIndex": 1,
+    "category": "Date & time",
+    "keywords": [
+      "calendar",
+      "clock",
+      "date",
+      "date,",
+      "day",
+      "format",
+      "month",
+      "region",
+      "time",
+      "watch",
+      "year"
+    ],
+    "icon": "schedule",
+    "parentLabel": "Date, time & region",
+    "description": "Clock format, calendar"
+  },
+  {
     "section": "defaultTaskCalendarId",
     "label": "Default task list",
     "tabIndex": 1,
-    "category": "Time & weather",
+    "category": "Date & time",
     "keywords": [
       "caldav",
       "calendar",
-      "climate",
       "clock",
       "date",
       "date,",
       "default",
-      "forecast",
       "list",
       "region",
       "task",
       "tasks",
-      "temperature",
       "time",
-      "todo",
-      "weather"
+      "todo"
     ],
     "parentLabel": "Date, time & region"
   },
@@ -4176,19 +4154,15 @@
     "section": "firstDayOfWeek",
     "label": "First day of week",
     "tabIndex": 1,
-    "category": "Time & weather",
+    "category": "Date & time",
     "keywords": [
-      "climate",
       "clock",
       "date",
       "date,",
       "day",
       "first",
-      "forecast",
       "region",
-      "temperature",
       "time",
-      "weather",
       "week"
     ],
     "parentLabel": "Date, time & region"
@@ -4197,21 +4171,17 @@
     "section": "clockFormat",
     "label": "Format",
     "tabIndex": 1,
-    "category": "Time & weather",
+    "category": "Date & time",
     "keywords": [
       "12hour",
       "24hour",
-      "climate",
       "clock",
       "date",
       "date,",
-      "forecast",
       "format",
       "locale",
       "region",
-      "temperature",
-      "time",
-      "weather"
+      "time"
     ],
     "parentLabel": "Date, time & region"
   },
@@ -4219,22 +4189,18 @@
     "section": "padHours12Hour",
     "label": "Leading zero on hours",
     "tabIndex": 1,
-    "category": "Time & weather",
+    "category": "Date & time",
     "keywords": [
       "12hour",
-      "climate",
       "clock",
       "date",
       "date,",
-      "forecast",
       "format",
       "hours",
       "leading",
       "padding",
       "region",
-      "temperature",
       "time",
-      "weather",
       "zero"
     ],
     "parentLabel": "Date, time & region"
@@ -4243,13 +4209,11 @@
     "section": "lockDateFormat",
     "label": "Lock screen format",
     "tabIndex": 1,
-    "category": "Time & weather",
+    "category": "Date & time",
     "keywords": [
-      "climate",
       "clock",
       "date",
       "date,",
-      "forecast",
       "format",
       "lock",
       "lockscreen",
@@ -4257,9 +4221,7 @@
       "region",
       "screen",
       "security",
-      "temperature",
-      "time",
-      "weather"
+      "time"
     ],
     "parentLabel": "Date, time & region",
     "description": "Preview: %1"
@@ -4268,23 +4230,19 @@
     "section": "showAmPm",
     "label": "Show AM/PM",
     "tabIndex": 1,
-    "category": "Time & weather",
+    "category": "Date & time",
     "keywords": [
       "12hour",
       "am",
-      "climate",
       "clock",
       "date",
       "date,",
-      "forecast",
       "format",
       "meridiem",
       "pm",
       "region",
       "show",
-      "temperature",
-      "time",
-      "weather"
+      "time"
     ],
     "parentLabel": "Date, time & region"
   },
@@ -4292,19 +4250,15 @@
     "section": "showSeconds",
     "label": "Show seconds",
     "tabIndex": 1,
-    "category": "Time & weather",
+    "category": "Date & time",
     "keywords": [
-      "climate",
       "clock",
       "date",
       "date,",
-      "forecast",
       "region",
       "seconds",
       "show",
-      "temperature",
-      "time",
-      "weather"
+      "time"
     ],
     "parentLabel": "Date, time & region"
   },
@@ -4312,19 +4266,15 @@
     "section": "showWeekNumber",
     "label": "Show week number",
     "tabIndex": 1,
-    "category": "Time & weather",
+    "category": "Date & time",
     "keywords": [
-      "climate",
       "clock",
       "date",
       "date,",
-      "forecast",
       "number",
       "region",
       "show",
-      "temperature",
       "time",
-      "weather",
       "week"
     ],
     "parentLabel": "Date, time & region"
@@ -4333,70 +4283,18 @@
     "section": "timeFormat",
     "label": "Time",
     "tabIndex": 1,
-    "category": "Time & weather",
+    "category": "Date & time",
     "keywords": [
       "24hour",
-      "climate",
       "clock",
       "date",
       "date,",
-      "forecast",
       "format",
       "region",
-      "temperature",
-      "time",
-      "weather"
+      "time"
     ],
     "parentLabel": "Date, time & region",
     "icon": "schedule"
-  },
-  {
-    "section": "_tab_1",
-    "label": "Time & weather",
-    "tabIndex": 1,
-    "category": "Time & weather",
-    "keywords": [
-      "calendar",
-      "climate",
-      "clock",
-      "date",
-      "date,",
-      "day",
-      "forecast",
-      "format",
-      "location",
-      "month",
-      "region",
-      "temperature",
-      "time",
-      "watch",
-      "weather",
-      "year"
-    ],
-    "icon": "schedule",
-    "parentLabel": "Date, time & region",
-    "description": "Clock format, calendar, weather location"
-  },
-  {
-    "section": "weather",
-    "label": "Weather",
-    "tabIndex": 1,
-    "category": "Time & weather",
-    "keywords": [
-      "climate",
-      "clock",
-      "date",
-      "date,",
-      "forecast",
-      "location",
-      "region",
-      "temperature",
-      "time",
-      "units",
-      "weather"
-    ],
-    "parentLabel": "Date, time & region",
-    "icon": "partly_cloudy_day"
   },
   {
     "section": "_tab_2",
@@ -6741,6 +6639,33 @@
     "conditionKey": "dockEnabled"
   },
   {
+    "section": "widgetActiveColor",
+    "label": "Active color",
+    "tabIndex": 6,
+    "category": "Appearance",
+    "keywords": [
+      "accent",
+      "active",
+      "appearance",
+      "bar",
+      "color",
+      "colour",
+      "connected",
+      "enabled",
+      "hue",
+      "icon",
+      "panel",
+      "plugin",
+      "state",
+      "statusbar",
+      "taskbar",
+      "tint",
+      "topbar",
+      "widget"
+    ],
+    "parentLabel": "Bar"
+  },
+  {
     "section": "islandActivityColors",
     "label": "Activity colors",
     "tabIndex": 6,
@@ -7157,22 +7082,23 @@
     "tabIndex": 6,
     "category": "Appearance",
     "keywords": [
-      "accent",
       "appearance",
       "bar",
       "battery",
+      "charging",
       "color",
       "colour",
       "green",
       "hue",
       "island",
       "level",
+      "low",
       "meter",
       "panel",
+      "primary",
       "red",
       "statusbar",
       "taskbar",
-      "theme",
       "tint",
       "topbar"
     ],
@@ -7604,6 +7530,29 @@
       "statusbar",
       "taskbar",
       "topbar"
+    ],
+    "parentLabel": "Bar"
+  },
+  {
+    "section": "widgetIconColor",
+    "label": "Icons",
+    "tabIndex": 6,
+    "category": "Appearance",
+    "keywords": [
+      "accent",
+      "appearance",
+      "bar",
+      "color",
+      "icon",
+      "icons",
+      "panel",
+      "plugin",
+      "primary",
+      "statusbar",
+      "taskbar",
+      "tint",
+      "topbar",
+      "widget"
     ],
     "parentLabel": "Bar"
   },
@@ -10207,7 +10156,8 @@
       "physics",
       "slide",
       "spring"
-    ]
+    ],
+    "conditionKey": "shellMotionEnabled"
   },
   {
     "section": "enableRippleEffects",
@@ -10222,7 +10172,8 @@
       "material",
       "motion",
       "ripple"
-    ]
+    ],
+    "conditionKey": "shellMotionEnabled"
   },
   {
     "section": "animations",
@@ -10258,7 +10209,8 @@
       "overshoot",
       "physics",
       "spring"
-    ]
+    ],
+    "conditionKey": "shellMotionEnabled"
   },
   {
     "section": "soundLogin",
@@ -10724,6 +10676,22 @@
       "switch"
     ],
     "icon": "speaker"
+  },
+  {
+    "section": "osdBreakReminderEnabled",
+    "label": "Break reminder",
+    "tabIndex": 18,
+    "category": "On-screen displays",
+    "keywords": [
+      "break",
+      "displays",
+      "indicator",
+      "osd",
+      "popup",
+      "reminder",
+      "screen"
+    ],
+    "icon": "self_improvement"
   },
   {
     "section": "osdBrightnessEnabled",
@@ -12000,12 +11968,28 @@
     "optionFile": "IslandOptions.qml"
   },
   {
+    "section": "barWidgetOption:MusicOptions.qml:5",
+    "label": "Adaptive lyrics width",
+    "tabIndex": 22,
+    "keywords": [],
+    "runtimeType": "barWidgetOption",
+    "optionFile": "MusicOptions.qml"
+  },
+  {
     "section": "barWidgetOption:MusicOptions.qml:3",
     "label": "Adaptive width",
     "tabIndex": 22,
     "keywords": [],
     "runtimeType": "barWidgetOption",
     "optionFile": "MusicOptions.qml"
+  },
+  {
+    "section": "barWidgetOption:ClockOptions.qml:9",
+    "label": "Add",
+    "tabIndex": 22,
+    "keywords": [],
+    "runtimeType": "barWidgetOption",
+    "optionFile": "ClockOptions.qml"
   },
   {
     "section": "barWidgetOption:KeyboardLayoutOptions.qml:4",
@@ -12016,7 +12000,15 @@
     "optionFile": "KeyboardLayoutOptions.qml"
   },
   {
-    "section": "barWidgetOption:WorkspaceSwitcherOptions.qml:12",
+    "section": "barWidgetOption:ClockOptions.qml:11",
+    "label": "Add time zone",
+    "tabIndex": 22,
+    "keywords": [],
+    "runtimeType": "barWidgetOption",
+    "optionFile": "ClockOptions.qml"
+  },
+  {
+    "section": "barWidgetOption:WorkspaceSwitcherOptions.qml:13",
     "label": "Advanced",
     "tabIndex": 22,
     "keywords": [],
@@ -12048,7 +12040,7 @@
     "optionFile": "SystemMonitorOptions.qml"
   },
   {
-    "section": "barWidgetOption:MusicOptions.qml:8",
+    "section": "barWidgetOption:MusicOptions.qml:9",
     "label": "Artwork",
     "tabIndex": 22,
     "keywords": [],
@@ -12056,7 +12048,7 @@
     "optionFile": "MusicOptions.qml"
   },
   {
-    "section": "barWidgetOption:MusicOptions.qml:9",
+    "section": "barWidgetOption:MusicOptions.qml:10",
     "label": "Audio visualizer",
     "tabIndex": 22,
     "keywords": [],
@@ -12101,15 +12093,7 @@
     "description": "Add, reorder, configure"
   },
   {
-    "section": "barWidgetOption:BatteryOptions.qml:8",
-    "label": "Battery",
-    "tabIndex": 22,
-    "keywords": [],
-    "runtimeType": "barWidgetOption",
-    "optionFile": "BatteryOptions.qml"
-  },
-  {
-    "section": "barWidgetOption:BatteryOptions.qml:7",
+    "section": "barWidgetOption:BatteryOptions.qml:11",
     "label": "Battery style",
     "tabIndex": 22,
     "keywords": [],
@@ -12221,6 +12205,14 @@
     "optionFile": "IslandOptions.qml"
   },
   {
+    "section": "barWidgetOption:BatteryOptions.qml:1",
+    "label": "Color",
+    "tabIndex": 22,
+    "keywords": [],
+    "runtimeType": "barWidgetOption",
+    "optionFile": "BatteryOptions.qml"
+  },
+  {
     "section": "barWidgetOption:AppsDockOptions.qml:14",
     "label": "Color override",
     "tabIndex": 22,
@@ -12309,7 +12301,7 @@
     "optionFile": "IslandOptions.qml"
   },
   {
-    "section": "barWidgetOption:MusicOptions.qml:7",
+    "section": "barWidgetOption:MusicOptions.qml:8",
     "label": "Cover art",
     "tabIndex": 22,
     "keywords": [],
@@ -12389,7 +12381,23 @@
     "optionFile": "IslandOptions.qml"
   },
   {
-    "section": "barWidgetOption:WorkspaceSwitcherOptions.qml:17",
+    "section": "barWidgetOption:ClockOptions.qml:7",
+    "label": "Date & time",
+    "tabIndex": 22,
+    "keywords": [],
+    "runtimeType": "barWidgetOption",
+    "optionFile": "ClockOptions.qml"
+  },
+  {
+    "section": "barWidgetOption:BatteryOptions.qml:12",
+    "label": "Direction",
+    "tabIndex": 22,
+    "keywords": [],
+    "runtimeType": "barWidgetOption",
+    "optionFile": "BatteryOptions.qml"
+  },
+  {
+    "section": "barWidgetOption:WorkspaceSwitcherOptions.qml:18",
     "label": "Don't dim unfocused apps",
     "tabIndex": 22,
     "keywords": [],
@@ -12397,7 +12405,7 @@
     "optionFile": "WorkspaceSwitcherOptions.qml"
   },
   {
-    "section": "barWidgetOption:WorkspaceSwitcherOptions.qml:22",
+    "section": "barWidgetOption:WorkspaceSwitcherOptions.qml:23",
     "label": "Drag to reorder",
     "tabIndex": 22,
     "keywords": [],
@@ -12405,12 +12413,20 @@
     "optionFile": "WorkspaceSwitcherOptions.qml"
   },
   {
-    "section": "barWidgetOption:MusicOptions.qml:11",
+    "section": "barWidgetOption:MusicOptions.qml:12",
     "label": "Duration",
     "tabIndex": 22,
     "keywords": [],
     "runtimeType": "barWidgetOption",
     "optionFile": "MusicOptions.qml"
+  },
+  {
+    "section": "barWidgetOption:BatteryOptions.qml:5",
+    "label": "Entries",
+    "tabIndex": 22,
+    "keywords": [],
+    "runtimeType": "barWidgetOption",
+    "optionFile": "BatteryOptions.qml"
   },
   {
     "section": "barWidgetOption:SystemMonitorOptions.qml:1",
@@ -12453,7 +12469,7 @@
     "optionFile": "IslandOptions.qml"
   },
   {
-    "section": "barWidgetOption:WorkspaceSwitcherOptions.qml:18",
+    "section": "barWidgetOption:WorkspaceSwitcherOptions.qml:19",
     "label": "Follow display focus",
     "tabIndex": 22,
     "keywords": [],
@@ -12469,7 +12485,7 @@
     "optionFile": "WorkspaceSwitcherOptions.qml"
   },
   {
-    "section": "barWidgetOption:WorkspaceSwitcherOptions.qml:14",
+    "section": "barWidgetOption:WorkspaceSwitcherOptions.qml:15",
     "label": "Group apps",
     "tabIndex": 22,
     "keywords": [],
@@ -12493,7 +12509,7 @@
     "optionFile": "RunningAppsOptions.qml"
   },
   {
-    "section": "barWidgetOption:WorkspaceSwitcherOptions.qml:15",
+    "section": "barWidgetOption:WorkspaceSwitcherOptions.qml:16",
     "label": "Group on active workspace",
     "tabIndex": 22,
     "keywords": [],
@@ -12533,7 +12549,7 @@
     "optionFile": "SystemUpdateOptions.qml"
   },
   {
-    "section": "barWidgetOption:WorkspaceSwitcherOptions.qml:16",
+    "section": "barWidgetOption:WorkspaceSwitcherOptions.qml:17",
     "label": "Highlight focused app",
     "tabIndex": 22,
     "keywords": [],
@@ -12718,6 +12734,14 @@
     "optionFile": "IslandOptions.qml"
   },
   {
+    "section": "barWidgetOption:BatteryOptions.qml:4",
+    "label": "Low threshold",
+    "tabIndex": 22,
+    "keywords": [],
+    "runtimeType": "barWidgetOption",
+    "optionFile": "BatteryOptions.qml"
+  },
+  {
     "section": "barWidgetOption:IslandOptions.qml:26",
     "label": "Lyrics",
     "tabIndex": 22,
@@ -12774,7 +12798,7 @@
     "optionFile": "SystemTrayOptions.qml"
   },
   {
-    "section": "barWidgetOption:MusicOptions.qml:12",
+    "section": "barWidgetOption:MusicOptions.qml:13",
     "label": "Maximum title width",
     "tabIndex": 22,
     "keywords": [],
@@ -12790,7 +12814,7 @@
     "optionFile": "IslandOptions.qml"
   },
   {
-    "section": "barWidgetOption:MusicOptions.qml:14",
+    "section": "barWidgetOption:MusicOptions.qml:15",
     "label": "Media player",
     "tabIndex": 22,
     "keywords": [],
@@ -12806,7 +12830,7 @@
     "optionFile": "PrivacyOptions.qml"
   },
   {
-    "section": "barWidgetOption:WorkspaceSwitcherOptions.qml:13",
+    "section": "barWidgetOption:WorkspaceSwitcherOptions.qml:14",
     "label": "Minimum workspaces",
     "tabIndex": 22,
     "keywords": [],
@@ -12822,7 +12846,7 @@
     "optionFile": "IslandOptions.qml"
   },
   {
-    "section": "barWidgetOption:WorkspaceSwitcherOptions.qml:19",
+    "section": "barWidgetOption:WorkspaceSwitcherOptions.qml:20",
     "label": "Move workspace to this display",
     "tabIndex": 22,
     "keywords": [],
@@ -12844,6 +12868,14 @@
     "keywords": [],
     "runtimeType": "barWidgetOption",
     "optionFile": "KeyboardLayoutOptions.qml"
+  },
+  {
+    "section": "barWidgetOption:ClockOptions.qml:10",
+    "label": "No tooltip time zones",
+    "tabIndex": 22,
+    "keywords": [],
+    "runtimeType": "barWidgetOption",
+    "optionFile": "ClockOptions.qml"
   },
   {
     "section": "barWidgetOption:IslandOptions.qml:11",
@@ -12870,7 +12902,7 @@
     "optionFile": "IslandOptions.qml"
   },
   {
-    "section": "barWidgetOption:BatteryOptions.qml:2",
+    "section": "barWidgetOption:BatteryOptions.qml:7",
     "label": "Only on battery",
     "tabIndex": 22,
     "keywords": [],
@@ -12958,6 +12990,14 @@
     "optionFile": "IslandOptions.qml"
   },
   {
+    "section": "barWidgetOption:BatteryOptions.qml:13",
+    "label": "Popout",
+    "tabIndex": 22,
+    "keywords": [],
+    "runtimeType": "barWidgetOption",
+    "optionFile": "BatteryOptions.qml"
+  },
+  {
     "section": "barWidgetOption:SystemMonitorOptions.qml:6",
     "label": "Popout",
     "tabIndex": 22,
@@ -12974,6 +13014,14 @@
     "optionFile": "IslandOptions.qml"
   },
   {
+    "section": "barWidgetOption:BatteryOptions.qml:15",
+    "label": "Power profile",
+    "tabIndex": 22,
+    "keywords": [],
+    "runtimeType": "barWidgetOption",
+    "optionFile": "BatteryOptions.qml"
+  },
+  {
     "section": "barWidgetOption:IslandOptions.qml:40",
     "label": "Preview duration",
     "tabIndex": 22,
@@ -12982,7 +13030,7 @@
     "optionFile": "IslandOptions.qml"
   },
   {
-    "section": "barWidgetOption:WorkspaceSwitcherOptions.qml:21",
+    "section": "barWidgetOption:WorkspaceSwitcherOptions.qml:22",
     "label": "Reverse scroll direction",
     "tabIndex": 22,
     "keywords": [],
@@ -13006,7 +13054,7 @@
     "optionFile": "IslandOptions.qml"
   },
   {
-    "section": "barWidgetOption:MusicOptions.qml:6",
+    "section": "barWidgetOption:MusicOptions.qml:7",
     "label": "Scroll lyrics",
     "tabIndex": 22,
     "keywords": [],
@@ -13014,7 +13062,7 @@
     "optionFile": "MusicOptions.qml"
   },
   {
-    "section": "barWidgetOption:BatteryOptions.qml:6",
+    "section": "barWidgetOption:BatteryOptions.qml:2",
     "label": "Scroll wheel",
     "tabIndex": 22,
     "keywords": [],
@@ -13030,7 +13078,7 @@
     "optionFile": "ControlCenterOptions.qml"
   },
   {
-    "section": "barWidgetOption:MusicOptions.qml:13",
+    "section": "barWidgetOption:MusicOptions.qml:14",
     "label": "Scroll wheel",
     "tabIndex": 22,
     "keywords": [],
@@ -13046,7 +13094,7 @@
     "optionFile": "RunningAppsOptions.qml"
   },
   {
-    "section": "barWidgetOption:WorkspaceSwitcherOptions.qml:20",
+    "section": "barWidgetOption:WorkspaceSwitcherOptions.qml:21",
     "label": "Scroll wheel",
     "tabIndex": 22,
     "keywords": [],
@@ -13060,6 +13108,14 @@
     "keywords": [],
     "runtimeType": "barWidgetOption",
     "optionFile": "AppsDockOptions.qml"
+  },
+  {
+    "section": "barWidgetOption:BatteryOptions.qml:3",
+    "label": "Separator",
+    "tabIndex": 22,
+    "keywords": [],
+    "runtimeType": "barWidgetOption",
+    "optionFile": "BatteryOptions.qml"
   },
   {
     "section": "barWidgetOption:SystemMonitorOptions.qml:2",
@@ -13078,7 +13134,7 @@
     "optionFile": "AppsDockOptions.qml"
   },
   {
-    "section": "barWidgetOption:WorkspaceSwitcherOptions.qml:23",
+    "section": "barWidgetOption:WorkspaceSwitcherOptions.qml:24",
     "label": "Show all tags",
     "tabIndex": 22,
     "keywords": [],
@@ -13110,7 +13166,7 @@
     "optionFile": "AppsDockOptions.qml"
   },
   {
-    "section": "barWidgetOption:BatteryOptions.qml:4",
+    "section": "barWidgetOption:BatteryOptions.qml:9",
     "label": "Show charge rate",
     "tabIndex": 22,
     "keywords": [],
@@ -13118,12 +13174,20 @@
     "optionFile": "BatteryOptions.qml"
   },
   {
-    "section": "barWidgetOption:BatteryOptions.qml:5",
+    "section": "barWidgetOption:BatteryOptions.qml:10",
     "label": "Show discharge rate",
     "tabIndex": 22,
     "keywords": [],
     "runtimeType": "barWidgetOption",
     "optionFile": "BatteryOptions.qml"
+  },
+  {
+    "section": "barWidgetOption:WorkspaceSwitcherOptions.qml:11",
+    "label": "Show empty workspaces",
+    "tabIndex": 22,
+    "keywords": [],
+    "runtimeType": "barWidgetOption",
+    "optionFile": "WorkspaceSwitcherOptions.qml"
   },
   {
     "section": "barWidgetOption:FocusedWindowOptions.qml:3",
@@ -13150,7 +13214,7 @@
     "optionFile": "WorkspaceSwitcherOptions.qml"
   },
   {
-    "section": "barWidgetOption:BatteryOptions.qml:1",
+    "section": "barWidgetOption:BatteryOptions.qml:6",
     "label": "Show percentage",
     "tabIndex": 22,
     "keywords": [],
@@ -13158,7 +13222,7 @@
     "optionFile": "BatteryOptions.qml"
   },
   {
-    "section": "barWidgetOption:BatteryOptions.qml:3",
+    "section": "barWidgetOption:BatteryOptions.qml:8",
     "label": "Show remaining time",
     "tabIndex": 22,
     "keywords": [],
@@ -13174,7 +13238,7 @@
     "optionFile": "AppsDockOptions.qml"
   },
   {
-    "section": "barWidgetOption:WorkspaceSwitcherOptions.qml:11",
+    "section": "barWidgetOption:WorkspaceSwitcherOptions.qml:12",
     "label": "Show scratchpads",
     "tabIndex": 22,
     "keywords": [],
@@ -13246,7 +13310,7 @@
     "optionFile": "LauncherButtonOptions.qml"
   },
   {
-    "section": "barWidgetOption:MusicOptions.qml:5",
+    "section": "barWidgetOption:MusicOptions.qml:6",
     "label": "Smooth lyrics highlight",
     "tabIndex": 22,
     "keywords": [],
@@ -13310,6 +13374,14 @@
     "optionFile": "IslandOptions.qml"
   },
   {
+    "section": "barWidgetOption:BatteryOptions.qml:14",
+    "label": "Style",
+    "tabIndex": 22,
+    "keywords": [],
+    "runtimeType": "barWidgetOption",
+    "optionFile": "BatteryOptions.qml"
+  },
+  {
     "section": "barWidgetOption:MusicOptions.qml:1",
     "label": "Style",
     "tabIndex": 22,
@@ -13342,14 +13414,6 @@
     "optionFile": "IslandOptions.qml"
   },
   {
-    "section": "barWidgetOption:ClockOptions.qml:7",
-    "label": "Time & weather",
-    "tabIndex": 22,
-    "keywords": [],
-    "runtimeType": "barWidgetOption",
-    "optionFile": "ClockOptions.qml"
-  },
-  {
     "section": "barWidgetOption:SystemTrayOptions.qml:7",
     "label": "Tint saturation",
     "tabIndex": 22,
@@ -13366,12 +13430,20 @@
     "optionFile": "SystemTrayOptions.qml"
   },
   {
-    "section": "barWidgetOption:MusicOptions.qml:10",
+    "section": "barWidgetOption:MusicOptions.qml:11",
     "label": "Title",
     "tabIndex": 22,
     "keywords": [],
     "runtimeType": "barWidgetOption",
     "optionFile": "MusicOptions.qml"
+  },
+  {
+    "section": "barWidgetOption:ClockOptions.qml:8",
+    "label": "Tooltip time zones",
+    "tabIndex": 22,
+    "keywords": [],
+    "runtimeType": "barWidgetOption",
+    "optionFile": "ClockOptions.qml"
   },
   {
     "section": "barWidgetOption:AppsDockOptions.qml:18",
@@ -19725,6 +19797,24 @@
     "parentLabel": "Date, time & region"
   },
   {
+    "section": "weather",
+    "label": "General",
+    "tabIndex": 56,
+    "category": "Weather",
+    "keywords": [
+      "climate",
+      "date,",
+      "enable",
+      "forecast",
+      "general",
+      "region",
+      "temperature",
+      "time",
+      "weather"
+    ],
+    "parentLabel": "Date, time & region"
+  },
+  {
     "section": "useFahrenheit",
     "label": "Imperial units",
     "tabIndex": 56,
@@ -23371,6 +23461,26 @@
     "parentLabel": "Digital wellbeing"
   },
   {
+    "section": "wellbeingBreakActions",
+    "label": "Actions",
+    "tabIndex": 89,
+    "category": "Alerts & suppression",
+    "keywords": [
+      "actions",
+      "alerts",
+      "break",
+      "button",
+      "digital",
+      "postpone",
+      "skip",
+      "snooze",
+      "suppression",
+      "wellbeing"
+    ],
+    "parentLabel": "Digital wellbeing",
+    "icon": "block"
+  },
+  {
     "section": "_tab_89",
     "label": "Alerts & suppression",
     "tabIndex": 89,
@@ -23387,6 +23497,50 @@
     "icon": "notifications_paused",
     "parentLabel": "Digital wellbeing",
     "description": "Smart suppression, sound and media"
+  },
+  {
+    "section": "wellbeingBreakAllowSkip",
+    "label": "Allow skipping",
+    "tabIndex": 89,
+    "category": "Alerts & suppression",
+    "keywords": [
+      "alerts",
+      "allow",
+      "break",
+      "button",
+      "digital",
+      "escape",
+      "reminders",
+      "shows",
+      "skip",
+      "skipping",
+      "suppression",
+      "wellbeing"
+    ],
+    "parentLabel": "Digital wellbeing",
+    "description": "Shows the Skip button on break reminders"
+  },
+  {
+    "section": "wellbeingBreakAllowSnooze",
+    "label": "Allow snoozing",
+    "tabIndex": 89,
+    "category": "Alerts & suppression",
+    "keywords": [
+      "alerts",
+      "allow",
+      "break",
+      "button",
+      "digital",
+      "postpone",
+      "reminders",
+      "shows",
+      "snooze",
+      "snoozing",
+      "suppression",
+      "wellbeing"
+    ],
+    "parentLabel": "Digital wellbeing",
+    "description": "Shows the Snooze button on break reminders"
   },
   {
     "section": "wellbeingBreakAudio",
@@ -23576,5 +23730,57 @@
     ],
     "parentLabel": "Digital wellbeing",
     "icon": "preview"
+  },
+  {
+    "section": "_tab_92",
+    "label": "Firewall",
+    "tabIndex": 92,
+    "category": "Firewall",
+    "keywords": [
+      "connection",
+      "connectivity",
+      "ethernet",
+      "firewall",
+      "internet",
+      "network",
+      "online",
+      "rules",
+      "status",
+      "wi-fi",
+      "wifi",
+      "wireless",
+      "zones"
+    ],
+    "icon": "shield",
+    "parentLabel": "Network",
+    "description": "Status, zones and rules",
+    "conditionKey": "firewallAvailable"
+  },
+  {
+    "section": "networkFirewall",
+    "label": "Status",
+    "tabIndex": 92,
+    "category": "Firewall",
+    "keywords": [
+      "connection",
+      "connectivity",
+      "ethernet",
+      "firewall",
+      "firewalld",
+      "internet",
+      "network",
+      "online",
+      "ports",
+      "rules",
+      "security",
+      "status",
+      "ufw",
+      "wi-fi",
+      "wifi",
+      "wireless",
+      "zone"
+    ],
+    "parentLabel": "Network",
+    "conditionKey": "firewallAvailable"
   }
 ]

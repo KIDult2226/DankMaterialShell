@@ -405,7 +405,7 @@ Item {
                 if (action === "none")
                     return;
                 if (action === "settings") {
-                    PopoutService.focusOrToggleSettingsWithTab("time_weather");
+                    PopoutService.focusOrToggleSettingsWithTab("date_time");
                     return;
                 }
                 if (action === "command") {
@@ -522,7 +522,7 @@ Item {
             widgetData: parent.widgetData
             isAutoHideBar: root.surfaceContext.config?.autoHide ?? false
             isAtBottom: surfaceContext.axis?.edge === "bottom"
-            visible: SettingsData.getFilteredScreens("systemTray").includes(surfaceContext.screen) && SystemTray.items.values.length > 0
+            visible: SettingsData.getFilteredScreens("systemTray").includes(surfaceContext.screen) && (allTrayItems.length > 0 || editingPlaceholder)
         }
     }
 

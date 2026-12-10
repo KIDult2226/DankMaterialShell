@@ -633,6 +633,44 @@ Singleton {
         }
     }
 
+    // Without that widget in any bar there are no options to open, so land on the page that adds one.
+    // The origin (a widget registration context) picks the clicked instance when a surface holds several.
+    function openBarWidgetSettings(widgetId, barId, origin) {
+        const inBars = !barId && SettingsData.locateBarWidget(widgetId, barId);
+        const dock = SettingsData.getDockConfig(barId) ?? (!barId && !inBars ? SettingsData.dockConfigs.find(config => (config.widgets ?? []).some(entry => entry.widgetId === widgetId)) ?? null : null);
+        if (dock) {
+            const item = dock.widgets.find(entry => entry.widgetId === widgetId && entry.id === origin?.occurrenceId) ?? dock.widgets.find(entry => entry.widgetId === widgetId);
+            if (!item) {
+                openSettingsWithTab("dock_widgets");
+                return;
+            }
+            const widget = BarWidgetCatalog.get(widgetId);
+            SettingsUiState.dockHubSelection = dock.id;
+            SettingsUiState.selectedDockId = dock.id;
+            SettingsUiState.selectedDockWidgetId = item.id;
+            SettingsUiState.selectedWidgetTitle = widget?.text ?? widgetId;
+            SettingsUiState.selectedWidgetDescription = widget?.description ?? "";
+            SettingsUiState.selectedWidgetIcon = widget?.icon ?? "widgets";
+            openSettingsWithTab("bar_widget");
+            return;
+        }
+        const slotted = !!origin && origin.barId === barId && !origin.surface?.islandController;
+        const list = slotted ? SettingsData.barSectionWidgets(SettingsData.getBarConfig(barId), origin.section) : [];
+        const entry = list[origin?.occurrenceOrder];
+        const exact = entry && (typeof entry === "string" ? entry : entry.id) === widgetId;
+        const where = exact ? {
+            "barId": barId,
+            "section": origin.section,
+            "index": origin.occurrenceOrder
+        } : SettingsData.locateBarWidget(widgetId, barId);
+        if (!where) {
+            openSettingsWithTab("dankbar_widgets");
+            return;
+        }
+        SettingsUiState.selectBarWidget(widgetId, where);
+        openSettingsWithTab("bar_widget");
+    }
+
     function closeSettings() {
         settingsModal?.hide();
     }
@@ -1263,6 +1301,19 @@ Singleton {
             }
         }
         return notepadSlideouts[0];
+    }
+
+    function slideoutClearance(screen, edge) {
+        const screenName = screen?.name ?? "";
+        if (!screenName || !notepadSlideouts)
+            return 0;
+        for (let i = 0; i < notepadSlideouts.length; i++) {
+            const s = notepadSlideouts[i];
+            if (!s || !s.isVisible || s.modelData?.name !== screenName || s.slideEdge !== edge)
+                continue;
+            return s.frameInsetEdge + s.alignedEdgeGap + s.alignedWidth;
+        }
+        return 0;
     }
 
     // Remembered presentation wins over the configured default until the user

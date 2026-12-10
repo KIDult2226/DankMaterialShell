@@ -17,7 +17,8 @@ BuildRequires:  git-core
 BuildRequires:  systemd-rpm-macros
 
 Requires:       accountsservice
-Requires:       libdux-qt-base0-git
+Requires:       (libdux-qt-base0-git or libdux-qt-base0)
+Recommends:     libdux-qt-base0-git
 
 Recommends:     cava
 Recommends:     (dux-search or danksearch)
@@ -117,8 +118,6 @@ if [ -d "%{_sysconfdir}/xdg/quickshell/dms" ]; then
     rmdir "%{_sysconfdir}/xdg/quickshell/dms" 2>/dev/null || true
     rmdir "%{_sysconfdir}/xdg/quickshell" 2>/dev/null || true
 fi
-# Signal running DMS instances to reload
-pkill -USR1 -x dms >/dev/null 2>&1 || :
 
 %files
 %license LICENSE

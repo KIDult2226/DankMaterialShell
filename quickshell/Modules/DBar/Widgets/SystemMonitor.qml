@@ -96,7 +96,6 @@ BasePill {
         return groupAt(hover.point.position.x, hover.point.position.y);
     }
     readonly property string tooltipText: groups[hoveredGroup]?.tooltip ?? ""
-    property bool tooltipShown: false
     // Set by the host; tells two pills of the same section apart.
     property string widgetInstanceId: widgetData?.id ?? ""
     // The host applies overflow and liveness after the widget is created, so data waits a turn.
@@ -108,18 +107,22 @@ BasePill {
     function rebuildGroups() {
         if (shownMetrics.length === 0) {
             const dash = "—";
-            groups = [{
+            groups = [
+                {
                     index: 0,
-                    items: [{
+                    items: [
+                        {
                             main: true,
                             plain: true,
                             icon: "monitoring",
                             text: dash,
                             vtext: dash
-                        }],
+                        }
+                    ],
                     name: "",
                     tooltip: I18n.tr("System Monitor", "sysmon bar widget without entries")
-                }];
+                }
+            ];
             return;
         }
         const out = [];
@@ -266,6 +269,15 @@ BasePill {
         return v.shortText;
     }
 
+    readonly property var twoDigitSamples: ({
+            "pct": "88%",
+            "temp": "88°"
+        })
+
+    function twoDigitReserve(m, kind) {
+        return kind === "temp" || (kind === "pct" && typeOf(m) === "memory");
+    }
+
     // The widest text a value formats to, so the pill keeps its width as numbers change. The narrow form is the vertical text.
     function reserveText(m, id, narrow) {
         const kind = SysmonCatalog.valueDef(typeOf(m), id)?.kind ?? "";
@@ -280,14 +292,15 @@ BasePill {
         }
         const sample = MonitorMetrics.reserveFor(kind, narrow);
         if (!narrow)
-            return sample;
+            return twoDigitReserve(m, kind) ? twoDigitSamples[kind] : sample;
         return kind === "pct" ? sample.replace("%", "") : kind === "power" ? sample.replace(/\s+/g, "") : sample;
     }
 
     function buildItems(m, r) {
         const idle = idleText;
         if (r?.asleep)
-            return [{
+            return [
+                {
                     main: true,
                     plain: true,
                     muted: true,
@@ -296,16 +309,19 @@ BasePill {
                     vtext: idle,
                     vsize: Math.min(numberSize, idleSize),
                     reserve: reserveText(m, m.vals?.[0], false)
-                }];
+                }
+            ];
         if (!r || r.missing)
-            return [{
+            return [
+                {
                     main: true,
                     plain: true,
                     icon: r?.icon ?? SysmonService.valueIcon(typeOf(m), ""),
                     text: "—",
                     vtext: "—",
                     reserve: reserveText(m, m.vals?.[0], false)
-                }];
+                }
+            ];
         const showIcon = labelMode === "icon" || labelMode === "both";
         const out = [];
         r.values.forEach((v, i) => {
@@ -347,18 +363,6 @@ BasePill {
         return groups[groupAt(x, y)]?.index ?? 0;
     }
 
-    function showTooltip() {
-        if (!parentScreen || barConfig?.hoverPopouts || popoutTarget?.shouldBeVisible)
-            return;
-        tooltipShown = true;
-        tooltip.show(tooltipText, clickArea);
-    }
-
-    function hideTooltip() {
-        tooltipShown = false;
-        tooltip.hide();
-    }
-
     Component.onCompleted: {
         rebuildGroups();
         Qt.callLater(() => root.settled = true);
@@ -373,9 +377,6 @@ BasePill {
     onHostDevicesChanged: Qt.callLater(rebuildGroups)
 
     onIdleTextChanged: Qt.callLater(rebuildGroups)
-    onIsMouseHoveredChanged: isMouseHovered ? showTooltip() : hideTooltip()
-    onTooltipTextChanged: if (tooltipShown)
-        tooltip.show(tooltipText, clickArea)
 
     splitOffsets: splitActive ? bounds : []
     splitJoined: BarMetrics.widgetStyle(barConfig) === "segments"
@@ -420,16 +421,44 @@ BasePill {
 
     content: Component {
         Item {
-            implicitWidth: root.isVerticalOrientation ? root.contentThickness : (root.editingPlaceholder ? placeholderIcon.width : layout.implicitWidth)
-            implicitHeight: root.isVerticalOrientation ? (root.editingPlaceholder ? placeholderIcon.height : layout.implicitHeight) : root.contentThickness
+            implicitWidth: root.isVerticalOrientation ? root.contentThickness : (root.editingPlaceholder ? placeholderGrid.implicitWidth : layout.implicitWidth)
+            implicitHeight: root.isVerticalOrientation ? (root.editingPlaceholder ? placeholderGrid.implicitHeight : layout.implicitHeight) : root.contentThickness
 
-            DIcon {
-                id: placeholderIcon
+            Grid {
+                id: placeholderGrid
                 anchors.centerIn: parent
                 visible: root.editingPlaceholder
-                name: "monitoring"
-                size: root.iconSize
-                color: root.contentColor
+                columns: root.isVerticalOrientation ? 1 : 2
+                spacing: BarMetrics.pillEntryGap
+                horizontalItemAlignment: Grid.AlignHCenter
+                verticalItemAlignment: Grid.AlignVCenter
+
+                Repeater {
+                    model: ["memory", "developer_board"]
+
+                    Grid {
+                        required property string modelData
+                        columns: root.isVerticalOrientation ? 1 : 2
+                        spacing: root.isVerticalOrientation ? Theme.hairline(root.dpr) : Theme.spacingXS
+                        horizontalItemAlignment: Grid.AlignHCenter
+                        verticalItemAlignment: Grid.AlignVCenter
+
+                        DIcon {
+                            name: parent.modelData
+                            size: root.iconSize
+                            color: root.accent
+                        }
+
+                        NumericText {
+                            width: root.isVerticalOrientation ? root.widgetThickness : reservedWidth
+                            text: "0%"
+                            reserveText: root.isVerticalOrientation ? "" : "100%"
+                            horizontalAlignment: Text.AlignHCenter
+                            font.pixelSize: root.numberSize
+                            color: root.contentColor
+                        }
+                    }
+                }
             }
 
             Binding {
@@ -447,6 +476,7 @@ BasePill {
             Grid {
                 id: layout
                 anchors.centerIn: parent
+                visible: !root.editingPlaceholder
                 columns: root.isVerticalOrientation ? 1 : Math.max(1, groupRepeater.count)
                 spacing: root.splitActive ? 2 * root.horizontalPadding + root.splitGap : BarMetrics.pillEntryGap
                 horizontalItemAlignment: Grid.AlignHCenter
@@ -522,6 +552,9 @@ BasePill {
     PillTooltip {
         id: tooltip
         pill: root
+        anchorItem: clickArea
+        blocked: root.barConfig?.hoverPopouts ?? false
+        text: root.tooltipText
     }
 
     MouseArea {
@@ -534,7 +567,7 @@ BasePill {
         acceptedButtons: Qt.LeftButton
 
         onPressed: mouse => {
-            root.hideTooltip();
+            tooltip.suppress();
             root.triggerRipple(this, mouse.x, mouse.y);
             const p = mapToItem(root, mouse.x, mouse.y);
             root.activated(root.entryAt(p.x, p.y));

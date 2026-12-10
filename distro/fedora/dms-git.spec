@@ -39,7 +39,8 @@ BuildRequires:  systemd-rpm-macros
 
 # Core requirements
 Requires:       accountsservice
-Requires:       dux-qt-base-git
+Requires:       (dux-qt-base-git or dux-qt-base)
+Recommends:     dux-qt-base-git
 Requires:       dms-cli = %{epoch}:%{version}-%{release}
 
 # Core utilities (Recommended for DMS functionality)
@@ -126,10 +127,6 @@ install -Dm644 assets/dms-open.desktop %{buildroot}%{_datadir}/applications/dms-
 install -Dm644 assets/dev.duxlabs.shell.desktop %{buildroot}%{_datadir}/applications/dev.duxlabs.shell.desktop
 install -Dm644 assets/dev.duxlabs.shell.notepad.desktop %{buildroot}%{_datadir}/applications/dev.duxlabs.shell.notepad.desktop
 install -Dm644 assets/dev.duxlabs.shell.svg %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/dev.duxlabs.shell.svg
-
-%posttrans
-# Signal running DMS instances to reload
-pkill -USR1 -x dms >/dev/null 2>&1 || :
 
 %files
 %license LICENSE

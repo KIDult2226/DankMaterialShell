@@ -514,7 +514,7 @@ Singleton {
             "id": "network",
             "text": I18n.tr("Network", "noun, settings page and widget title"),
             "icon": "wifi",
-            "hint": I18n.tr("Wi-Fi, Ethernet, VPN", "settings sidebar hint for the network page"),
+            "hint": I18n.tr("Wi-Fi, Ethernet, VPN, Firewall", "settings sidebar hint for the network page"),
             "dmsOnly": true,
             "children": [
                 {
@@ -598,6 +598,24 @@ Singleton {
                     "text": I18n.tr("Profile"),
                     "icon": "tune",
                     "tabIndex": 85
+                },
+                {
+                    "id": "network_firewall",
+                    "text": I18n.tr("Firewall", "settings submenu for firewall config"),
+                    "icon": "shield",
+                    "tabIndex": 92,
+                    "firewallOnly": true,
+                    "hint": I18n.tr("Status, zones and rules", "settings hint for firewall submenu")
+                },
+                {
+                    "id": "network_firewall_rule",
+                    "hidden": true,
+                    "titleFrom": "selectedFirewallRuleTitle",
+                    "text": I18n.tr("Rule", "name of tab when editing a firewall rule"),
+                    "icon": "shield",
+                    "tabIndex": 93,
+                    "firewallOnly": true,
+                    "hint": I18n.tr("Service or port, action and source", "settings hint for the firewall rule editor page")
                 },
                 {
                     "id": "network_status",
@@ -717,11 +735,11 @@ Singleton {
             "hint": I18n.tr("Clock, weather, locale", "settings sidebar hint for the date, time and region page"),
             "children": [
                 {
-                    "id": "time_weather",
-                    "text": I18n.tr("Time & weather"),
+                    "id": "date_time",
+                    "text": I18n.tr("Date & time"),
                     "icon": "schedule",
                     "tabIndex": 1,
-                    "hint": I18n.tr("Clock format, calendar, weather location")
+                    "hint": I18n.tr("Clock format, calendar")
                 },
                 {
                     "id": "weather",
@@ -999,7 +1017,7 @@ Singleton {
             DesktopService.ensureProbed();
         if (entry.autostartOnly && !DesktopService.autostartAvailable)
             return false;
-        if (entry.fcitx5Only && !Fcitx5Service.available)
+        if (entry.fcitx5Only && !Fcitx5Service.configurable)
             return false;
         if (entry.cellularOnly && (NetworkService.cellularDevices?.length ?? 0) === 0)
             return false;
@@ -1010,6 +1028,8 @@ Singleton {
         if (entry.connectionEditorOnly && !NetworkService.connectionEditorSupported)
             return false;
         if (entry.tailscaleOnly && !TailscaleService.available)
+            return false;
+        if (entry.firewallOnly && !FirewallService.available)
             return false;
         if (entry.kind === "hub" && !entry.hubHeader && visibleLeaves(entry.id).length === 0)
             return false;

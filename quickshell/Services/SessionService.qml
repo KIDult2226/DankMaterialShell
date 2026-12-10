@@ -647,63 +647,21 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
         onTriggered: root._applyLaunchPlaceholderTarget()
     }
 
-    function launchDesktopEntry(desktopEntry, useNvidia, args) {
-        if (!desktopEntry || !desktopEntry.command)
-            return;
-        CompositorService.closeNiriOverviewOnWindowFocus();
-        let cmd = args?.length ? [...desktopEntry.command, ...args] : desktopEntry.command;
 
-        const appId = desktopEntry.id || desktopEntry.execString || desktopEntry.exec || "";
-        const override = SessionData.getAppOverride(appId);
-
-        const dgpu = useNvidia || (override?.launchOnDgpu && nvidiaCommand);
-        if (dgpu && nvidiaCommand)
-            cmd = [nvidiaCommand].concat(cmd);
-
-        if (override?.extraFlags) {
-            cmd = cmd.concat(splitShellArgs(override.extraFlags));
-        }
-
-        const userPrefix = SettingsData.launchPrefix?.trim() || "";
-        const defaultPrefix = Quickshell.env("DMS_DEFAULT_LAUNCH_PREFIX") || "";
-        const prefix = userPrefix.length > 0 ? userPrefix : defaultPrefix;
-        const workDir = desktopEntry.workingDirectory || Quickshell.env("HOME");
-        const cursorEnv = typeof SettingsData.getCursorEnvironment === "function" ? SettingsData.getCursorEnvironment() : {};
-
-        const overrideEnv = override?.envVars ? parseEnvVars(override.envVars) : {};
-        const finalEnv = restoreWrapperEnv(Object.assign({}, cursorEnv, overrideEnv));
-        const launchHint = _prepareLaunchOriginAndHint(desktopEntry, !args?.length, finalEnv);
-
-        if (desktopEntry.runInTerminal) {
-            const terminal = SessionData.resolveTerminal() || "xterm";
-            const escapedCmd = cmd.map(arg => escapeShellArg(arg)).join(" ");
-            const shellCmd = prefix.length > 0 ? `${prefix} ${escapedCmd}` : escapedCmd;
-            Quickshell.execDetached({
-                command: _hintLaunchCommand([terminal, "-e", "sh", "-c", shellCmd], launchHint),
-                workingDirectory: workDir,
-                environment: finalEnv
-            });
+            spawnApp(_hintLaunchCommand([terminal, "-e", "sh", "-c", shellCmd], launchHint), workDir, finalEnv);
             return;
         }
 
         if (prefix.length > 0 && needsShellExecution(prefix)) {
             const escapedCmd = cmd.map(arg => escapeShellArg(arg)).join(" ");
-            Quickshell.execDetached({
-                command: _hintLaunchCommand(["sh", "-c", `${prefix} ${escapedCmd}`], launchHint),
-                workingDirectory: workDir,
-                environment: finalEnv
-            });
+            spawnApp(_hintLaunchCommand(["sh", "-c", `${prefix} ${escapedCmd}`], launchHint), workDir, finalEnv);
             return;
         }
 
         if (prefix.length > 0)
             cmd = LaunchUnit.prefixArgs(prefix, desktopEntry.id, LaunchUnit.randomSuffix()).concat(cmd);
 
-        Quickshell.execDetached({
-            command: _hintLaunchCommand(cmd, launchHint),
-            workingDirectory: workDir,
-            environment: finalEnv
-        });
+        spawnApp(_hintLaunchCommand(cmd, launchHint), workDir, finalEnv);
     }
 
     function launchDesktopAction(desktopEntry, action, useNvidia) {
@@ -728,22 +686,14 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
 
         if (prefix.length > 0 && needsShellExecution(prefix)) {
             const escapedCmd = cmd.map(arg => escapeShellArg(arg)).join(" ");
-            Quickshell.execDetached({
-                command: _hintLaunchCommand(["sh", "-c", `${prefix} ${escapedCmd}`], launchHint),
-                workingDirectory: workDir,
-                environment: finalEnv
-            });
+            spawnApp(_hintLaunchCommand(["sh", "-c", `${prefix} ${escapedCmd}`], launchHint), workDir, finalEnv);
             return;
         }
 
         if (prefix.length > 0)
             cmd = LaunchUnit.prefixArgs(prefix, desktopEntry.id, LaunchUnit.randomSuffix()).concat(cmd);
 
-        Quickshell.execDetached({
-            command: _hintLaunchCommand(cmd, launchHint),
-            workingDirectory: workDir,
-            environment: finalEnv
-        });
+        spawnApp(_hintLaunchCommand(cmd, launchHint), workDir, finalEnv);
     }
 
     // * Session management

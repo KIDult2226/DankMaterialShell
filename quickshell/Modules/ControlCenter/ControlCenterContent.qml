@@ -49,7 +49,10 @@ FocusScope {
 
     property bool live: Window.window?.visible ?? false
     readonly property bool hostOpen: host.shouldBeVisible ?? false
+    property var brightnessSessionOverrides: ({})
+    readonly property string triggerScreenName: host.triggerScreen?.name || ""
     property bool audioRefHeld: false
+    property bool batteryRefHeld: false
     property bool ready: false
 
     LayoutMirroring.enabled: I18n.isRtl
@@ -157,8 +160,8 @@ FocusScope {
     // Held during a drag so the trash never moves under the pointer.
     readonly property real heldGridHeight: gridDragging ? restingGridHeight + dragRoom : gridHeight
     // The popout sizes to where the band is going; the content inside follows the band frame by frame.
-    readonly property real targetImplicitHeight: CcMetrics.gridVerticalPadding + (fixedHeight ? Math.max(fixedGridHeight, gridDragging ? heldGridHeight : gridTargetHeight) : gridDragging ? heldGridHeight : gridTargetHeight)
-    readonly property bool contentOverflows: targetImplicitHeight > (host.availableHeight ?? Infinity)
+    readonly property real targetImplicitHeight: CcMetrics.gridVerticalPadding + (fixedHeight ? Math.max(fixedGridHeight, gridDragging ? Math.max(heldGridHeight, gridTargetHeight) : gridTargetHeight) : gridDragging ? Math.max(heldGridHeight, gridTargetHeight) : gridTargetHeight)
+    readonly property bool contentOverflows: targetImplicitHeight > (host.maxPopupHeight ?? host.availableHeight ?? Infinity)
     property Item detailReturnFocus: null
     readonly property var editKeys: ["controlCenterWidgets", "controlCenterColumns", "controlCenterRows"]
     readonly property string editState: EditHistory.snapshot(SettingsData, editKeys)
@@ -248,10 +251,36 @@ FocusScope {
         AudioService.removeRef();
     }
 
-    onLiveChanged: syncAudioRef(live)
+    function syncBatteryRef(wanted) {
+        if (wanted === batteryRefHeld)
+            return;
+        batteryRefHeld = wanted;
+        if (wanted) {
+            BatteryService.addRef();
+            return;
+        }
+        BatteryService.removeRef();
+    }
+
+    onLiveChanged: {
+        syncAudioRef(live);
+        syncBatteryRef(live);
+    }
+    function setBrightnessSessionOverride(section, deviceName) {
+        const key = Sections.normalizedSection(section);
+        const next = Object.assign({}, brightnessSessionOverrides);
+        if (deviceName)
+            next[key] = deviceName;
+        else
+            delete next[key];
+        brightnessSessionOverrides = next;
+    }
+
+    onTriggerScreenNameChanged: brightnessSessionOverrides = ({})
     onHostOpenChanged: {
         if (hostOpen)
             return;
+        brightnessSessionOverrides = ({});
         // an in-flight codec switch reports failure through the open selector
         if (!codecSelectorLoader.item?.isLoading)
             codecSelectorLoader.item?.dismiss();
@@ -260,11 +289,15 @@ FocusScope {
     Component.onCompleted: {
         WidgetUtils.ensureEditButton();
         syncAudioRef(live);
+        syncBatteryRef(live);
         pager.goTo(host.currentPage ?? 0, false);
         showSectionPage(false);
         ready = true;
     }
-    Component.onDestruction: syncAudioRef(false)
+    Component.onDestruction: {
+        syncAudioRef(false);
+        syncBatteryRef(false);
+    }
     onPlacedWidgetIdsChanged: WidgetUtils.ensureEditButton()
 
     function navigateTo(section) {
@@ -293,7 +326,7 @@ FocusScope {
 
     function openWidgetPage(widgetData) {
         const section = Sections.sectionFor(widgetData);
-        if (host.expandedSection === section) {
+        if (Sections.normalizedSection(host.expandedSection) === section) {
             goBack();
             return;
         }
@@ -815,6 +848,7 @@ FocusScope {
     readonly property bool editMode: host.editMode
 
     onEditModeChanged: {
+        brightnessSessionOverrides = ({});
         if (editMode) {
             host.collapseAll();
             editSnapshot = editState;
@@ -922,10 +956,19 @@ FocusScope {
         anchors.top: parent.top
         anchors.bottom: parent.bottom
         anchors.bottomMargin: root.chromeHeight + CcMetrics.pageFooterHeight
+        readonly property bool bandCollapsing: detailBand.height > detailBand.targetHeight
+        readonly property bool overflowActive: root.contentOverflows || bandCollapsing
+
         clip: contentHeight > height
+        fadeEdges: root.contentOverflows
         contentWidth: width
-        contentHeight: Math.max(height, mainColumn.y + mainColumn.implicitHeight)
-        interactive: contentHeight > height
+        contentHeight: overflowActive ? Math.max(height, mainColumn.y + mainColumn.implicitHeight) : height
+        interactive: overflowActive && contentHeight > height
+        wheelEnabled: interactive
+        onInteractiveChanged: {
+            if (!interactive && contentY !== 0)
+                contentY = 0;
+        }
 
         MouseArea {
             width: root.sheetContentWidth
@@ -1119,6 +1162,7 @@ FocusScope {
                         bandTargetHeight: holdsBand ? detailBand.targetHeight : 0
                         bandMoving: holdsBand && detailBand.shownSection !== ""
                         screenName: root.host.triggerScreen?.name || ""
+                        brightnessSessionOverrides: root.brightnessSessionOverrides
                         tapToClose: root.host.headerTogglesClose ?? false
                         runningToplevels: root.runningToplevels
                         swallowPoint: {
@@ -1184,8 +1228,10 @@ FocusScope {
                     model: widgetModel
                     screenName: root.host.triggerScreen?.name || ""
                     screenModel: root.host.triggerScreen?.model || ""
+                    brightnessSessionOverrides: root.brightnessSessionOverrides
                     transientSurfaceTracker: root.host.transientSurfaceTracker
                     runningToplevels: root.runningToplevels
+                    onBrightnessSessionOverrideRequested: (section, deviceName) => root.setBrightnessSessionOverride(section, deviceName)
                     onCodecSelectorRequested: device => root.showCodecSelector(device)
                     onPortSelectorRequested: node => root.showPortSelector(node)
                     onScreenshotRequested: (mode, keepOpen) => root.host.openScreenshot(mode, keepOpen)
