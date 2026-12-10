@@ -141,10 +141,8 @@ BasePill {
 
     readonly property var allSortedTrayItems: sortByPreferredOrder(allTrayItems, _trayOrderTrigger)
     readonly property var allSortedTrayItemKeys: allSortedTrayItems.map(item => getTrayItemKey(item))
-    readonly property var visibleSortedTrayItems: root._swipeExpanded ? allSortedTrayItems : allSortedTrayItems.filter(item => !root.isTrayIdHidden(root.getTrayItemKey(item)))
+    readonly property var visibleSortedTrayItems: allSortedTrayItems.filter(item => !root.isTrayIdHidden(root.getTrayItemKey(item)))
     readonly property int automaticVisibleItemLimit: {
-        if (root._swipeExpanded)
-            return root.visibleSortedTrayItems.length;
         if (!root.useAutomaticOverflow)
             return root.visibleSortedTrayItems.length;
 
@@ -166,7 +164,7 @@ BasePill {
                 item: item
             }))
     readonly property var autoOverflowBarItems: visibleSortedTrayItems.slice(automaticVisibleItemLimit)
-    readonly property var manualHiddenBarItems: root._swipeExpanded ? [] : allSortedTrayItems.filter(item => root.isTrayIdHidden(root.getTrayItemKey(item)))
+    readonly property var manualHiddenBarItems: allSortedTrayItems.filter(item => root.isTrayIdHidden(root.getTrayItemKey(item)))
     readonly property var hiddenBarItemKeys: manualHiddenBarItems.concat(autoOverflowBarItems).map(item => root.getTrayItemKey(item))
     readonly property var hiddenBarItems: allSortedTrayItems.filter(item => hiddenBarItemKeys.indexOf(root.getTrayItemKey(item)) !== -1)
     readonly property string trayIconTintMode: {
@@ -362,7 +360,7 @@ BasePill {
     readonly property bool _trayHovered: root.isMouseHovered || root._pillHovered
     readonly property bool _zoomActive: root._trayHovered || root._zoomLatched
         || trayMenuState.showMenu || root.menuOpen
-    scale: root._traySwipeDown ? 0.96 : root._zoomActive ? 1.2 : 1
+    scale: root._zoomActive ? 1.2 : 1
     // The pill is one item in a strip; without an explicit z the neighbours that
     // are laid out later draw over the scaled pill.
     z: root._zoomActive ? 2 : 0
@@ -440,8 +438,6 @@ BasePill {
     property bool menuOpen: false
     property bool _swipeConsumedClick: false
     property bool _traySwipeDown: false
-    // Swiping down expands the tray pill inline to show every tray item; swipe again to collapse.
-    property bool _swipeExpanded: false
     readonly property int swipeThreshold: 16
 
     function _openOverflowAt(triggerItem) {
@@ -451,10 +447,6 @@ BasePill {
             return;
         root.menuOpen = true;
         PopoutManager.requestPopout(root.overflowPopoutRef, undefined, "tray-overflow-" + root.section);
-    }
-
-    function openTrayOverflowFromSwipe() {
-        root._swipeExpanded = !root._swipeExpanded;
     }
 
     readonly property real overflowRawWidth: {
@@ -733,7 +725,8 @@ BasePill {
                             if (!_swipeDown && pressed && mouse.y - _swipePressY > root.swipeThreshold) {
                                 _swipeDown = true;
                                 root._traySwipeDown = true;
-                                root.openTrayOverflowFromSwipe();
+                                root._zoomLatched = true;
+                                zoomReleaseTimer.stop();
                             }
                         }
                         onReleased: {
@@ -742,6 +735,7 @@ BasePill {
                                 _swipeDown = false;
                                 root._swipeConsumedClick = true;
                                 Qt.callLater(() => root._swipeConsumedClick = false);
+                                zoomReleaseTimer.restart();
                             }
                         }
                         onClicked: {
@@ -848,13 +842,14 @@ BasePill {
                 property real _pressX: 0
                 property real _pressY: 0
                 property bool _longPressTriggered: false
+                property bool _swipeDown: false
 
                 Timer {
                     id: inlineLongPressTimer
                     interval: Timing.longPress
                     repeat: false
                     onTriggered: {
-                        if (!inlineTrayItemArea.pressed || !trayItem)
+                        if (!inlineTrayItemArea.pressed || root._traySwipeDown || !trayItem)
                             return;
                         inlineTrayItemArea._longPressTriggered = true;
                         const syntheticMouse = { x: inlineTrayItemArea._pressX, y: inlineTrayItemArea._pressY };
@@ -863,11 +858,11 @@ BasePill {
                 }
 
                 onPressed: mouse => {
-                    root._zoomLatched = true;
                     const pos = mapToItem(inlineVisualContent, mouse.x, mouse.y);
                     inlineItemRipple.trigger(pos.x, pos.y);
                     root.cancelHoverOnPress(mouse);
                     _longPressTriggered = false;
+                    _swipeDown = false;
                     _pressX = mouse.x;
                     _pressY = mouse.y;
                     if (mouse.button === Qt.LeftButton)
@@ -877,12 +872,28 @@ BasePill {
                 onPositionChanged: mouse => {
                     if (!pressed)
                         return;
-                    if (Math.hypot(mouse.x - _pressX, mouse.y - _pressY) > 12)
+                    if (!_swipeDown && mouse.y - _pressY > root.swipeThreshold) {
+                        _swipeDown = true;
+                        root._traySwipeDown = true;
+                        root._zoomLatched = true;
+                        zoomReleaseTimer.stop();
+                        inlineLongPressTimer.stop();
+                        return;
+                    }
+                    if (!_swipeDown && Math.hypot(mouse.x - _pressX, mouse.y - _pressY) > 12)
                         inlineLongPressTimer.stop();
                 }
 
                 onReleased: mouse => {
                     inlineLongPressTimer.stop();
+                    if (_swipeDown) {
+                        _swipeDown = false;
+                        root._traySwipeDown = false;
+                        root._swipeConsumedClick = true;
+                        Qt.callLater(() => root._swipeConsumedClick = false);
+                        zoomReleaseTimer.restart();
+                        return;
+                    }
                     if (_longPressTriggered) {
                         _longPressTriggered = false;
                         return;
@@ -897,7 +908,14 @@ BasePill {
                         root.activateInlineTrayItem(trayItem, inlineVisualContent);
                     }
                 }
-                onCanceled: inlineLongPressTimer.stop()
+                onCanceled: {
+                    inlineLongPressTimer.stop();
+                    if (_swipeDown) {
+                        _swipeDown = false;
+                        root._traySwipeDown = false;
+                        zoomReleaseTimer.restart();
+                    }
+                }
 
                 onClicked: mouse => {
                     // Handled in onReleased so right-click works even with slight pointer movement.
@@ -1018,7 +1036,6 @@ BasePill {
                 onPressed: mouse => {
                     if (!root)
                         return;
-                    root._zoomLatched = true;
                     const pos = mapToItem(visualContent, mouse.x, mouse.y);
                     itemRipple.trigger(pos.x, pos.y);
                     root.cancelHoverOnPress(mouse);
@@ -1046,6 +1063,7 @@ BasePill {
                         dragHandler.longPressing = false;
                         dragHandler.dragging = false;
                         dragHandler.dragAxisOffset = 0;
+                        zoomReleaseTimer.restart();
                         return;
                     }
                     longPressTimer.stop();
@@ -1118,8 +1136,9 @@ BasePill {
                         if (mouse.y - _swipePressY > root.swipeThreshold) {
                             _swipeDown = true;
                             root._traySwipeDown = true;
+                            root._zoomLatched = true;
+                            zoomReleaseTimer.stop();
                             longPressTimer.stop();
-                            root.openTrayOverflowFromSwipe();
                         } else if (Math.hypot(mouse.x - dragHandler.dragStartPos.x, mouse.y - dragHandler.dragStartPos.y) > 12) {
                             longPressTimer.stop();
                         }
@@ -1209,7 +1228,8 @@ BasePill {
                             if (!_swipeDown && pressed && mouse.y - _swipePressY > root.swipeThreshold) {
                                 _swipeDown = true;
                                 root._traySwipeDown = true;
-                                root.openTrayOverflowFromSwipe();
+                                root._zoomLatched = true;
+                                zoomReleaseTimer.stop();
                             }
                         }
                         onReleased: {
@@ -1218,6 +1238,7 @@ BasePill {
                                 _swipeDown = false;
                                 root._swipeConsumedClick = true;
                                 Qt.callLater(() => root._swipeConsumedClick = false);
+                                zoomReleaseTimer.restart();
                             }
                         }
                         onClicked: {
