@@ -968,7 +968,10 @@ Item {
     }
 
     function _boundTravel(rect) {
-        return _fluidMotionActive && !_travelFromHandoff ? FluidGeometry.limitOvershoot(rect, travelTarget, Theme.fluidOvershootLimit) : rect;
+        const bounded = (_fluidMotionActive && !_travelFromHandoff) ? FluidGeometry.limitOvershoot(rect, travelTarget, Theme.fluidOvershootLimit) : rect;
+        if (!resizeMotion)
+            return Qt.rect(bounded.x, bounded.y, travelTarget.width, bounded.height);
+        return bounded;
     }
     readonly property rect travelBody: morphTravelEnabled ? _boundTravel(travelSpring.value) : travelTarget
     readonly property real pubBodyX: travelBody.x

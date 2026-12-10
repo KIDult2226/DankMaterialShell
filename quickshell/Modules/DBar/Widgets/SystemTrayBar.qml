@@ -807,10 +807,7 @@ BasePill {
                         inlineLongPressTimer.stop();
                 }
 
-                onReleased: inlineLongPressTimer.stop()
-                onCanceled: inlineLongPressTimer.stop()
-
-                onClicked: mouse => {
+                onReleased: mouse => {
                     inlineLongPressTimer.stop();
                     if (_longPressTriggered) {
                         _longPressTriggered = false;
@@ -818,13 +815,18 @@ BasePill {
                     }
                     if (root._swipeConsumedClick)
                         return;
-                    if (mouse.button === Qt.LeftButton) {
-                        root.activateInlineTrayItem(trayItem, inlineVisualContent);
+                    if (mouse.button === Qt.RightButton) {
+                        root.openInlineTrayContextMenu(trayItem, inlineTrayItemArea, mouse, inlineVisualContent);
                         return;
                     }
-                    if (mouse.button !== Qt.RightButton)
-                        return;
-                    root.openInlineTrayContextMenu(trayItem, inlineTrayItemArea, mouse, inlineVisualContent);
+                    if (mouse.button === Qt.LeftButton) {
+                        root.activateInlineTrayItem(trayItem, inlineVisualContent);
+                    }
+                }
+                onCanceled: inlineLongPressTimer.stop()
+
+                onClicked: mouse => {
+                    // Handled in onReleased so right-click works even with slight pointer movement.
                 }
             }
         }
