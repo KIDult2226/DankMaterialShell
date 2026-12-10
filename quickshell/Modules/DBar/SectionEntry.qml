@@ -31,6 +31,12 @@ Item {
     property real popupX: 0
     property real popupY: 0
 
+    // A widget can scale itself above its slot (the tray pill latches a zoom while
+    // its menu is open). Sibling entries paint in model order, so raise this entry
+    // to keep the enlarged pill above the widgets laid out after it.
+    readonly property real widgetScale: widgetItem?.scale ?? 1
+    z: widgetScale > 1.01 ? Math.round(widgetScale * 10) : 0
+
     visible: active && widgetLoader.widgetEnabled && !inOverflow
     opacity: sectionContext.editing && itemData.enabled === false ? BarMetrics.hiddenWidgetOpacity : 1
     width: participates ? (sectionContext.isVertical ? sectionContext.width : itemWidth) : 0
