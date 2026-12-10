@@ -38,7 +38,13 @@ Rectangle {
         if (isSelected)
             SessionService.rememberLaunchOriginFromItem(root, parentModal);
     }
-    property bool isHovered: itemArea.containsMouse
+    // A synthesized-mouse tap can leave containsMouse latched, pinning the hover
+    // highlight on the last tapped tile. Only real pointing devices count as hover.
+    HoverHandler {
+        id: pointerHover
+        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+    }
+    property bool isHovered: pointerHover.hovered
     property var controller: null
     property int flatIndex: -1
 
