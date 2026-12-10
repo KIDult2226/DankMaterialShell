@@ -1333,6 +1333,57 @@ signal windowPending(var data)
         });
     }
 
+    // Matugen-driven colors for the compositor-drawn titlebar, as niri KDL.
+    function ssdTitlebarLines() {
+        const hex2 = value => Math.round(Math.max(0, Math.min(1, value)) * 255).toString(16).padStart(2, "0");
+        const rgba = (c, alpha) => "#" + hex2(c.r) + hex2(c.g) + hex2(c.b) + alpha;
+
+        return [
+            "    ssd-titlebar {",
+            "        height 32",
+            "        padding 10",
+            "        button-size 24",
+            "        button-spacing 2",
+            "        buttons \"minimize,maximize,snap,close\"",
+            "        title-alignment \"left\"",
+            `        active-background "${rgba(Theme.surfaceContainer, "d1")}"`,
+            `        inactive-background "${rgba(Theme.surface, "9e")}"`,
+            `        urgent-background "${rgba(Theme.errorContainer, "d9")}"`,
+            `        active-border "${rgba(Theme.outline, "30")}"`,
+            `        inactive-border "${rgba(Theme.outline, "1a")}"`,
+            `        active-text "${rgba(Theme.onSurface, "ff")}"`,
+            `        inactive-text "${rgba(Theme.onSurfaceVariant, "ff")}"`,
+            `        active-icon "${rgba(Theme.onSurface, "ff")}"`,
+            `        inactive-icon "${rgba(Theme.onSurfaceVariant, "cc")}"`,
+            `        primary "${rgba(Theme.primary, "ff")}"`,
+            `        danger "${rgba(Theme.error, "ff")}"`,
+            `        hover "${rgba(Theme.onSurface, "1a")}"`,
+            `        pressed "${rgba(Theme.onSurface, "2e")}"`,
+            "    }",
+        ];
+    }
+
+    Connections {
+        target: Theme
+
+        function onMatugenCompleted() {
+            if (CompositorService.isNiri && supports("ssd-titlebar"))
+                root.generateNiriLayoutConfig();
+        }
+    }
+
+    Connections {
+        target: DMSService
+
+        // Capabilities arrive after startup; regenerate so a build that accepts the block adds
+        // it without waiting for the next theme change.
+        function onCapabilitiesReceived() {
+            root.configFeatures = root.reportedFeatures();
+            if (CompositorService.isNiri && root.supports("ssd-titlebar"))
+                root.generateNiriLayoutConfig();
+        }
+    }
+
     function generateNiriLayoutConfig(frameTransition) {
         if (!CompositorService.isNiri)
             return;
@@ -1433,6 +1484,10 @@ window-rule {
         layoutLines.push("    border {", `        width ${borderSize}`, "    }", "", "    focus-ring {", `        width ${borderSize}`, "    }");
         if (supports("transparent-fullscreen-backdrop") && typeof SettingsData !== "undefined" && SettingsData.niriLayoutTransparentBackdrop)
             layoutLines.push("", "    fullscreen-backdrop-color \"transparent\"");
+
+        // Only niri builds that accept the syntax get the block; older ones keep a valid file.
+        if (supports("ssd-titlebar"))
+            layoutLines.push("", ...ssdTitlebarLines());
 
         const configContent = dmsWarning + `layout {
 ${layoutLines.join("\n")}
