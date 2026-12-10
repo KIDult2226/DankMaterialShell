@@ -1228,7 +1228,7 @@ BasePill {
             showMenu = false;
             root._pendingTrayPresent = null;
             root._pendingTrayScreen = null;
-            root.trayMenuPresentFallback.stop();
+            root.trayMenuPresentFallback?.stop();
             root._unregisterMenuIfMatches(root.trayMenuPopoutRef);
             root.trayMenuPopoutRef?.close();
         }
