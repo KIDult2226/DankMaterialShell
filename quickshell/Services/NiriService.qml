@@ -35,6 +35,16 @@ Singleton {
 
     property bool inOverview: false
 
+    // Live progress of a compositor-driven edge gesture (bottom edge pulls the
+    // Overview out with the finger). `edgeGestureActive` covers begin..end,
+    // `edgeGestureProgress` is 0..1, and `edgeGestureZone` is "bottom" today.
+    property bool edgeGestureActive: false
+    property real edgeGestureProgress: 0
+    property real edgeGestureVelocity: 0
+    property string edgeGestureZone: ""
+    property string edgeGestureOutput: ""
+    signal edgeGestureProgressChanged
+
     property var casts: []
     property bool hasCasts: casts.length > 0
     property bool hasActiveCast: casts.some(c => c.is_active)
@@ -485,6 +495,9 @@ signal windowPending(var data)
         case 'OverviewOpenedOrClosed':
             handleOverviewChanged(event.OverviewOpenedOrClosed);
             break;
+        case 'EdgeGestureProgress':
+            handleEdgeGestureProgress(event.EdgeGestureProgress);
+            break;
         case 'ConfigLoaded':
             handleConfigLoaded(event.ConfigLoaded);
             break;
@@ -760,6 +773,67 @@ signal windowPending(var data)
 
     function handleOverviewChanged(data) {
         inOverview = data.is_open;
+    }
+
+    function handleEdgeGestureProgress(data) {
+        const phase = data.phase ?? "update";
+        edgeGestureActive = phase !== "end";
+        edgeGestureProgress = Math.max(0, Math.min(1, data.progress ?? 0));
+        edgeGestureVelocity = data.velocity ?? 0;
+        edgeGestureZone = data.zone ?? "";
+        edgeGestureOutput = data.output ?? "";
+        edgeGestureProgressChanged();
+    }
+
+    // Bottom-edge hot zones owned by this shell. Coordinates are output-local
+    // logical units after the output transform; niri converts them itself.
+    property var dockEdgeZones: []
+    property var _dockPeekZones: ({})
+
+    // A hidden auto-hide dock registers the strip its peek pill occupies, so niri
+    // leaves those touches alone and the dock can drag itself out with the finger.
+    function setDockPeekZone(output, start, end, active) {
+        if (!output)
+            return;
+        const next = Object.assign({}, _dockPeekZones);
+        if (active && end > start)
+            next[output] = {
+                "start": start,
+                "end": end
+            };
+        else if (next[output] !== undefined)
+            delete next[output];
+        else
+            return;
+        if (JSON.stringify(next) === JSON.stringify(_dockPeekZones))
+            return;
+        _dockPeekZones = next;
+        _rebuildDockEdgeZones();
+    }
+
+    function _rebuildDockEdgeZones() {
+        const zones = [];
+        for (const output in _dockPeekZones) {
+            const zone = _dockPeekZones[output];
+            zones.push({
+                "output": output,
+                "edge": "bottom",
+                "start": zone.start,
+                "end": zone.end
+            });
+        }
+        setDockEdgeZones(zones);
+    }
+
+    function setDockEdgeZones(zones) {
+        if (JSON.stringify(dockEdgeZones) === JSON.stringify(zones))
+            return;
+        dockEdgeZones = zones;
+        send({
+            "SetDockEdgeZones": {
+                "zones": zones
+            }
+        });
     }
 
     function handleConfigLoaded(data) {

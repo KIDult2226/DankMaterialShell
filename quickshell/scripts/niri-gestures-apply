@@ -62,6 +62,7 @@ edgeLeft=focus-column-left
 edgeRight=focus-column-right
 edgeTop=
 edgeBottom=
+edgeBottomContinuous=true
 cornerTopLeft=
 cornerTopRight=
 cornerBottomLeft=
@@ -78,7 +79,7 @@ load_settings() {
     [ -r "$config" ] || return 0
     while IFS='=' read -r key value; do
         case $key in
-        enabled | osd | horizontalSwipe | autoRotate)
+        enabled | osd | horizontalSwipe | autoRotate | edgeBottomContinuous)
             case $value in
             true | false)
                 eval "$key=\$value"
@@ -212,12 +213,20 @@ build_gestures() {
         printf '        }\n'
     fi
     printf '    }\n'
-    if [ -n "$edgeLeft$edgeRight$edgeTop$edgeBottom" ]; then
+    if [ -n "$edgeLeft$edgeRight$edgeTop$edgeBottom" ] || [ "$edgeBottomContinuous" = true ]; then
         printf '    touchscreen-edge-swipe {\n'
+        # Only emit the explicit flag when it differs from niri's default (true).
+        if [ "$edgeBottomContinuous" != true ]; then
+            printf '        continuous-overview false\n'
+        fi
         action_line '        ' left "$edgeLeft"
         action_line '        ' right "$edgeRight"
         action_line '        ' top "$edgeTop"
-        action_line '        ' bottom "$edgeBottom"
+        # With the continuous Overview on, an unbound or toggle-overview bottom edge is
+        # driven by niri itself; any other action stays a discrete one-shot trigger.
+        if [ "$edgeBottomContinuous" != true ] || { [ "$edgeBottom" != "" ] && [ "$edgeBottom" != toggle-overview ]; }; then
+            action_line '        ' bottom "$edgeBottom"
+        fi
         printf '    }\n'
     fi
     if [ -n "$cornerTopLeft$cornerTopRight$cornerBottomLeft$cornerBottomRight" ]; then

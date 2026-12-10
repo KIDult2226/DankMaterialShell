@@ -112,6 +112,7 @@ FocusScope {
     onConfigChanged: {
         if (expansionOwner && !config.widgets.some(item => item.enabled !== false && item.id === expansionOwner.widgetInstanceId))
             closeExpansion();
+        dock._syncPeekZone();
     }
     AxisContext {
         id: dockAxis
@@ -483,6 +484,69 @@ FocusScope {
 
     readonly property bool hoverOrActive: dock.pointerHovered || dock.touchReveal || dock.interactionActive || contextMenuOpen || revealSticky || windowPreviewOpen
 
+    // Finger-following pull of the peek strip. The dock is already "revealed" while pulling,
+    // so `peekPullOffset` translates it back down by the remaining distance: the body then
+    // tracks the finger linearly instead of springing out on the first pixel of travel.
+    property bool peekPulling: false
+    property real peekPullProgress: 1
+    readonly property real peekPullDistance: dockGeometry.motionThickness + 10
+    readonly property real peekPullOffset: {
+        if (!dock.peekPulling)
+            return 0;
+        const distance = (1 - dock.peekPullProgress) * dock.peekPullDistance;
+        return dock.config.position === SettingsData.Position.Top || dock.config.position === SettingsData.Position.Left ? -distance : distance;
+    }
+
+    function beginPeekPull() {
+        peekPullProgress = 0;
+        peekPulling = true;
+        holdTouchReveal();
+    }
+
+    /// Release the strip at `progress` (0..1). A long pull or a quick flick commits and keeps
+    /// the dock out; anything shorter animates back to the strip and hides the dock.
+    function finishPeekPull(progress, elapsedMs) {
+        if (!peekPulling)
+            return;
+        const flick = elapsedMs < 350 && progress > 0.08;
+        if (progress >= 0.4 || flick) {
+            peekPullProgress = 1;
+            peekPulling = false;
+            holdTouchReveal();
+            return;
+        }
+        peekPullCancelAnimation.restart();
+    }
+
+    NumberAnimation {
+        id: peekPullCancelAnimation
+        target: dock
+        property: "peekPullProgress"
+        to: 0
+        duration: 180
+        easing.type: Easing.OutCubic
+        onFinished: {
+            if (!dock.peekPulling)
+                return;
+            dock.peekPulling = false;
+            dock.clearTouchReveal();
+        }
+    }
+
+    // Tell niri where the peek strip is, so bottom-edge overview swipes start only outside it.
+    function _syncPeekZone() {
+        const screenName = dock.screen?.name ?? "";
+        if (!screenName)
+            return;
+        const active = dock.peekVisible && dock.config.position === SettingsData.Position.Bottom && dock.autoHide;
+        NiriService.setDockPeekZone(screenName, dock.peekX, dock.peekX + dock.peekWidth, active);
+    }
+
+    onPeekVisibleChanged: dock._syncPeekZone()
+    onPeekXChanged: dock._syncPeekZone()
+    onPeekWidthChanged: dock._syncPeekZone()
+    onAutoHideChanged: dock._syncPeekZone()
+
 
     onOverviewRevealChanged: {
         if (overviewReveal && usesConnectedFrameChrome) {
@@ -519,10 +583,14 @@ FocusScope {
     }
 
     Component.onCompleted: dockChromeSync.schedule()
+    Component.onCompleted: dock._syncPeekZone()
     Component.onDestruction: {
         dockChromeSync.cancel();
         dockSlideSync.cancel();
         dockLease.release();
+        const screenName = dock.screen?.name ?? "";
+        if (screenName)
+            NiriService.setDockPeekZone(screenName, 0, 0, false);
     }
 
     on_DockScreenNameChanged: dockChromeSync.schedule()
@@ -732,8 +800,8 @@ FocusScope {
         height: dock.peekHeight
         radius: Math.min(width, height) / 2
         color: Theme.primary
-        opacity: dock.peekVisible ? (peekArea.pressed ? 1 : 0.85) : 0
-        visible: opacity > 0
+        opacity: dock.peekVisible || peekArea.pressed ? (peekArea.pressed ? 1 : 0.85) : 0
+        visible: opacity > 0 || peekArea.pressed
         z: 20
 
         Behavior on opacity {
@@ -754,12 +822,27 @@ FocusScope {
             acceptedButtons: Qt.LeftButton
             preventStealing: true
 
-            // Press latches the reveal for as long as the finger stays down, so the dock
-            // is already out while the finger still covers its usual spot.
-            onPressed: dock.holdTouchReveal()
-            // A tap leaves the dock out long enough to reach the icon it was hiding.
-            onReleased: dock.releaseTouchReveal()
-            onCanceled: dock.releaseTouchReveal()
+            property real pressY: 0
+            property real pressX: 0
+            property real pressTime: 0
+
+            // Press starts the finger-following pull; the dock is laid out at full size and
+            // translated down by the remaining distance, so it slides out exactly as far as
+            // the finger has travelled.
+            onPressed: mouse => {
+                pressY = mouse.y;
+                pressX = mouse.x;
+                pressTime = Date.now();
+                dock.beginPeekPull();
+            }
+            onPositionChanged: mouse => {
+                if (!dock.peekPulling)
+                    return;
+                const travel = dock.isVertical ? pressX - mouse.x : pressY - mouse.y;
+                dock.peekPullProgress = Math.max(0, Math.min(1, travel / Math.max(1, dock.peekPullDistance)));
+            }
+            onReleased: dock.finishPeekPull(dock.peekPullProgress, Date.now() - pressTime)
+            onCanceled: dock.finishPeekPull(dock.peekPullProgress, Date.now() - pressTime)
         }
     }
 
@@ -899,8 +982,8 @@ FocusScope {
                         }
                     }
 
-                    x: dock.isVertical ? slideXSpring.value : 0
-                    y: !dock.isVertical ? slideYSpring.value : 0
+                    x: dock.isVertical ? slideXSpring.value + dock.peekPullOffset : 0
+                    y: !dock.isVertical ? slideYSpring.value + dock.peekPullOffset : 0
 
                     onTargetXChanged: slideXSpring.retarget(targetX)
                     onTargetYChanged: slideYSpring.retarget(targetY)

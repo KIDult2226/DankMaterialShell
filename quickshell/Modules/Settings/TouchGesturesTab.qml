@@ -218,10 +218,21 @@ Item {
                 SettingsDropdownRow {
                     tags: ["touch", "edge", "bottom", "workspace"]
                     text: I18n.tr("Swipe from the bottom edge")
+                    description: I18n.tr("Ignored while the continuous Overview gesture is on and nothing else is bound.", "touchscreen bottom edge action, ignored when continuous overview drives it")
                     options: root.actionLabels
                     optionValues: root.actionValues
                     currentValue: TouchGestureService.edgeBottom
                     onValueChanged: value => TouchGestureService.setAction("edgeBottom", value)
+                }
+
+                SettingsToggleRow {
+                    tags: ["touch", "edge", "bottom", "overview", "continuous", "gesture"]
+                    text: I18n.tr("Pull the Overview out of the bottom edge", "settings toggle for the continuous bottom-edge overview gesture")
+                    description: I18n.tr("A swipe from the bottom edge drags the Overview open with the finger and lets you drag it back. Only binds to anything else when the swipe above is set to a different action.")
+                    settingKey: "touchGesturesContinuousBottomOverview"
+                    resetKeys: []
+                    checked: TouchGestureService.edgeBottomContinuous
+                    onToggled: checked => TouchGestureService.setEdgeBottomContinuous(checked)
                 }
             }
         }
