@@ -349,7 +349,11 @@ BasePill {
         }
     }
 
-    scale: root._traySwipeDown ? 0.96 : (root.isMouseHovered || trayMenuState.showMenu) ? 1.06 : 1
+    // Icons have their own hover-capturing MouseAreas, so BasePill.isMouseHovered
+    // alone misses the case that actually matters: the pointer on an icon.
+    property bool _iconHovered: false
+    readonly property bool _trayHovered: root.isMouseHovered || root._iconHovered
+    scale: root._traySwipeDown ? 0.96 : (root._trayHovered || trayMenuState.showMenu) ? 1.2 : 1
 
     Behavior on scale {
         enabled: !Theme.reduceMotion
@@ -780,7 +784,12 @@ BasePill {
 
             MouseArea {
                 id: inlineTrayItemArea
-                onEntered: if (trayItem?.menu) trayMenuMeasure.menu = trayItem.menu
+                onEntered: {
+                    root._iconHovered = true;
+                    if (trayItem?.menu)
+                        trayMenuMeasure.menu = trayItem.menu;
+                }
+                onExited: root._iconHovered = false
                 y: root.isVerticalOrientation ? 0 : -root.topMargin
                 x: root.isVerticalOrientation ? -root.leftMargin : 0
                 width: parent.width + (root.isVerticalOrientation ? root.leftMargin + root.rightMargin : 0)
@@ -947,7 +956,12 @@ BasePill {
 
             MouseArea {
                 id: trayItemArea
-                onEntered: if (delegateRoot.trayItem?.menu) trayMenuMeasure.menu = delegateRoot.trayItem.menu
+                onEntered: {
+                    root._iconHovered = true;
+                    if (delegateRoot.trayItem?.menu)
+                        trayMenuMeasure.menu = delegateRoot.trayItem.menu;
+                }
+                onExited: root._iconHovered = false
                 y: root.isVerticalOrientation ? 0 : -root.topMargin
                 x: root.isVerticalOrientation ? -root.leftMargin : 0
                 width: parent.width + (root.isVerticalOrientation ? root.leftMargin + root.rightMargin : 0)
@@ -1338,7 +1352,15 @@ BasePill {
         if (!screen || !anchorPoint)
             return;
 
+        // Non-resizeMotion popouts lock their width, so reusing the open popout for
+        // a different tray item leaves the previous item's geometry around the new
+        // menu. Close it, let the surface unmap, then open a fresh measured menu.
+        const switchingItem = trayMenuState.showMenu && trayMenuState.trayItem && trayMenuState.trayItem !== item;
         trayMenuState.close();
+        if (switchingItem) {
+            Qt.callLater(() => showForTrayItemAtScreenPoint(item, anchorPoint, triggerWidth, screen, atBottom, vertical, axisObj, byHover));
+            return;
+        }
 
         const barPosition = (axisObj?.edge === "left") ? 2 : ((axisObj?.edge === "right") ? 3 : ((axisObj?.edge === "top") ? 0 : 1));
         const tw = triggerWidth || root.width;
