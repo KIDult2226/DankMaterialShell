@@ -38,7 +38,9 @@ Item {
     // loads, so check both levels.
     readonly property real widgetScale: widgetItem?.item?.scale ?? widgetItem?.scale ?? 1
     readonly property bool widgetScaled: widgetScale > 1.01
-    z: widgetScaled ? Math.round(widgetScale * 10) : 0
+    // Entries paint in model order; a widget that scales itself above its slot
+    // needs to jump the whole stack, not just nudge past the next sibling.
+    z: widgetScaled ? 999 : 0
 
     visible: active && widgetLoader.widgetEnabled && !inOverflow
     opacity: sectionContext.editing && itemData.enabled === false ? BarMetrics.hiddenWidgetOpacity : 1
