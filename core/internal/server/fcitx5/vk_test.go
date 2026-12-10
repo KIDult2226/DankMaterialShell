@@ -124,6 +124,24 @@ func TestVKNameClaimedOnlyWhileActive(t *testing.T) {
 		t.Fatalf("exported method did not update state")
 	}
 
+	// Exercise the exact wire signatures fcitx uses: as, b, b, i, i for the
+	// candidate page and i for the caret.
+	panel := conn.Object(vkPanelName, dbus.ObjectPath(vkPanelPath))
+	if call := panel.Call(vkPanelIface+".UpdateCandidateArea", 0,
+		[]string{"候选一", "候选二"}, true, false, int32(0), int32(1)); call.Err != nil {
+		t.Fatalf("UpdateCandidateArea signature rejected: %v", call.Err)
+	}
+	if call := panel.Call(vkPanelIface+".UpdatePreeditCaret", 0, int32(2)); call.Err != nil {
+		t.Fatalf("UpdatePreeditCaret signature rejected: %v", call.Err)
+	}
+	if call := panel.Call(vkPanelIface+".ShowVirtualKeyboard", 0); call.Err != nil {
+		t.Fatalf("ShowVirtualKeyboard rejected: %v", call.Err)
+	}
+	state := VKSnapshot()
+	if len(state.Candidates) != 2 || state.Cursor != 1 || !state.HasPrev || !state.Visible {
+		t.Fatalf("candidate/visibility state wrong: %+v", state)
+	}
+
 	if err := SetVKActive(false); err != nil {
 		t.Fatalf("deactivate: %v", err)
 	}

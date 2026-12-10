@@ -109,6 +109,9 @@ Singleton {
     function vkSetActive(open) {
         const value = !!open;
         root.vkActiveState = value;
+        // Optimistic local visibility so the state echo we publish does not
+        // bounce back as another show/hide request.
+        root.vkVisible = value;
         request("vkSetActive", {
             "open": value
         }, (result, error) => {
