@@ -361,12 +361,15 @@ BasePill {
     property bool _zoomLatched: false
     readonly property bool _trayHovered: root.isMouseHovered || root._pillHovered
     readonly property bool _zoomActive: root._trayHovered || root._zoomLatched
-        || trayMenuState.showMenu || trayMenuState.openedByHover || root.menuOpen
+        || trayMenuState.showMenu || root.menuOpen
     scale: root._traySwipeDown ? 0.96 : root._zoomActive ? 1.2 : 1
+    // The pill is one item in a strip; without an explicit z the neighbours that
+    // are laid out later draw over the scaled pill.
+    z: root._zoomActive ? 2 : 0
 
     function releaseZoomIfIdle() {
         if (!root._pillHovered && !root.isMouseHovered && !root.menuOpen
-            && !root.trayMenuState.showMenu && !root._traySwipeDown)
+            && !trayMenuState.showMenu && !root._traySwipeDown)
             root._zoomLatched = false;
     }
 
