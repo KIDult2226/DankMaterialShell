@@ -27,9 +27,9 @@ Singleton {
     property bool firmwareSetupAdvertised: false
     readonly property bool firmwareSetupSupported: !isBSD && firmwareSetupAdvertised && (systemctlCommandAvailable || loginctlCommandAvailable)
     property bool inhibitorAvailable: true
-    // The shell-owned launch card is opt-in: while it is off, apps open
-    // directly through niri's symmetric OpenMorph animation out of the icon origin.
-    readonly property bool launchPlaceholderEnabled: false
+    // Shell-managed launch placeholder card: appears immediately on click and
+    // morphs into the real window rect once niri reports it.
+    readonly property bool launchPlaceholderEnabled: true
     property bool idleInhibited: false
     property string inhibitReason: "Keep system awake"
     property string nvidiaCommand: ""
