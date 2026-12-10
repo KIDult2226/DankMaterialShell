@@ -43,7 +43,10 @@ Singleton {
     property real edgeGestureVelocity: 0
     property string edgeGestureZone: ""
     property string edgeGestureOutput: ""
-    signal edgeGestureProgressChanged
+    // Emitted after every progress sample. Must not be named after the property:
+    // Qt already generates `edgeGestureProgressChanged` for it, and a manual
+    // signal with that name fails the whole singleton at load time.
+    signal edgeGestureUpdated
     // The SSD snap button was clicked; the shell shows its zone picker at the anchor.
     signal ssdZonePickerRequested(var payload)
     // Interactive window move progress, so shells can highlight drop zones.
@@ -792,7 +795,7 @@ signal windowPending(var data)
         edgeGestureVelocity = data.velocity ?? 0;
         edgeGestureZone = data.zone ?? "";
         edgeGestureOutput = data.output ?? "";
-        edgeGestureProgressChanged();
+        edgeGestureUpdated();
     }
 
     // Bottom-edge hot zones owned by this shell. Coordinates are output-local
