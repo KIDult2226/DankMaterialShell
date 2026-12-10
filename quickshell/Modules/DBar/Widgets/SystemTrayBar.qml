@@ -366,6 +366,16 @@ BasePill {
     // The pill is one item in a strip; without an explicit z the neighbours that
     // are laid out later draw over the scaled pill.
     z: root._zoomActive ? 2 : 0
+    // The bar pill fill is translucent (glass). Scaled 1.2 it overlaps the
+    // neighbours, and their outlines show straight through it, which reads as a
+    // broken layer order. Make the fill opaque only while zoomed so the enlarged
+    // pill actually sits on top.
+    fillColor: {
+        const base = root.defaultFillColor;
+        if (!root._zoomActive)
+            return base;
+        return Qt.rgba(base.r, base.g, base.b, Math.max(base.a, 0.97));
+    }
 
     function releaseZoomIfIdle() {
         if (!root._pillHovered && !root.isMouseHovered && !root.menuOpen
