@@ -5,7 +5,7 @@
 
 ## 工作分支
 
-- `dux-local`（`208c00425`）：相对 `upstream/master` 63 个提交，Dux Shell 的触控、启动动画、Dock、手势设置、托盘与网络弹层。
+- `dux-local`（`c4c27b236`）：相对 `upstream/master` 64 个提交，Dux Shell 的触控、启动动画、Dock、手势设置、托盘与网络弹层。
 - `icc-per-output`（`a1919760`）：每输出 ICC 色彩配置 + 色温，PR `duxlabs-dev/dux-shell#3388` 已 squash 合并为 `e809733`。
 
 ## 目标
@@ -24,14 +24,14 @@
 
 ## 验证
 
-- 已安装 `dux-shell-local 2.1.0.r448.g208c0042-1`，包内提交即 `208c00425`，DMS 已重启且无新的 QML 错误。
+- 已安装 `dux-shell-local 2.1.0.r448.g208c0042-1`（PKGBUILD 的 `pkgver` 固定为 `r448.g208c0042`；本次是用 `c4c27b236` 重建安装并重启 `dms.service`，无新的 QML 错误）。
 - 启动动画 QML 曲线有独立测试：`quickshell/tests/aosp-curves.test.mjs`、`compositor-animations.test.mjs`。
 - ICC PR 的解析器单测、`dms icc status/set-temp` 手动验证与 CI 均通过。
 
 ## TODO
 
 - 多 output 下用真实点击验证启动占位与 niri 交接。
-- 63 个提交集中在 `dux-local`，尚未拆成上游可评审的 PR；启动动画需要和 niri 侧 patch 成对提交。
+- 64 个提交集中在 `dux-local`，尚未拆成上游可评审的 PR；启动动画需要和 niri 侧 patch 成对提交。
 - `icc` 分支上的 Dock 放大实验（`baa73bc` 等）和设置 UI 语法错误回滚（`e712642`）不属于 ICC PR，不要混入上游。
 - ICC 设置页若继续做，先修 `DockTab`/设置 UI 语法错误，再补绑定测试。
 
