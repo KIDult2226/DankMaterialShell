@@ -1607,6 +1607,39 @@ window-rule {
         return Object.values(outputs).some(o => o && "max_bpc" in o);
     }
 
+    // Newer niri reports hdr_supported per output. Current 26.04 builds have neither the
+    // field nor the syntax, so fall back to the `niri.output-hdr` config probe: it is the
+    // only signal that this compositor accepts an `hdr` node at all.
+    function hdrSupported(outputName) {
+        const reported = Object.values(outputs).some(o => o && ("hdr_supported" in o));
+        if (reported) {
+            const output = outputName ? outputs[outputName] : null;
+            // A saved-config identifier may not match a live connector name; in that
+            // case fall back to "some output reports HDR" rather than hiding the node.
+            if (output && "hdr_supported" in output)
+                return output.hdr_supported === true;
+            return Object.values(outputs).some(o => o && o.hdr_supported === true);
+        }
+        return supports("output-hdr");
+    }
+
+    // hdr_active is only meaningful on a build that reports it; absence is "unknown", not "off".
+    function hdrActive(outputName) {
+        const output = outputName ? outputs[outputName] : null;
+        return output && ("hdr_active" in output) ? output.hdr_active === true : false;
+    }
+
+    function niriHdrMode(value) {
+        return value === "on" || value === "auto" ? value : undefined;
+    }
+
+    function niriHdrReferenceLuminance(value) {
+        const nits = Number(value);
+        if (!Number.isFinite(nits) || nits <= 0 || nits > 10000)
+            return undefined;
+        return Math.round(nits * 100) / 100;
+    }
+
     function buildOutputsConfig(outputsData, niriSettings) {
         const data = outputsData || outputs;
         if (!data || Object.keys(data).length === 0)
@@ -1657,6 +1690,15 @@ window-rule {
             const maxBpc = OutputModel.niriMaxBpc(outputSettings.maxBpc);
             if (maxBpc && maxBpcSupported()) {
                 kdlContent += `    max-bpc ${maxBpc}\n`;
+            }
+
+            // HDR is written only when this compositor both reports support for the
+            // output and accepts the node, so an older niri never receives syntax it
+            // would reject and fail config validation on.
+            const hdrMode = niriHdrMode(outputSettings.hdrMode);
+            if (hdrMode && hdrSupported(outputName)) {
+                const nits = niriHdrReferenceLuminance(outputSettings.hdrReferenceLuminance);
+                kdlContent += nits === undefined ? `    hdr mode="${hdrMode}"\n` : `    hdr mode="${hdrMode}" {\n        reference-luminance ${nits}\n    }\n`;
             }
 
             if (outputSettings.focusAtStartup) {
