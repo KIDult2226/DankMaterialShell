@@ -987,6 +987,20 @@ signal windowPending(var data)
         currentOutputWorkspaces = outputWs;
     }
 
+    // Tells niri that the launch placeholder has covered the real window, so the
+    // compositor can reveal it. Older niri without the action ignores/errs the
+    // request without side effects; the compositor has its own timeout fallback.
+    function requestFinishLaunchPlaceholder(windowId) {
+        const id = (windowId === undefined || windowId === null || windowId < 0) ? null : windowId;
+        return send({
+            "Action": {
+                "FinishLaunchPlaceholder": {
+                    "id": id
+                }
+            }
+        });
+    }
+
     function send(request) {
         if (!CompositorService.isNiri || !requestSocket.connected)
             return false;

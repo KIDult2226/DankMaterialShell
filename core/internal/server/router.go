@@ -33,6 +33,7 @@ import (
 	"github.com/duxlabs-dev/dux-shell/core/internal/server/tailscale"
 	"github.com/duxlabs-dev/dux-shell/core/internal/server/thememode"
 	serverThemes "github.com/duxlabs-dev/dux-shell/core/internal/server/themes"
+	virtualkeyboardserver "github.com/duxlabs-dev/dux-shell/core/internal/server/virtualkeyboard"
 	"github.com/duxlabs-dev/dux-shell/core/internal/server/wallpaper"
 	"github.com/duxlabs-dev/dux-shell/core/internal/server/wayland"
 	serverWeather "github.com/duxlabs-dev/dux-shell/core/internal/server/weather"
@@ -147,6 +148,7 @@ func newRequestMux(readiness *systemd.Readiness) *ipc.Mux {
 	mux.HandlePrefix("mime.", requestHandler(mime.HandleRequest))
 
 	mux.HandlePrefix("fcitx5.", requestHandler(fcitx5.HandleRequest))
+	mux.HandlePrefix("virtualKeyboard.", requestHandler(virtualkeyboardserver.HandleRequest))
 
 	mux.HandlePrefix("files.", func(ctx context.Context, conn *ipc.ConnWriter, req ipc.Request, _ *ipc.Subscriber) {
 		if filesService == nil {

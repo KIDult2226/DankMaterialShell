@@ -37,6 +37,7 @@ import (
 	"github.com/duxlabs-dev/dux-shell/core/internal/server/tailscale"
 	"github.com/duxlabs-dev/dux-shell/core/internal/server/thememode"
 	"github.com/duxlabs-dev/dux-shell/core/internal/server/trayrecovery"
+	serverVirtualKeyboard "github.com/duxlabs-dev/dux-shell/core/internal/server/virtualkeyboard"
 	"github.com/duxlabs-dev/dux-shell/core/internal/server/wallpaper"
 	"github.com/duxlabs-dev/dux-shell/core/internal/server/wayland"
 	"github.com/duxlabs-dev/dux-shell/core/internal/server/wellbeing"
@@ -593,6 +594,14 @@ func getCapabilities() Capabilities {
 		caps = append(caps, "fcitx5.running")
 	}
 
+	if serverVirtualKeyboard.Capability() {
+		caps = append(caps, "virtualkeyboard")
+	}
+
+	if fcitx5.VirtualKeyboardAvailable() {
+		caps = append(caps, "fcitx5.virtualkeyboard")
+	}
+
 	if networkManager != nil {
 		caps = append(caps, "network")
 	}
@@ -782,6 +791,14 @@ func handleSubscribe(ctx context.Context, conn *ipc.ConnWriter, req ipc.Request)
 		forwardSubscription(&wg, eventChan, stopChan, "loginctl", source, func() {
 			mgr.Unsubscribe(id, source)
 		}, mgr.GetState)
+	}
+
+	if shouldSubscribe("fcitx5.vk") {
+		id := clientID + "-fcitx5.vk"
+		events := fcitx5.VKSubscribe(id)
+		forwardSubscription(&wg, eventChan, stopChan, "fcitx5.vk", events, func() {
+			fcitx5.VKUnsubscribe(id, events)
+		}, fcitx5.VKSnapshot)
 	}
 
 	if shouldSubscribe("freedesktop") && freedesktopManager != nil {

@@ -53,6 +53,8 @@ Singleton {
     property string launchPlaceholderTargetScreen: ""
     property bool launchPlaceholderHasTarget: false
     property bool launchPlaceholderContentReady: false
+    property int launchPlaceholderWindowId: -1
+    property bool launchPlaceholderRevealed: false
     property bool _launchPlaceholderExact: false
     property var _launchPlaceholderPendingTarget: null
     property real launchPlaceholderTargetX: 0
@@ -405,13 +407,29 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
     }
 
     function finishLaunchPlaceholder() {
+        // If the animation ended without covering the window (timeout/failure),
+        // still release niri's placeholder hold so the client is never stuck.
+        if (root.launchPlaceholderActive && !root.launchPlaceholderRevealed && typeof NiriService !== "undefined")
+            NiriService.requestFinishLaunchPlaceholder(root.launchPlaceholderWindowId);
         root.launchPlaceholderActive = false;
         root.launchPlaceholderHasTarget = false;
         root.launchPlaceholderContentReady = false;
+        root.launchPlaceholderWindowId = -1;
+        root.launchPlaceholderRevealed = false;
         root._launchPlaceholderExact = false;
         root._launchPlaceholderPendingTarget = null;
         launchPlaceholderApplyTimer.stop();
         launchPlaceholderTimer.stop();
+    }
+
+    // Called by the placeholder card the instant it covers the target rectangle.
+    // niri reveals the real window at exactly that point; the card then fades.
+    function revealLaunchPlaceholderWindow() {
+        if (root.launchPlaceholderRevealed || !root.launchPlaceholderActive)
+            return;
+        root.launchPlaceholderRevealed = true;
+        if (typeof NiriService !== "undefined")
+            NiriService.requestFinishLaunchPlaceholder(root.launchPlaceholderWindowId);
     }
 
     function _startLaunchPlaceholder(desktopEntry, gx, gy) {
@@ -439,6 +457,8 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
         // animates the old large card back down to the icon.
         root.launchPlaceholderHasTarget = false;
         root.launchPlaceholderContentReady = false;
+        root.launchPlaceholderWindowId = -1;
+        root.launchPlaceholderRevealed = false;
         root._launchPlaceholderExact = false;
         root._launchPlaceholderPendingTarget = null;
         launchPlaceholderApplyTimer.stop();
@@ -466,13 +486,31 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
         const dir = runtime + "/niri/launch-hints";
         const file = dir + "/" + Date.now() + "-" + Math.floor(Math.random() * 1000000) + ".json";
         const appId = desktopEntry.id || desktopEntry.execString || "";
+        // niri matches these against the client's app_id. Wrapper scripts (wechat,
+        // steam, flatpak-adjacent launchers) often report a different id than the
+        // desktop file, so seed every plausible spelling.
         const aliases = [];
+        const addAlias = value => {
+            const candidate = String(value || "").trim();
+            if (!candidate)
+                return;
+            const lower = candidate.toLowerCase();
+            if (!aliases.some(existing => existing.toLowerCase() === lower))
+                aliases.push(candidate);
+        };
         const cmd0 = desktopEntry.command && desktopEntry.command.length > 0 ? String(desktopEntry.command[0]) : "";
         const cmdBase = cmd0 ? cmd0.split("/").pop() : "";
-        for (const raw of [appId, desktopEntry.startupWMClass, cmdBase]) {
-            const candidate = String(raw || "").trim();
-            if (candidate && aliases.indexOf(candidate) < 0)
-                aliases.push(candidate);
+        addAlias(appId);
+        addAlias(String(appId).replace(/\.desktop$/, ""));
+        addAlias(desktopEntry.startupWMClass);
+        addAlias(cmdBase);
+        addAlias(cmd0);
+        addAlias(desktopEntry.exec);
+        addAlias(desktopEntry.execString);
+        for (const arg of (desktopEntry.command || [])) {
+            const text = String(arg || "");
+            if (text.indexOf("/") > 0)
+                addAlias(text.split("/").pop());
         }
         const payload = {
             app_id: appId,
@@ -608,6 +646,8 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
         }
         if (!match)
             return;
+
+        root.launchPlaceholderWindowId = match.id;
 
         const ws = NiriService.workspaces[match.workspace_id];
         const layout = match.layout || {};

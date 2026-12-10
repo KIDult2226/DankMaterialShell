@@ -111,6 +111,42 @@ func dispatch(req ipc.Request) (any, error) {
 		return getConfig(req)
 	case "fcitx5.setConfig":
 		return setConfig(req)
+	case "fcitx5.vkSetActive":
+		open, _ := req.Get[bool]("open")
+		if err := SetVKActive(open); err != nil {
+			return nil, err
+		}
+		return map[string]any{"active": open}, nil
+	case "fcitx5.vkState":
+		return VKSnapshot(), nil
+	case "fcitx5.vkSelectCandidate":
+		index, ok := req.Get[float64]("index")
+		if !ok {
+			return nil, fmt.Errorf("index is required")
+		}
+		if err := VKSelectCandidate(int32(index)); err != nil {
+			return nil, err
+		}
+		return map[string]any{"ok": true}, nil
+	case "fcitx5.vkPrevPage":
+		if err := VKPrevPage(); err != nil {
+			return nil, err
+		}
+		return map[string]any{"ok": true}, nil
+	case "fcitx5.vkNextPage":
+		if err := VKNextPage(); err != nil {
+			return nil, err
+		}
+		return map[string]any{"ok": true}, nil
+	case "fcitx5.vkProcessKey":
+		keyval, _ := req.Get[float64]("keyval")
+		keycode, _ := req.Get[float64]("keycode")
+		state, _ := req.Get[float64]("state")
+		isRelease, _ := req.Get[bool]("isRelease")
+		if err := VKProcessKey(uint32(keyval), uint32(keycode), uint32(state), isRelease); err != nil {
+			return nil, err
+		}
+		return map[string]any{"ok": true}, nil
 	default:
 		return nil, fmt.Errorf("unknown method: %s", req.Method)
 	}

@@ -82,6 +82,8 @@ Singleton {
     signal wellbeingStateUpdate(var data)
     signal globalShortcutsStateUpdate(var data)
     signal filesEvent(var data)
+    // fcitx5 virtual-keyboard panel state (preedit, candidates, visibility).
+    signal fcitx5VkEvent(var data)
 
     property bool capsLockState: false
     property bool numLockState: false
@@ -388,6 +390,8 @@ Singleton {
             wellbeingStateUpdate(data);
         } else if (service === "globalshortcuts") {
             globalShortcutsStateUpdate(data);
+        } else if (service === "fcitx5.vk") {
+            fcitx5VkEvent(data);
         } else if (service === "files") {
             filesEvent(data);
         }
