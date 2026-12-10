@@ -43,6 +43,7 @@ var niriFeatureProbes = []niriFeatureProbe{
 	{NiriCapTypeInOverview, "layer-rule", `focus-on-type-in-overview true`},
 	{"niri.transparent-fullscreen-backdrop", "layout", `fullscreen-backdrop-color "transparent"`},
 	{"niri.output-drm-lease", `output "probe"`, `drm-lease`},
+	{"niri.output-hdr", `output "probe"`, "hdr mode=\"auto\" {\n    reference-luminance 203\n}"},
 	{"niri.focus-follows-mouse-outputs-only", "input", `focus-follows-mouse outputs-only=true`},
 	{"niri.touchpad-pinch-sensitivity", "input", `touchpad { pinch-sensitivity 1.0; }`},
 	{"niri.tablet-map-to-focused-window", "input", `tablet { map-to-focused-window; }`},

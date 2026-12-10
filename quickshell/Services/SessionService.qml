@@ -647,7 +647,48 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
         onTriggered: root._applyLaunchPlaceholderTarget()
     }
 
+    // xdgActivation routes through the compositor's activation token, so niri can
+    // place the launched window on the focused output instead of guessing.
+    function spawnApp(command, workingDirectory, environment) {
+        Quickshell.execDetached({
+            command,
+            workingDirectory,
+            environment,
+            xdgActivation: true
+        });
+    }
 
+    function launchDesktopEntry(desktopEntry, useNvidia, args) {
+        if (!desktopEntry || !desktopEntry.command)
+            return;
+        CompositorService.closeNiriOverviewOnWindowFocus();
+        let cmd = args?.length ? [...desktopEntry.command, ...args] : desktopEntry.command;
+
+        const appId = desktopEntry.id || desktopEntry.execString || desktopEntry.exec || "";
+        const override = SessionData.getAppOverride(appId);
+
+        const dgpu = useNvidia || (override?.launchOnDgpu && nvidiaCommand);
+        if (dgpu && nvidiaCommand)
+            cmd = [nvidiaCommand].concat(cmd);
+
+        if (override?.extraFlags) {
+            cmd = cmd.concat(splitShellArgs(override.extraFlags));
+        }
+
+        const userPrefix = SettingsData.launchPrefix?.trim() || "";
+        const defaultPrefix = Quickshell.env("DMS_DEFAULT_LAUNCH_PREFIX") || "";
+        const prefix = userPrefix.length > 0 ? userPrefix : defaultPrefix;
+        const workDir = desktopEntry.workingDirectory || Quickshell.env("HOME");
+        const cursorEnv = typeof SettingsData.getCursorEnvironment === "function" ? SettingsData.getCursorEnvironment() : {};
+
+        const overrideEnv = override?.envVars ? parseEnvVars(override.envVars) : {};
+        const finalEnv = restoreWrapperEnv(Object.assign({}, cursorEnv, overrideEnv));
+        const launchHint = _prepareLaunchOriginAndHint(desktopEntry, !args?.length, finalEnv);
+
+        if (desktopEntry.runInTerminal) {
+            const terminal = SessionData.resolveTerminal() || "xterm";
+            const escapedCmd = cmd.map(arg => escapeShellArg(arg)).join(" ");
+            const shellCmd = prefix.length > 0 ? `${prefix} ${escapedCmd}` : escapedCmd;
             spawnApp(_hintLaunchCommand([terminal, "-e", "sh", "-c", shellCmd], launchHint), workDir, finalEnv);
             return;
         }

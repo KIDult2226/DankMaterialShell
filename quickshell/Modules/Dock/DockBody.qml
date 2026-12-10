@@ -411,7 +411,70 @@ FocusScope {
 
     readonly property bool overviewReveal: dock.config.openOnOverview && CompositorService.overviewActiveForScreen(dock._dockScreenName)
     readonly property bool windowPreviewOpen: appProvider.item?.stripItem?.previewOpen ?? false
-    readonly property bool hoverOrActive: dockMouseArea.containsMouse || dock.interactionActive || contextMenuOpen || revealSticky || windowPreviewOpen
+
+    // A finger never hovers, so an auto-hidden dock stayed unreachable: the only input
+    // region was the 1px sliver the retracted body leaves. The peek pill at the screen
+    // edge is a real touch target that latches a reveal, and the latch expires a beat
+    // after the last interaction so a launched app or a tap outside retracts the dock.
+    property bool touchReveal: false
+
+    function holdTouchReveal() {
+        if (!autoHide)
+            return;
+        touchReveal = true;
+        touchRevealHold.stop();
+    }
+
+    function releaseTouchReveal(graceMs) {
+        if (!autoHide)
+            return;
+        touchReveal = true;
+        touchRevealHold.interval = graceMs > 0 ? graceMs : Timing.hold;
+        touchRevealHold.restart();
+    }
+
+    function clearTouchReveal() {
+        touchRevealHold.stop();
+        touchReveal = false;
+    }
+
+    Timer {
+        id: touchRevealHold
+        interval: Timing.hold
+        repeat: false
+        onTriggered: dock.touchReveal = false
+    }
+
+    onInteractionActiveChanged: {
+        if (!touchReveal)
+            return;
+        if (interactionActive)
+            holdTouchReveal();
+        else
+            releaseTouchReveal();
+    }
+
+    onContextMenuOpenChanged: {
+        if (touchReveal && !contextMenuOpen && !interactionActive)
+            releaseTouchReveal();
+    }
+
+    // Qt synthesizes mouse events for a tap, so containsMouse can stay latched after a
+    // finger lifts and hold a hidden dock open forever. The probe lives on the dock's
+    // narrow input band, not this root item: the dock surface spans the whole screen,
+    // so a root-level hover would report true anywhere and the dock would never hide.
+    readonly property bool pointerHovered: dockMouseArea.pointerHovered
+
+    readonly property real peekThickness: 3
+    readonly property real peekLength: 56
+    readonly property bool peekVisible: autoHide && !reveal && startupRevealDone && dock.config.enabled && !hiddenForFullscreen && dock.hasApps && !_modalRetractActive
+    readonly property real peekX: isVertical ? (dock.config.position === SettingsData.Position.Right ? width - peekThickness - 2 : 2) : Math.round((width - peekLength) / 2)
+    readonly property real peekY: isVertical ? Math.round((height - peekLength) / 2) : (dock.config.position === SettingsData.Position.Top ? 2 : height - peekThickness - 2)
+    readonly property real peekWidth: isVertical ? peekThickness : peekLength
+    readonly property real peekHeight: isVertical ? peekLength : peekThickness
+
+    readonly property bool hoverOrActive: dock.pointerHovered || dock.touchReveal || dock.interactionActive || contextMenuOpen || revealSticky || windowPreviewOpen
+
 
     onOverviewRevealChanged: {
         if (overviewReveal && usesConnectedFrameChrome) {
@@ -441,14 +504,14 @@ FocusScope {
     }
 
     onContextMenuOpenChanged: {
-        if (!contextMenuOpen && autoHide && !dockMouseArea.containsMouse) {
+        if (!contextMenuOpen && autoHide && !dock.pointerHovered) {
             revealSticky = true;
             revealHold.restart();
         }
     }
 
     onWindowPreviewOpenChanged: {
-        if (!windowPreviewOpen && autoHide && !dockMouseArea.containsMouse) {
+        if (!windowPreviewOpen && autoHide && !dock.pointerHovered) {
             revealSticky = true;
             revealHold.restart();
         }
@@ -537,7 +600,8 @@ FocusScope {
         readonly property real innerReach: borderThickness + animationHeadroom
         readonly property real bodyX: dockBackground.x + dockContainer.x + dockMouseArea.x + dockCore.x + dockSlide.x
         readonly property real bodyY: dockBackground.y + dockContainer.y + dockMouseArea.y + dockCore.y + dockSlide.y
-        x: {
+
+        readonly property real bodyMaskX: {
             if (chrome) {
                 const baseX = dockCore.x + dockMouseArea.x;
                 if (isVertical && atEndEdge)
@@ -550,7 +614,7 @@ FocusScope {
                 return 0;
             return expanded ? Math.min(bodyX - innerReach, dock.width - 1) : dock.width - 1;
         }
-        y: {
+        readonly property real bodyMaskY: {
             if (chrome) {
                 const baseY = dockCore.y + dockMouseArea.y;
                 if (!isVertical && atEndEdge)
@@ -563,7 +627,7 @@ FocusScope {
                 return 0;
             return expanded ? Math.min(bodyY - innerReach, dock.height - 1) : dock.height - 1;
         }
-        width: {
+        readonly property real bodyMaskWidth: {
             if (dock.hiddenForFullscreen && !expanded)
                 return 0;
             if (chrome)
@@ -572,9 +636,9 @@ FocusScope {
                 return dockMouseArea.width + (expanded ? borderThickness * 2 : 0);
             if (!expanded)
                 return 1;
-            return atEndEdge ? dock.width - x : Math.max(bodyX + dockBackground.width + innerReach, 1);
+            return atEndEdge ? dock.width - bodyMaskX : Math.max(bodyX + dockBackground.width + innerReach, 1);
         }
-        height: {
+        readonly property real bodyMaskHeight: {
             if (dock.hiddenForFullscreen && !expanded)
                 return 0;
             if (chrome)
@@ -583,8 +647,25 @@ FocusScope {
                 return dockMouseArea.height + (expanded ? borderThickness * 2 : 0);
             if (!expanded)
                 return 1;
-            return atEndEdge ? dock.height - y : Math.max(bodyY + dockBackground.height + innerReach, 1);
+            return atEndEdge ? dock.height - bodyMaskY : Math.max(bodyY + dockBackground.height + innerReach, 1);
         }
+
+        // The retracted body leaves a 1px sliver; the peek pill is the real touch target,
+        // so the input region has to grow to cover it. Keep the band thin: the region
+        // swallows clicks that would otherwise reach a window behind the dock.
+        readonly property real peekPadLong: Theme.spacingM
+        // Both axes need thumb-sized padding: a 3px strip with 4px of slack is not a
+        // target a finger can reliably hit when the dock is the only way back.
+        readonly property real peekPadShort: Theme.spacingM
+        readonly property real peekInputX: Math.max(0, dock.peekX - (dock.isVertical ? peekPadShort : peekPadLong))
+        readonly property real peekInputY: Math.max(0, dock.peekY - (dock.isVertical ? peekPadLong : peekPadShort))
+        readonly property real peekInputW: Math.min(dock.width, dock.peekX + dock.peekWidth + (dock.isVertical ? peekPadShort : peekPadLong)) - peekInputX
+        readonly property real peekInputH: Math.min(dock.height, dock.peekY + dock.peekHeight + (dock.isVertical ? peekPadLong : peekPadShort)) - peekInputY
+        readonly property bool unionWithPeek: dock.peekVisible && !expanded
+        x: unionWithPeek ? Math.min(bodyMaskX, peekInputX) : bodyMaskX
+        y: unionWithPeek ? Math.min(bodyMaskY, peekInputY) : bodyMaskY
+        width: unionWithPeek ? Math.max(bodyMaskX + bodyMaskWidth, peekInputX + peekInputW) - x : bodyMaskWidth
+        height: unionWithPeek ? Math.max(bodyMaskY + bodyMaskHeight, peekInputY + peekInputH) - y : bodyMaskHeight
     }
 
     readonly property alias inputMaskItem: maskItem
@@ -638,6 +719,49 @@ FocusScope {
         dockTooltip.show(tooltipText, tooltipX, screenRelativeY, dock.screen, isLeft, !isLeft);
     }
 
+    // Edge peek pill: the only touch target of a hidden auto-hide dock. It stays in
+    // the input region, so a swipe up/down on it (or a tap) latches the reveal, and
+    // the held latch is what lets the finger drag the dock out.
+    Rectangle {
+        id: peekPill
+
+        x: dock.peekX
+        y: dock.peekY
+        width: dock.peekWidth
+        height: dock.peekHeight
+        radius: Math.min(width, height) / 2
+        color: Theme.primary
+        opacity: dock.peekVisible ? (peekArea.pressed ? 1 : 0.85) : 0
+        visible: opacity > 0
+        z: 20
+
+        Behavior on opacity {
+            NumberAnimation {
+                duration: Theme.expressiveDurations.expressiveFastEffects
+                easing.type: Easing.BezierSpline
+                easing.bezierCurve: Theme.expressiveCurves.expressiveFastEffects
+            }
+        }
+
+        MouseArea {
+            id: peekArea
+
+            anchors.fill: parent
+            // A thumb is much wider than the 3px strip: widen the hit area as far as the
+            // input mask goes so the one touch target of a hidden dock is actually usable.
+            anchors.margins: -Theme.spacingM
+            acceptedButtons: Qt.LeftButton
+            preventStealing: true
+
+            // Press latches the reveal for as long as the finger stays down, so the dock
+            // is already out while the finger still covers its usual spot.
+            onPressed: dock.holdTouchReveal()
+            // A tap leaves the dock out long enough to reach the icon it was hiding.
+            onReleased: dock.releaseTouchReveal()
+            onCanceled: dock.releaseTouchReveal()
+        }
+    }
+
     Rectangle {
         anchors.fill: parent
         color: Theme.withAlpha(Theme.backdropColor, Theme.scrimAlpha)
@@ -667,12 +791,20 @@ FocusScope {
 
         MouseArea {
             id: dockMouseArea
+
+            HoverHandler {
+                id: bodyPointerHover
+                acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+            }
+            readonly property bool pointerHovered: bodyPointerHover.hovered
+
             onContainsMouseChanged: {
-                if (containsMouse) {
+                // Touch-synthesized hover must not pin the dock; pointerHovered gates that.
+                if (containsMouse && dock.pointerHovered) {
                     dock.revealSticky = true;
                     revealHold.stop();
                 } else {
-                    if (dock.autoHide && !dock.contextMenuOpen) {
+                    if (dock.autoHide && !dock.contextMenuOpen && !dock.touchReveal) {
                         revealHold.restart();
                     }
                 }

@@ -11,8 +11,13 @@ Item {
     clip: false
     property var dockApps: null
     property bool isVertical: root.options.position === SettingsData.Position.Left || root.options.position === SettingsData.Position.Right
-    property bool isHovered: mouseArea.containsMouse
-    property bool showTooltip: mouseArea.containsMouse
+    // Touch taps latch Qt's synthesized mouse hover; real pointing devices only.
+    HoverHandler {
+        id: pointerHover
+        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+    }
+    property bool isHovered: pointerHover.hovered
+    property bool showTooltip: pointerHover.hovered
     property real actualIconSize: 40
     readonly property real iconLoadScale: DockConfig.iconLoadScale(dockApps?.surfaceContext?.config, options)
 

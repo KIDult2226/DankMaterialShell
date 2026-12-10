@@ -374,6 +374,9 @@ FocusScope {
         HoverHandler {
             id: stripHoverHandler
             enabled: root.magnificationEnabled
+            // A touch tap must not start magnification: the strip would stay zoomed
+            // with no pointer left to move it back out.
+            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
         }
 
         Repeater {

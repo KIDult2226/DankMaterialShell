@@ -249,14 +249,20 @@ DListItem {
                 id: toggleButton
                 Accessible.role: Accessible.Button
                 Accessible.name: toggleButton.isAllowed ? I18n.tr("Hide") : I18n.tr("Show")
-                readonly property alias hovered: allModeToggleArea.containsMouse
+                readonly property alias hovered: toggleButton.pointerHovered
                 readonly property string pluginId: root.item?.data?.pluginId ?? ""
                 readonly property bool isAllowed: {
                     SettingsData.launcherPluginVisibility;
                     return pluginId.length > 0 && SettingsData.getPluginAllowWithoutTrigger(pluginId);
                 }
+                // Touch taps latch synthesized-mouse hover, so gate it on real pointers
+                HoverHandler {
+                    id: togglePointerHover
+                    acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                }
+                readonly property bool pointerHovered: togglePointerHover.hovered
                 radius: Theme.fullRadius(width, height)
-                color: allModeToggleArea.containsMouse ? Theme.surfaceHover : Theme.withAlpha(Theme.surfaceHover, 0)
+                color: togglePointerHover.hovered ? Theme.surfaceHover : Theme.withAlpha(Theme.surfaceHover, 0)
 
                 DIcon {
                     anchors.centerIn: parent

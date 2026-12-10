@@ -28,8 +28,13 @@ Item {
         distance: root.actualIconSize
     }
 
-    readonly property bool isHovered: mouseArea.containsMouse
-    readonly property bool showTooltip: mouseArea.containsMouse
+    // Touch taps latch Qt's synthesized mouse hover; real pointing devices only.
+    HoverHandler {
+        id: pointerHover
+        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+    }
+    readonly property bool isHovered: pointerHover.hovered
+    readonly property bool showTooltip: pointerHover.hovered
     readonly property string tooltipText: TrashService.isEmpty ? I18n.tr("Trash", "noun, trash can dock button tooltip and widget name") : (I18n.tr("Trash") + " (" + TrashService.count + ")")
 
     readonly property bool isVertical: root.options.position === SettingsData.Position.Left || root.options.position === SettingsData.Position.Right
