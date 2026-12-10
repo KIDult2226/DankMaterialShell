@@ -88,5 +88,5 @@ test("edge gesture progress events drive the shared animation state", () => {
     const handler = functionBody(niriService, "handleEdgeGestureProgress");
     assert.match(handler, /phase !== "end"/);
     assert.match(handler, /Math\.max\(0, Math\.min\(1, data\.progress \?\? 0\)\)/);
-    assert.match(handler, /edgeGestureProgressChanged\(\)/);
+    assert.match(handler, /edgeGestureUpdated\(\)/);
 });
