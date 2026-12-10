@@ -298,6 +298,8 @@ function parseNiriOutputs(content) {
         const maxBpcMatch = topLevel.match(/^\s*max-bpc\s+(\d+)\s*$/m);
         const drmLease = /^\s*drm-lease\s*$/m.test(topLevel);
 
+        const hdr = niriHdrSettings(body);
+
         result[name] = {
             "name": name,
             "disabled": disabled,
@@ -313,11 +315,28 @@ function parseNiriOutputs(content) {
             "vrr_on_demand": !!vrrOnDemandMatch,
             "vrr_supported": true,
             "max_bpc": maxBpcMatch ? niriMaxBpc(parseInt(maxBpcMatch[1])) : undefined,
-            "drm_lease": drmLease
+            "drm_lease": drmLease,
+            "hdr": hdr
         };
     }
     return result;
 }
+
+// niri output `hdr mode="auto"|"on" { reference-luminance <nits> }`
+function niriHdrSettings(body) {
+    const match = body.match(/(?:^|[\n;])\s*hdr\b([^{\n]*)(?:\{([^{}]*)\})?/);
+    if (!match)
+        return undefined;
+    const props = match[1] || "";
+    const children = match[2] || "";
+    const modeMatch = props.match(/mode\s*=\s*"([^"]*)"/);
+    const refMatch = children.match(/reference-luminance\s+([\d.]+)/);
+    return {
+        "mode": modeMatch ? modeMatch[1] : "auto",
+        "referenceLuminance": refMatch ? parseFloat(refMatch[1]) : undefined
+    };
+}
+
 
 function niriMaxBpc(value) {
     return NIRI_MAX_BPC.includes(value) ? value : undefined;

@@ -35,8 +35,15 @@ Item {
     property bool isVertical: root.options.position === SettingsData.Position.Left || root.options.position === SettingsData.Position.Right
     property bool showWindowTitle: false
     property string windowTitle: ""
-    property bool isHovered: mouseArea.containsMouse && !dragging
-    property bool showTooltip: mouseArea.containsMouse && !dragging
+    // Touch never hovers, but Qt synthesizes mouse events for a tap, so containsMouse
+    // can stay latched after the finger lifts and leave the icon stuck magnified.
+    // A HoverHandler restricted to real pointing devices is the hover truth.
+    HoverHandler {
+        id: pointerHover
+        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+    }
+    property bool isHovered: pointerHover.hovered && !dragging
+    property bool showTooltip: pointerHover.hovered && !dragging
     property var cachedDesktopEntry: dockApps?.desktopEntries[appData?.appId] ?? null
     property real actualIconSize: 40
     readonly property real iconLoadScale: DockConfig.iconLoadScale(dockApps?.surfaceContext?.config, options)

@@ -71,6 +71,46 @@ SettingsCard {
     }
 
     SettingsDropdownRow {
+        id: hdrModeRow
+
+        readonly property var modeValues: ["off", "auto", "on"]
+        readonly property string currentMode: {
+            void (DisplayConfigState.pendingNiriChanges);
+            const mode = DisplayConfigState.getNiriSetting(root.outputData, root.outputName, "hdrMode", null);
+            return NiriService.niriHdrMode(mode) ?? "off";
+        }
+
+        settingKey: "displayNiriHdrMode"
+        visible: NiriService.hdrSupported(root.outputName) || currentMode !== "off"
+        enabled: !root.isDisabled
+        text: I18n.tr("HDR mode", "niri output dropdown, HDR signalling mode")
+        description: I18n.tr("Auto signals HDR only while a fullscreen HDR surface is shown; On keeps the output in HDR for apps that probe support at startup.")
+        currentValue: currentMode
+        options: [I18n.tr("Off"), I18n.tr("Auto"), I18n.tr("On", "adjective, enabled state")]
+        optionValues: modeValues
+        onValueChanged: value => DisplayConfigState.setNiriSetting(root.outputData, root.outputName, "hdrMode", modeValues.includes(value) ? value : null)
+    }
+
+    SettingsSliderRow {
+        readonly property int defaultNits: 203
+
+        settingKey: "displayNiriHdrReferenceLuminance"
+        visible: hdrModeRow.visible && hdrModeRow.currentMode !== "off"
+        enabled: !root.isDisabled
+        text: I18n.tr("SDR reference white", "niri HDR setting, nits that SDR white maps to")
+        description: I18n.tr("Luminance in nits that SDR white is mapped to while the output is in HDR. 203 is the BT.2408 reference.", "niri HDR setting description")
+        unit: " nits"
+        minimum: 80
+        maximum: 1000
+        step: 1
+        value: {
+            void (DisplayConfigState.pendingNiriChanges);
+            return DisplayConfigState.getNiriSetting(root.outputData, root.outputName, "hdrReferenceLuminance", defaultNits) ?? defaultNits;
+        }
+        onSliderValueChanged: newValue => DisplayConfigState.setNiriSetting(root.outputData, root.outputName, "hdrReferenceLuminance", newValue)
+    }
+
+    SettingsDropdownRow {
         settingKey: "displayNiriHotCorners"
         text: I18n.tr("Hot corners")
         enabled: !root.isDisabled

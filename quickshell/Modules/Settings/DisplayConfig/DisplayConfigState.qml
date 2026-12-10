@@ -871,6 +871,7 @@ Singleton {
                 syncNiriDisabledFromConfig(parsed);
                 syncNiriMaxBpcFromConfig(parsed);
                 syncNiriDrmLeaseFromConfig(parsed);
+                syncNiriHdrFromConfig(parsed);
             }
         });
     }
@@ -933,6 +934,18 @@ Singleton {
             if (SessionData.getNiriOutputSetting(outputName, "drmLease", false) === fromConfig)
                 continue;
             SessionData.setNiriOutputSetting(outputName, "drmLease", fromConfig || undefined);
+        }
+    }
+
+    function syncNiriHdrFromConfig(parsedOutputs) {
+        for (const outputName in parsedOutputs) {
+            const hdr = parsedOutputs[outputName].hdr;
+            const mode = hdr?.mode === "on" ? "on" : (hdr ? "auto" : undefined);
+            const nits = hdr?.referenceLuminance;
+            if (SessionData.getNiriOutputSetting(outputName, "hdrMode", undefined) !== mode)
+                SessionData.setNiriOutputSetting(outputName, "hdrMode", mode);
+            if (SessionData.getNiriOutputSetting(outputName, "hdrReferenceLuminance", undefined) !== nits)
+                SessionData.setNiriOutputSetting(outputName, "hdrReferenceLuminance", nits);
         }
     }
 
