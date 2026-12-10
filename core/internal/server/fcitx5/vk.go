@@ -204,6 +204,10 @@ func vkActivateLocked() error {
 		vkMode = chooseVKModeLocked()
 		_ = vkBackendCallLocked("ProcessVisibilityEvent", true)
 	}
+
+	// The kimpanel panel is what makes candidates flow in a classicui session;
+	// claim it alongside the VirtualKeyboard panel name.
+	kimActivateLocked()
 	return nil
 }
 
@@ -218,6 +222,7 @@ func chooseVKModeLocked() uint32 {
 }
 
 func vkDeactivateLocked() {
+	kimDeactivateLocked()
 	if vkConn != nil {
 		_, _ = vkConn.ReleaseName(vkPanelName)
 		if vkBackendPresentLocked() {
@@ -253,42 +258,70 @@ func vkBackendCallLocked(method string, args ...any) error {
 	return nil
 }
 
-// VKSelectCandidate selects the candidate at a global index.
+// VKSelectCandidate selects the candidate at a global index. Kimpanel is
+// preferred because it works with any fcitx UI; the VirtualKeyboard backend is
+// the fallback for a session that runs that UI.
 func VKSelectCandidate(index int32) error {
 	vkMu.Lock()
-	defer vkMu.Unlock()
-	if !vkActive {
+	active := vkActive
+	kim := kimOwned
+	vkMu.Unlock()
+	if !active {
 		return fmt.Errorf("virtual keyboard is not active")
 	}
+	if kim {
+		return kimSelectCandidate(index)
+	}
+	vkMu.Lock()
+	defer vkMu.Unlock()
 	return vkBackendCallLocked("SelectCandidate", index)
 }
 
 // VKPrevPage pages the candidate list back.
 func VKPrevPage() error {
 	vkMu.Lock()
-	defer vkMu.Unlock()
-	if !vkActive {
+	active := vkActive
+	kim := kimOwned
+	vkMu.Unlock()
+	if !active {
 		return fmt.Errorf("virtual keyboard is not active")
 	}
+	if kim {
+		return kimPrevPage()
+	}
+	vkMu.Lock()
+	defer vkMu.Unlock()
 	return vkBackendCallLocked("PrevPage")
 }
 
 // VKNextPage pages the candidate list forward.
 func VKNextPage() error {
 	vkMu.Lock()
-	defer vkMu.Unlock()
-	if !vkActive {
+	active := vkActive
+	kim := kimOwned
+	vkMu.Unlock()
+	if !active {
 		return fmt.Errorf("virtual keyboard is not active")
 	}
+	if kim {
+		return kimNextPage()
+	}
+	vkMu.Lock()
+	defer vkMu.Unlock()
 	return vkBackendCallLocked("NextPage")
 }
 
-// VKProcessKey forwards one virtual-keyboard key event to fcitx.
+// VKProcessKey forwards one key event to fcitx's own virtual-keyboard backend.
+// It is only meaningful when that UI is active; with kimpanel the shell types
+// through zwp_virtual_keyboard_v1 instead, so a missing backend is not an error.
 func VKProcessKey(keyval, keycode, state uint32, isRelease bool) error {
 	vkMu.Lock()
 	defer vkMu.Unlock()
 	if !vkActive {
 		return fmt.Errorf("virtual keyboard is not active")
+	}
+	if !vkBackendPresentLocked() {
+		return nil
 	}
 	return vkBackendCallLocked("ProcessKeyEvent", keyval, keycode, state, isRelease, uint32(0))
 }
