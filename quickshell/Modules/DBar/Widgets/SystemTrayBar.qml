@@ -357,7 +357,7 @@ BasePill {
 
     readonly property real trayIconLoadScale: DockConfig.iconLoadScale(root.barConfig, null)
 
-    scale: root._traySwipeDown ? 0.96 : root.isMouseHovered ? 1.06 : 1
+    scale: root._traySwipeDown ? 0.96 : (root.isMouseHovered || trayMenuState.showMenu) ? 1.06 : 1
 
     Behavior on scale {
         enabled: !Theme.reduceMotion
