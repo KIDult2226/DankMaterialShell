@@ -200,8 +200,10 @@ func vkActivateLocked() error {
 	// Tell fcitx the OSK is visible and switch it into limited virtual-keyboard
 	// mode; unknown enum values are rejected, so probe and keep the first that
 	// works (Limited is preferred, Full is the fallback).
-	vkMode = chooseVKModeLocked()
-	_ = vkBackendCallLocked("ProcessVisibilityEvent", true)
+	if vkBackendPresentLocked() {
+		vkMode = chooseVKModeLocked()
+		_ = vkBackendCallLocked("ProcessVisibilityEvent", true)
+	}
 	return nil
 }
 
@@ -218,11 +220,25 @@ func chooseVKModeLocked() uint32 {
 func vkDeactivateLocked() {
 	if vkConn != nil {
 		_, _ = vkConn.ReleaseName(vkPanelName)
-		_ = vkBackendCallLocked("ProcessVisibilityEvent", false)
+		if vkBackendPresentLocked() {
+			_ = vkBackendCallLocked("ProcessVisibilityEvent", false)
+		}
 	}
 	vkActive = false
 	vkState = VKState{Candidates: []string{}}
 	publishVK()
+}
+
+// vkBackendPresentLocked reports whether fcitx5's VirtualKeyboard UI is
+// resumed. With classicui it is not, and calling the backend would only log
+// errors; the panel name is still owned so a UI switch picks it up.
+func vkBackendPresentLocked() bool {
+	if vkConn == nil {
+		return false
+	}
+	var owner string
+	err := vkConn.BusObject().Call("org.freedesktop.DBus.GetNameOwner", 0, vkBackendName).Store(&owner)
+	return err == nil && owner != ""
 }
 
 func vkBackendCallLocked(method string, args ...any) error {
