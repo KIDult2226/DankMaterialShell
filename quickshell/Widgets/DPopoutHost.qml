@@ -935,17 +935,16 @@ Item {
     function _retargetBody() {
         if (isClosing)
             return;
-        if (!resizeMotion) {
-            _snapBody();
-            return;
-        }
+        if (!resizeMotion)
+            _setBody(renderedAlignedY, alignedWidth, renderedAlignedHeight);
         if (!_geometryMotion) {
             _snapBody();
             return;
         }
+        const targetW = resizeMotion ? alignedWidth : renderedAlignedWidth;
         if (!bodySpring.running)
-            bodySpring.snapTo(Qt.rect(0, renderedAlignedY, renderedAlignedWidth, renderedAlignedHeight));
-        bodySpring.retarget(Qt.rect(0, alignedY, alignedWidth, alignedHeight));
+            bodySpring.snapTo(Qt.rect(0, renderedAlignedY, targetW, renderedAlignedHeight));
+        bodySpring.retarget(Qt.rect(0, alignedY, targetW, alignedHeight));
     }
 
     property bool morphTravelEnabled: false

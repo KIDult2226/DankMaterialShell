@@ -980,7 +980,22 @@ BasePill {
                     dragHandler.dragging = false;
                     dragHandler.dragAxisOffset = 0;
 
-                    if (wasDragging || mouse.button !== Qt.LeftButton)
+                    if (wasDragging)
+                        return;
+                    if (mouse.button === Qt.RightButton) {
+                        if (!delegateRoot.trayItem)
+                            return;
+                        if (!delegateRoot.trayItem.hasMenu) {
+                            const gp = trayItemArea.mapToGlobal(mouse.x, mouse.y);
+                            root.callContextMenuFallback(delegateRoot.trayItem.id, Math.round(gp.x), Math.round(gp.y));
+                            return;
+                        }
+                        if (root.useOverflowPopup)
+                            root.menuOpen = false;
+                        root.showForTrayItem(delegateRoot.trayItem, visualContent, parentScreen, root.isAtBottom, root.isVerticalOrientation, root.axis);
+                        return;
+                    }
+                    if (mouse.button !== Qt.LeftButton)
                         return;
                     if (root._swipeConsumedClick)
                         return;
@@ -1044,18 +1059,7 @@ BasePill {
                 }
 
                 onClicked: mouse => {
-                    if (dragHandler.dragging)
-                        return;
-                    if (mouse.button !== Qt.RightButton)
-                        return;
-                    if (!delegateRoot.trayItem?.hasMenu) {
-                        const gp = trayItemArea.mapToGlobal(mouse.x, mouse.y);
-                        root.callContextMenuFallback(delegateRoot.trayItem.id, Math.round(gp.x), Math.round(gp.y));
-                        return;
-                    }
-                    if (root.useOverflowPopup)
-                        root.menuOpen = false;
-                    root.showForTrayItem(delegateRoot.trayItem, visualContent, parentScreen, root.isAtBottom, root.isVerticalOrientation, root.axis);
+                    // Right-click is handled in onReleased so it works even if pointer moves slightly.
                 }
             }
         }
