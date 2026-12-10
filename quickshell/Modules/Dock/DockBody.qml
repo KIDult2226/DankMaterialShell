@@ -582,8 +582,10 @@ FocusScope {
         }
     }
 
-    Component.onCompleted: dockChromeSync.schedule()
-    Component.onCompleted: dock._syncPeekZone()
+    Component.onCompleted: {
+        dockChromeSync.schedule();
+        dock._syncPeekZone();
+    }
     Component.onDestruction: {
         dockChromeSync.cancel();
         dockSlideSync.cancel();
