@@ -354,12 +354,43 @@ BasePill {
     // rect itself with a passive HoverHandler: it covers icons and gaps alike and
     // does not take part in hit testing.
     property bool _pillHovered: false
+    // Sticky zoom: a press on any tray icon latches the 1.2 scale so the pill does
+    // not shrink while the pointer is over the menu (outside the bar) or while
+    // switching between icons/menus. Released when the operation ends and the
+    // pointer is no longer on the pill.
+    property bool _zoomLatched: false
     readonly property bool _trayHovered: root.isMouseHovered || root._pillHovered
-    scale: root._traySwipeDown ? 0.96 : (root._trayHovered || trayMenuState.showMenu) ? 1.2 : 1
+    readonly property bool _zoomActive: root._trayHovered || root._zoomLatched
+        || trayMenuState.showMenu || trayMenuState.openedByHover || root.menuOpen
+    scale: root._traySwipeDown ? 0.96 : root._zoomActive ? 1.2 : 1
+
+    function releaseZoomIfIdle() {
+        if (!root._pillHovered && !root.isMouseHovered && !root.menuOpen
+            && !root.trayMenuState.showMenu && !root._traySwipeDown)
+            root._zoomLatched = false;
+    }
 
     HoverHandler {
         id: pillHover
-        onHoveredChanged: root._pillHovered = hovered
+        onHoveredChanged: {
+            root._pillHovered = hovered;
+            if (hovered) {
+                root._zoomLatched = true;
+                zoomReleaseTimer.stop();
+            } else {
+                // Do not drop the zoom the instant the pointer leaves the pill: the
+                // menu opens outside the bar, and during the D-Bus menu load the
+                // popout is not marked visible yet. Release only after a quiet beat.
+                zoomReleaseTimer.restart();
+            }
+        }
+    }
+
+    Timer {
+        id: zoomReleaseTimer
+        interval: 600
+        repeat: false
+        onTriggered: root.releaseZoomIfIdle()
     }
 
     Behavior on scale {
@@ -597,6 +628,7 @@ BasePill {
         } else {
             root._unregisterMenuIfMatches(root.overflowPopoutRef);
             root.overflowPopoutRef?.close();
+            root.releaseZoomIfIdle();
         }
     }
 
@@ -818,6 +850,7 @@ BasePill {
                 }
 
                 onPressed: mouse => {
+                    root._zoomLatched = true;
                     const pos = mapToItem(inlineVisualContent, mouse.x, mouse.y);
                     inlineItemRipple.trigger(pos.x, pos.y);
                     root.cancelHoverOnPress(mouse);
@@ -972,6 +1005,7 @@ BasePill {
                 onPressed: mouse => {
                     if (!root)
                         return;
+                    root._zoomLatched = true;
                     const pos = mapToItem(visualContent, mouse.x, mouse.y);
                     itemRipple.trigger(pos.x, pos.y);
                     root.cancelHoverOnPress(mouse);
@@ -1283,6 +1317,7 @@ BasePill {
         function onPopoutClosed() {
             trayMenuState.showMenu = false;
             root._unregisterMenuIfMatches(root.trayMenuPopoutRef);
+            root.releaseZoomIfIdle();
         }
     }
 
