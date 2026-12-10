@@ -34,6 +34,9 @@ Singleton {
     property string edgeRight: "focus-column-right"
     property string edgeTop: ""
     property string edgeBottom: ""
+    // Bottom-edge swipe drives the Overview continuously (finger-following) instead of
+    // firing the bound action once past the trigger distance.
+    property bool edgeBottomContinuous: true
     property string cornerTopLeft: ""
     property string cornerTopRight: ""
     property string cornerBottomLeft: ""
@@ -72,6 +75,7 @@ Singleton {
         root.edgeRight = root._validAction(adapter.edgeRight, "focus-column-right", true);
         root.edgeTop = root._validAction(adapter.edgeTop, "", true);
         root.edgeBottom = root._validAction(adapter.edgeBottom, "", true);
+        root.edgeBottomContinuous = adapter.edgeBottomContinuous !== false;
         root.cornerTopLeft = root._validAction(adapter.cornerTopLeft, "", true);
         root.cornerTopRight = root._validAction(adapter.cornerTopRight, "", true);
         root.cornerBottomLeft = root._validAction(adapter.cornerBottomLeft, "", true);
@@ -98,6 +102,7 @@ Singleton {
         adapter.edgeRight = root.edgeRight;
         adapter.edgeTop = root.edgeTop;
         adapter.edgeBottom = root.edgeBottom;
+        adapter.edgeBottomContinuous = root.edgeBottomContinuous;
         adapter.cornerTopLeft = root.cornerTopLeft;
         adapter.cornerTopRight = root.cornerTopRight;
         adapter.cornerBottomLeft = root.cornerBottomLeft;
@@ -149,6 +154,14 @@ Singleton {
         if (root[key] === value)
             return;
         root[key] = value;
+        root._persist();
+        root.scheduleApply();
+    }
+
+    function setEdgeBottomContinuous(value) {
+        if (root.edgeBottomContinuous === value)
+            return;
+        root.edgeBottomContinuous = value;
         root._persist();
         root.scheduleApply();
     }
@@ -208,6 +221,7 @@ Singleton {
             property string edgeRight: "focus-column-right"
             property string edgeTop: ""
             property string edgeBottom: ""
+            property bool edgeBottomContinuous: true
             property string cornerTopLeft: ""
             property string cornerTopRight: ""
             property string cornerBottomLeft: ""
