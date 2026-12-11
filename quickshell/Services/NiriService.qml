@@ -1360,6 +1360,22 @@ signal windowPending(var data)
         });
     }
 
+    // Apps known to draw no client-side decorations. Keep this explicit: adding a CSD app
+    // here would make niri draw a second titlebar above the app's own one.
+    readonly property var ssdNoCsdApps: ["kitty"]
+
+    // Niri can only enable SSD through a window rule. Add the rule for known CSD-free apps
+    // automatically; the rule is written into the generated dms/layout.kdl.
+    function ssdNoCsdWindowRuleLines() {
+        return [
+            "",
+            "window-rule {",
+            `    match app-id="^(${ssdNoCsdApps.join("|")})$"`,
+            "    ssd-titlebar true",
+            "}",
+        ];
+    }
+
     // Matugen-driven colors for the compositor-drawn titlebar, as niri KDL.
     function ssdTitlebarLines() {
         const hex2 = value => Math.round(Math.max(0, Math.min(1, value)) * 255).toString(16).padStart(2, "0");
@@ -1525,7 +1541,7 @@ window-rule {
     clip-to-geometry true
     tiled-state true
     draw-border-with-background false
-}` + niriBlurBlock(typeof SettingsData !== "undefined" ? SettingsData.blurStrength : 0) + xrayRules + popupScreencastRule();
+}` + niriBlurBlock(typeof SettingsData !== "undefined" ? SettingsData.blurStrength : 0) + xrayRules + popupScreencastRule() + (supports("rule-ssd-titlebar") ? `\n${ssdNoCsdWindowRuleLines().join("\n")}\n` : "");
 
         const alttabContent = dmsWarning + `recent-windows {
     highlight {
