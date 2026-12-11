@@ -74,9 +74,8 @@ test("generation is gated on the compositor accepting the block", () => {
     assert.match(niriService, /function onMatugenCompleted\(\)[\s\S]*?supports\("ssd-titlebar"\)/);
 });
 
-test("known CSD-free apps get an automatic SSD window rule", () => {
-    assert.match(niriService, /ssdNoCsdApps:\s*\["kitty"\]/);
-    assert.match(niriService, /ssdNoCsdWindowRuleLines/);
-    assert.match(niriService, /match app-id="\^\(\$\{ssdNoCsdApps\.join\("\|"\)\}\)\$"/);
+test("SSD auto-rule is disabled when the allowlist is empty", () => {
+    assert.match(niriService, /ssdNoCsdApps:\s*\[\]/);
+    assert.match(niriService, /if \(ssdNoCsdApps\.length === 0\)\s*return \[\];/);
     assert.match(niriService, /supports\("rule-ssd-titlebar"\)/);
 });
