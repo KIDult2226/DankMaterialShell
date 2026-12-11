@@ -1362,11 +1362,13 @@ signal windowPending(var data)
 
     // Apps known to draw no client-side decorations. Keep this explicit: adding a CSD app
     // here would make niri draw a second titlebar above the app's own one.
-    readonly property var ssdNoCsdApps: ["kitty"]
+    readonly property var ssdNoCsdApps: []
 
     // Niri can only enable SSD through a window rule. Add the rule for known CSD-free apps
     // automatically; the rule is written into the generated dms/layout.kdl.
     function ssdNoCsdWindowRuleLines() {
+        if (ssdNoCsdApps.length === 0)
+            return [];
         return [
             "",
             "window-rule {",
