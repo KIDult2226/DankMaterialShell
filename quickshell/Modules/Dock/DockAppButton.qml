@@ -35,15 +35,13 @@ Item {
     property bool isVertical: root.options.position === SettingsData.Position.Left || root.options.position === SettingsData.Position.Right
     property bool showWindowTitle: false
     property string windowTitle: ""
-    // Touch never hovers, but Qt synthesizes mouse events for a tap, so containsMouse
-    // can stay latched after the finger lifts and leave the icon stuck magnified.
-    // A HoverHandler restricted to real pointing devices is the hover truth.
+    // Qt can synthesize hover during touch movement even with acceptedDevices set.
     HoverHandler {
         id: pointerHover
         acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
     }
-    property bool isHovered: pointerHover.hovered && !dragging
-    property bool showTooltip: pointerHover.hovered && !dragging
+    property bool isHovered: pointerHover.hovered && !dragging && !dockApps?.touchOwner
+    property bool showTooltip: isHovered
     property var cachedDesktopEntry: dockApps?.desktopEntries[appData?.appId] ?? null
     property real actualIconSize: 40
     readonly property real iconLoadScale: DockConfig.iconLoadScale(dockApps?.surfaceContext?.config, options)
@@ -263,26 +261,13 @@ Item {
         font.pixelSize: Theme.fontSizeSmall
     }
 
-    Timer {
-        id: longPressTimer
-
-        interval: Timing.longPress
-        repeat: false
-        onTriggered: {
-            if (appData) {
-                longPressing = true;
-            }
-        }
-    }
-
     function cancelDrag() {
-        longPressTimer.stop();
         longPressing = false;
         dragging = false;
         dragAxisOffset = 0;
         targetIndex = -1;
         originalIndex = -1;
-        if (!dockApps)
+        if (!dockApps || dockApps.draggedIndex !== index)
             return;
         dockApps.draggedIndex = -1;
         dockApps.dropTargetIndex = -1;
@@ -298,13 +283,45 @@ Item {
         cursorShape: root.dragging || root.longPressing ? Qt.DragMoveCursor : Qt.PointingHandCursor
         acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
         property bool mouseDrag: false
+        pressAndHoldInterval: Timing.longPress
+
+        DockTouchHandler {
+            strip: root.dockApps
+            draggable: !!root.appData?.isPinned
+            onActivate: held => {
+                if (!root.appData)
+                    return;
+                if (held) {
+                    root.showContextMenu();
+                    return;
+                }
+                root.updateLaunchOriginFromIcon();
+                mouseArea.handleLeftClick();
+            }
+            onDragged: (start, position) => {
+                if (!root.dragging) {
+                    root.dragStartPos = start;
+                    mouseArea.startDrag();
+                }
+                mouseArea.updateDrag(position);
+            }
+            onDragEnded: (position, dropped) => {
+                if (dropped)
+                    mouseArea.finishDrag(position);
+                root.cancelDrag();
+            }
+        }
+
         onPressed: mouse => {
             if (mouse.button === Qt.LeftButton && appData) {
-                root.updateLaunchOriginFromIcon();
+                root.longPressing = false;
                 mouseDrag = !!root.dockApps?.mixedStrip && mouse.source === Qt.MouseEventNotSynthesized;
                 dragStartPos = Qt.point(mouse.x, mouse.y);
-                longPressTimer.start();
             }
+        }
+        onPressAndHold: mouse => {
+            if (mouse.button === Qt.LeftButton && !root.dragging && root.appData)
+                root.longPressing = true;
         }
         onCanceled: {
             mouseDrag = false;
@@ -315,13 +332,10 @@ Item {
             if (mouse.button !== Qt.LeftButton)
                 return;
             mouseDrag = false;
-            longPressTimer.stop();
 
             const wasDragging = dragging;
-            if (wasDragging && dockApps) {
-                dockApps.updateMixedDrag(mouseArea, mouse.x, mouse.y);
-                dockApps.finishDrag(originalIndex, dockApps.dropTarget(targetIndex));
-            }
+            if (wasDragging)
+                finishDrag(Qt.point(mouse.x, mouse.y));
 
             const wasLongPressing = longPressing;
             root.cancelDrag();
@@ -334,6 +348,7 @@ Item {
                 return;
             }
 
+            root.updateLaunchOriginFromIcon();
             handleLeftClick();
         }
 
@@ -407,30 +422,38 @@ Item {
             }
         }
         onPositionChanged: mouse => {
-            if (!root.dragging && (pressedButtons & Qt.LeftButton) && root.appData?.isPinned) {
-                const distance = Math.hypot(mouse.x - root.dragStartPos.x, mouse.y - root.dragStartPos.y);
-                if ((mouseDrag || root.longPressing) && distance >= drag.threshold) {
-                    longPressTimer.stop();
-                    dragging = true;
-                    targetIndex = index;
-                    originalIndex = index;
-                    if (dockApps) {
-                        dockApps.draggedIndex = index;
-                        dockApps.dropTargetIndex = index;
-                    }
-                } else if (root.dockApps?.mixedStrip && distance >= drag.threshold) {
-                    longPressTimer.stop();
-                }
-            }
-
-            if (!dragging || !dockApps)
+            if (!(pressedButtons & Qt.LeftButton) || !root.appData?.isPinned)
                 return;
+            if (!root.dragging && (mouseDrag || root.longPressing) && Math.hypot(mouse.x - root.dragStartPos.x, mouse.y - root.dragStartPos.y) >= drag.threshold)
+                startDrag();
+            if (root.dragging)
+                updateDrag(Qt.point(mouse.x, mouse.y));
+        }
 
-            const axisOffset = isVertical ? (mouse.y - dragStartPos.y) : (mouse.x - dragStartPos.x);
-            dragAxisOffset = axisOffset;
-            dockApps.updateMixedDrag(mouseArea, mouse.x, mouse.y);
+        function startDrag() {
+            root.dragging = true;
+            targetIndex = index;
+            originalIndex = index;
+            if (dockApps) {
+                dockApps.draggedIndex = index;
+                dockApps.dropTargetIndex = index;
+            }
+        }
 
-            const slotOffset = Math.round(axisOffset / (dockApps.targetSize + dockApps.itemSpacing));
+        function finishDrag(position) {
+            if (!dockApps)
+                return;
+            dockApps.updateMixedDrag(mouseArea, position.x, position.y);
+            dockApps.finishDrag(originalIndex, dockApps.dropTarget(targetIndex));
+        }
+
+        function updateDrag(position) {
+            if (!dockApps)
+                return;
+            dragAxisOffset = isVertical ? position.y - dragStartPos.y : position.x - dragStartPos.x;
+            dockApps.updateMixedDrag(mouseArea, position.x, position.y);
+
+            const slotOffset = Math.round(dragAxisOffset / (dockApps.targetSize + dockApps.itemSpacing));
             const newTargetIndex = Math.max(0, Math.min(dockApps.pinnedAppCount - 1, originalIndex + slotOffset));
 
             if (newTargetIndex !== targetIndex) {
@@ -442,10 +465,8 @@ Item {
             if (!appData || (root.isFolder && mouse.button !== Qt.RightButton))
                 return;
 
-            if (mouse.button === Qt.LeftButton || mouse.button === Qt.MiddleButton)
-                root.updateLaunchOriginFromIcon();
-
             if (mouse.button === Qt.MiddleButton) {
+                root.updateLaunchOriginFromIcon();
                 if (root.options.middleClickAction === "launch") {
                     root.launchAppInstance();
                     return;

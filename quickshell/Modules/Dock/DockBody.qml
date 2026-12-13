@@ -863,7 +863,7 @@ FocusScope {
                 id: bodyPointerHover
                 acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
             }
-            readonly property bool pointerHovered: bodyPointerHover.hovered
+            readonly property bool pointerHovered: bodyPointerHover.hovered && !widgetStrip.applicationStrip?.touchOwner
 
             onContainsMouseChanged: {
                 // Touch-synthesized hover must not pin the dock; pointerHovered gates that.
