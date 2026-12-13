@@ -33,8 +33,8 @@ Item {
         id: pointerHover
         acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
     }
-    readonly property bool isHovered: pointerHover.hovered
-    readonly property bool showTooltip: pointerHover.hovered
+    readonly property bool isHovered: pointerHover.hovered && !dockApps?.touchOwner
+    readonly property bool showTooltip: isHovered
     readonly property string tooltipText: TrashService.isEmpty ? I18n.tr("Trash", "noun, trash can dock button tooltip and widget name") : (I18n.tr("Trash") + " (" + TrashService.count + ")")
 
     readonly property bool isVertical: root.options.position === SettingsData.Position.Left || root.options.position === SettingsData.Position.Right
@@ -49,6 +49,15 @@ Item {
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
         acceptedButtons: Qt.LeftButton | Qt.RightButton
+        DockTouchHandler {
+            strip: root.dockApps
+            onActivate: held => {
+                if (held)
+                    root.contextMenu?.showForButton(root, root.height, root.parentDockScreen, root.dockApps);
+                else
+                    root.activate();
+            }
+        }
 
         onClicked: mouse => {
             switch (mouse.button) {

@@ -202,7 +202,7 @@ FocusScope {
         when: root.magnificationProgress <= 0.001
         restoreMode: Binding.RestoreNone
     }
-    readonly property bool hoverActive: stripHoverHandler.hovered && !root.dragActive
+    readonly property bool hoverActive: stripHoverHandler.hovered && !root.dragActive && !root.applicationStrip?.touchOwner
     property real magnificationProgress: 0.0
     Binding {
         target: root

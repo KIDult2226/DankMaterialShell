@@ -16,8 +16,8 @@ Item {
         id: pointerHover
         acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
     }
-    property bool isHovered: pointerHover.hovered
-    property bool showTooltip: pointerHover.hovered
+    property bool isHovered: pointerHover.hovered && !dockApps?.touchOwner
+    property bool showTooltip: isHovered
     property real actualIconSize: 40
     readonly property real iconLoadScale: DockConfig.iconLoadScale(dockApps?.surfaceContext?.config, options)
 
@@ -38,6 +38,10 @@ Item {
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
         acceptedButtons: Qt.LeftButton | Qt.RightButton
+        DockTouchHandler {
+            strip: root.dockApps
+            onActivate: held => held ? root.secondaryActivate() : root.activate()
+        }
         onClicked: mouse => {
             if (mouse.button === Qt.RightButton) {
                 root.secondaryActivate();
