@@ -48,7 +48,8 @@ TapHandler {
             return;
         if (!moved && pastThreshold(point)) {
             moved = true;
-            dragging = draggable && dragArmed && held(point);
+            // HandlerPoint lacks timestamps. Only commit on the timestamped release event.
+            dragging = draggable && dragArmed;
         }
         if (dragging)
             dragged(point.pressPosition, point.position);
