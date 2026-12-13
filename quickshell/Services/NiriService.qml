@@ -153,6 +153,11 @@ signal windowPending(var data)
             root.doScreenTransition();
         }
 
+        function onReduceMotionChanged() {
+            if (root.supports("screen-rotation"))
+                root.generateNiriAnimationsConfig();
+        }
+
         function onThemeGenerationStarting() {
             root.suppressNextToast();
         }
@@ -199,10 +204,13 @@ signal windowPending(var data)
         target: DMSService
         function onCapabilitiesReceived() {
             const features = root.reportedFeatures();
+            const rotationChanged = root.supports("screen-rotation") !== features.includes("niri.screen-rotation");
             const changed = features.join() !== root.configFeatures.join();
             if (changed)
                 root.configFeatures = features;
-            if (changed || root.configGenerationPending)
+            if (rotationChanged && Theme.reduceMotion)
+                root.generateNiriAnimationsConfig();
+            if (changed || root.configGenerationPending || root.supports("ssd-titlebar"))
                 root.generateNiriLayoutConfig();
             if (root._overviewRulePending) {
                 root._overviewRulePending = false;
@@ -1436,18 +1444,6 @@ signal windowPending(var data)
         }
     }
 
-    Connections {
-        target: DMSService
-
-        // Capabilities arrive after startup; regenerate so a build that accepts the block adds
-        // it without waiting for the next theme change.
-        function onCapabilitiesReceived() {
-            root.configFeatures = root.reportedFeatures();
-            if (CompositorService.isNiri && root.supports("ssd-titlebar"))
-                root.generateNiriLayoutConfig();
-        }
-    }
-
     function generateNiriLayoutConfig(frameTransition) {
         if (!CompositorService.isNiri)
             return;
@@ -1637,7 +1633,7 @@ window-rule {
 
         const configDir = Paths.strip(StandardPaths.writableLocation(StandardPaths.ConfigLocation));
         const animationsPath = configDir + "/niri/dms/animations.kdl";
-        const content = CompositorAnimations.generate("niri", typeof SettingsData !== "undefined" ? SettingsData : {});
+        const content = CompositorAnimations.generate("niri", typeof SettingsData !== "undefined" ? SettingsData : {}, root.supports("screen-rotation"));
 
         // Same-id calls coalesce in Proc's debounce, so a burst of setting writes is one file write
         Proc.runCommand("niri-write-animations", ["sh", "-c", replaceFileCommand(animationsPath, content)], (output, exitCode) => reportConfigWrite("animations", animationsPath, exitCode, output));
