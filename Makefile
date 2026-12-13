@@ -66,6 +66,11 @@ update-go:
 install-bin:
 	@echo "Installing $(BINARY_NAME) to $(INSTALL_DIR)..."
 	@install -D -m 755 $(BUILD_DIR)/$(BINARY_NAME) $(INSTALL_DIR)/$(BINARY_NAME)
+ifeq ($(shell uname),Linux)
+	@install -m 755 scripts/niri-gesture scripts/niri-rotate $(INSTALL_DIR)/
+	@install -d $(DESTDIR)$(PREFIX)/lib/systemd/user
+	@sed 's|/usr/bin/niri-rotate|$(PREFIX)/bin/niri-rotate|g' $(ASSETS_DIR)/systemd/niri-rotate.service > $(DESTDIR)$(PREFIX)/lib/systemd/user/niri-rotate.service
+endif
 	@echo "Binary installed"
 
 install-completions:
@@ -117,6 +122,10 @@ install: install-bin install-completions install-systemd install-icon install-de
 uninstall-bin:
 	@echo "Removing $(BINARY_NAME) from $(INSTALL_DIR)..."
 	@rm -f $(INSTALL_DIR)/$(BINARY_NAME)
+ifeq ($(shell uname),Linux)
+	@rm -f $(INSTALL_DIR)/niri-gesture $(INSTALL_DIR)/niri-rotate
+	@rm -f $(DESTDIR)$(PREFIX)/lib/systemd/user/niri-rotate.service
+endif
 	@echo "Binary removed"
 
 uninstall-shell:
