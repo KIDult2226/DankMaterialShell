@@ -1,0 +1,13 @@
+[Unit]
+Description=Rotate the active niri panel from the accelerometer
+PartOf=graphical-session.target
+After=graphical-session.target
+ConditionEnvironment=NIRI_SOCKET
+ConditionFileIsExecutable=/usr/bin/monitor-sensor
+ConditionFileIsExecutable=/usr/bin/jq
+
+[Service]
+ExecStart=/usr/bin/niri-rotate
+
+[Install]
+WantedBy=graphical-session.target
