@@ -16,6 +16,7 @@ Item {
     required property var options
     property bool renderItems: true
     property var mixedStrip: null
+    property QtObject touchOwner: null
     property int mixedDropIndex: -1
     property int folderDropIndex: -1
     property int folderCandidate: -1
@@ -654,7 +655,7 @@ Item {
     readonly property var pointerButton: mixedStrip?.hoveredButton ?? hoveredButton
     property Item previewButton: null
     readonly property bool previewOpen: previewButton !== null
-    readonly property bool previewAllowed: surfaceContext.live && !surfaceContext.editMode && draggedIndex < 0 && !(contextMenu?.visible ?? false)
+    readonly property bool previewAllowed: surfaceContext.live && !surfaceContext.editMode && !touchOwner && draggedIndex < 0 && !(contextMenu?.visible ?? false)
     readonly property Item previewTarget: {
         if (!previewAllowed)
             return null;

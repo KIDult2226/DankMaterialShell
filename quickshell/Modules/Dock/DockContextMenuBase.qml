@@ -100,7 +100,7 @@ PanelWindow {
     WlrLayershell.namespace: root.layerNamespace
     WlrLayershell.layer: WlrLayershell.Overlay
     WlrLayershell.exclusiveZone: -1
-    WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: PopoutManager.screenshotActive ? WlrKeyboardFocus.None : WlrKeyboardFocus.Exclusive
 
     screen: null
     visible: false
@@ -114,6 +114,8 @@ PanelWindow {
 
     Rectangle {
         id: menuContainer
+        focus: true
+        Keys.onEscapePressed: root.close()
 
         readonly property bool isVertical: root.options.position === SettingsData.Position.Left || root.options.position === SettingsData.Position.Right
 
