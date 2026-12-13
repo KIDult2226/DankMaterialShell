@@ -42,6 +42,7 @@ func TestProbeNiriCapabilities(t *testing.T) {
 	}{
 		{"niri 26.04", func(string) bool { return false }, false, nil},
 		{"niri main", rejecting(), false, all},
+		{"without screen rotation", rejecting("screen-rotation"), false, without("niri.screen-rotation")},
 		{"git build between the two", rejecting(overview, release), false, without(NiriCapTypeInOverview, "niri.bind-release")},
 		{"upgraded mid-session", rejecting(), true, nil},
 	}
