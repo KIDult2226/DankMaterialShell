@@ -28,6 +28,17 @@ test("the shell's default animations match the files core deploys", () => {
     }
 });
 
+test("reduced motion disables only screen rotation on compositors supporting it", () => {
+    const base = Anim.generate("niri", {});
+    for (const settings of [{ reduceMotion: true }, { motionDuration: -1 }]) {
+        assert.equal(Anim.generate("niri", settings, false), base);
+        const reduced = Anim.generate("niri", settings, true);
+        assert.match(reduced, /screen-rotation \{ off; \}/);
+        assert.equal(reduced.replace("    screen-rotation { off; }\n", ""), base);
+    }
+    assert.equal(Anim.generate("niri", { reduceMotion: false, motionDuration: 0 }, true), base);
+});
+
 test("stock writes each compositor's upstream animations", () => {
     assert.equal(Anim.generate("niri", { compositorAnimationPreset: "stock" }), NIRI_HEADER + `animations {
     on
