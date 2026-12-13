@@ -6,6 +6,8 @@
 
 On the [paired niri build](https://github.com/KIDult2226/desktop-env-forks), rapid launches replace the previous animation. A launch that creates no window fades away instead of leaving a raised icon. Multi-monitor handoff still needs a physical two-output test.
 
+With the on-screen keyboard open, the Fcitx5 candidate strip follows the current input mode. Tap a word to insert it or use the arrows to change pages. Hiding the keyboard returns the candidate window to Fcitx5.
+
 <div align="center">
   <a href="https://duxlabs.dev">
     <img src="assets/duxlogo.svg" alt="Dux Modular Shell" width="200">
