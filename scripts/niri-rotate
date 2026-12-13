@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# Consume iio-sensor-proxy events only while the user enables auto-rotation.
+
+rotation() {
+    local orientation angle
+    case $1 in
+        '=== Has accelerometer (orientation: '*)
+            orientation=${1#*: }
+            orientation=${orientation%%[),]*} ;;
+        'Accelerometer orientation changed: '*) orientation=${1#*: } ;;
+        *) return 1 ;;
+    esac
+    case $orientation in
+        normal) angle=0 ;;
+        left-up) angle=90 ;;
+        bottom-up) angle=180 ;;
+        right-up) angle=270 ;;
+        *) return 1 ;;
+    esac
+    angle=$(( (angle + $2) % 360 ))
+    if (( angle == 0 )); then echo normal; else echo "$angle"; fi
+}
+
+panel_to_rotate() {
+    # Never fall back to the focused monitor, even when the panel is off.
+    jq -r --arg panel "${NIRI_ROTATE_OUTPUT:-}" --arg transform "$1" '
+        [.[] | select(.logical != null and (.name | test("^(DSI|eDP|LVDS)-[0-9]+$")))
+             | select($panel == "" or .name == $panel)]
+        | select(length == 1) | .[0]
+        | select((.logical.transform | ascii_downcase) != $transform) | .name'
+}
+
+main() {
+    local offset=${NIRI_ROTATE_OFFSET:-0} line transform panel
+    case $offset in
+        0|90|180|270) ;;
+        *) echo 'NIRI_ROTATE_OFFSET must be 0, 90, 180 or 270' >&2; return 2 ;;
+    esac
+    LC_ALL=C stdbuf -oL monitor-sensor --accel | while read -r line; do
+        transform=$(rotation "$line" "$offset") || continue
+        panel=$(niri msg -j outputs | panel_to_rotate "$transform")
+        if [[ -n $panel ]]; then
+            niri msg output "$panel" transform "$transform" </dev/null
+        fi
+    done
+}
+
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
+    set -euo pipefail
+    main
+fi
