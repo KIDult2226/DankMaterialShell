@@ -9,6 +9,7 @@ import qs.Common
 import qs.Services
 import "../Common/SleepLock.js" as SleepLock
 import "../Common/LaunchUnit.js" as LaunchUnit
+import "../Common/LaunchPlaceholder.js" as LaunchPlaceholder
 
 Singleton {
     id: root
@@ -49,21 +50,26 @@ Singleton {
     property real launchPlaceholderRequestedIconSize: 0
     property var launchPlaceholderRequestedScreen: null
     property double launchPlaceholderRequestedAt: 0
-    property string launchPlaceholderHintFile: ""
     property string launchPlaceholderTargetScreen: ""
     property bool launchPlaceholderHasTarget: false
     property bool launchPlaceholderContentReady: false
     property int launchPlaceholderWindowId: -1
     property bool launchPlaceholderRevealed: false
+    // Bumped by every launch and read by the card, so a late finish from the
+    // launch a new one replaced is ignored instead of cancelling the new card.
+    property int launchPlaceholderGeneration: 0
+    // Incremented to fade the card out when the launch produced no window.
+    property int launchPlaceholderDismissSeq: 0
+    property var launchPlaceholderAliases: []
+    property int _launchPlaceholderDismissGeneration: 0
+    property var _lateLaunchMaps: []
+    property double _launchExpires: 0
     property bool _launchPlaceholderExact: false
-    property var _launchPlaceholderPendingTarget: null
     property real launchPlaceholderTargetX: 0
     property real launchPlaceholderTargetY: 0
     property real launchPlaceholderTargetWidth: 0
     property real launchPlaceholderTargetHeight: 0
     property var _launchPlaceholderBaseline: []
-    property double _launchPlaceholderStartedAt: 0
-    readonly property string launchPlaceholderScreenName: launchPlaceholderHasTarget ? launchPlaceholderTargetScreen : launchPlaceholderStartScreen
 
     property bool loginctlAvailable: false
     property string sessionId: ""
@@ -369,10 +375,6 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
         });
     }
 
-    function _normalizeLaunchAppId(id) {
-        return String(id || "").toLowerCase().replace(/\.desktop$/, "");
-    }
-
     function rememberLaunchOrigin(gx, gy, screen, iconSize) {
         if (!Number.isFinite(gx) || !Number.isFinite(gy))
             return;
@@ -415,26 +417,57 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
         return null;
     }
 
-    function finishLaunchPlaceholder() {
-        // If the animation ended without covering the window (timeout/failure),
-        // still release niri's placeholder hold so the client is never stuck.
-        if (root.launchPlaceholderActive && !root.launchPlaceholderRevealed && typeof NiriService !== "undefined")
-            NiriService.requestFinishLaunchPlaceholder(root.launchPlaceholderWindowId);
+    // `generation` is the launch the caller is drawing. A card left over from a
+    // launch that was replaced must not finish the new one.
+    function finishLaunchPlaceholder(generation) {
+        if (root.launchPlaceholderActive && generation !== undefined
+            && generation !== root.launchPlaceholderGeneration)
+            return;
+        if (root.launchPlaceholderActive && !root.launchPlaceholderRevealed)
+            _releaseLaunchWindow();
         root.launchPlaceholderActive = false;
         root.launchPlaceholderHasTarget = false;
         root.launchPlaceholderContentReady = false;
         root.launchPlaceholderWindowId = -1;
         root.launchPlaceholderRevealed = false;
         root._launchPlaceholderExact = false;
-        root._launchPlaceholderPendingTarget = null;
-        launchPlaceholderApplyTimer.stop();
+        launchPlaceholderNoWindowTimer.stop();
+        launchPlaceholderDismissTimer.stop();
         launchPlaceholderTimer.stop();
+    }
+
+    function _releaseLaunchWindow() {
+        if (root.launchPlaceholderWindowId >= 0) {
+            NiriService.requestFinishLaunchPlaceholder(root.launchPlaceholderWindowId);
+        } else if (!root.launchPlaceholderContentReady && root.launchPlaceholderAppId) {
+            const now = Date.now();
+            root._lateLaunchMaps = root._lateLaunchMaps.filter(item => item.expires >= now);
+            root._lateLaunchMaps.push({ id: root.launchPlaceholderAppId, aliases: root.launchPlaceholderAliases, expires: root._launchExpires });
+        }
+    }
+
+    // Fade the card out where it is. Used when the launch never produced a
+    // window that niri reported; hiding it outright reads as the animation
+    // being cut off, and leaving it parked on the icon reads as stuck.
+    function dismissLaunchPlaceholder() {
+        if (!root.launchPlaceholderActive)
+            return;
+        launchPlaceholderNoWindowTimer.stop();
+        launchPlaceholderTimer.stop();
+        root._launchPlaceholderDismissGeneration = root.launchPlaceholderGeneration;
+        root.launchPlaceholderDismissSeq = root.launchPlaceholderDismissSeq + 1;
+        // Backstop: the card is expected to finish itself once faded. If no
+        // card surface handled it (output removed, start screen gone), release
+        // the state instead of leaving the overlay up.
+        launchPlaceholderDismissTimer.restart();
     }
 
     // Called by the placeholder card the instant it covers the target rectangle.
     // niri reveals the real window at exactly that point; the card then fades.
-    function revealLaunchPlaceholderWindow() {
+    function revealLaunchPlaceholderWindow(generation) {
         if (root.launchPlaceholderRevealed || !root.launchPlaceholderActive)
+            return;
+        if (generation !== undefined && generation !== root.launchPlaceholderGeneration)
             return;
         root.launchPlaceholderRevealed = true;
         if (typeof NiriService !== "undefined")
@@ -461,6 +494,17 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
             return false;
         root.launchPlaceholderRequestedAt = 0;
 
+        const appId = LaunchPlaceholder.normalizeAppId(desktopEntry.id || desktopEntry.execString);
+        const aliases = LaunchPlaceholder.launchAliases(desktopEntry);
+        // An app whose window is already in front answers the launch by raising
+        // it; no new toplevel is coming, so a card would only sit on the icon.
+        if (LaunchPlaceholder.findExistingLaunchWindow(NiriService.windows, appId, aliases))
+            return false;
+
+        if (root.launchPlaceholderActive && !root.launchPlaceholderRevealed)
+            root._releaseLaunchWindow();
+        root._launchExpires = Date.now() + 30000;
+
         // Reset every geometry field before flipping active; otherwise the
         // surface sees the previous launch's target on the active change and
         // animates the old large card back down to the icon.
@@ -469,9 +513,8 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
         root.launchPlaceholderWindowId = -1;
         root.launchPlaceholderRevealed = false;
         root._launchPlaceholderExact = false;
-        root._launchPlaceholderPendingTarget = null;
-        launchPlaceholderApplyTimer.stop();
-        root.launchPlaceholderAppId = _normalizeLaunchAppId(desktopEntry.id || desktopEntry.execString || "");
+        root.launchPlaceholderAppId = appId;
+        root.launchPlaceholderAliases = aliases;
         root.launchPlaceholderTitle = desktopEntry.name || root.launchPlaceholderAppId;
         root.launchPlaceholderIcon = Paths.getAppIcon(desktopEntry.id || root.launchPlaceholderAppId, desktopEntry) || "";
         root.launchPlaceholderOriginX = gx;
@@ -479,11 +522,15 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
         root.launchPlaceholderIconSize = (hasRequested && root.launchPlaceholderRequestedIconSize > 0)
             ? root.launchPlaceholderRequestedIconSize : 48;
         root.launchPlaceholderStartScreen = screen.name;
-        root.launchPlaceholderHintFile = "";
         root.launchPlaceholderTargetScreen = "";
         root._launchPlaceholderBaseline = NiriService.windows.map(w => w.id);
-        root._launchPlaceholderStartedAt = Date.now();
+        // A new tap replaces a card that is still on screen: the generation
+        // makes the card restart from this icon and stops the previous
+        // launch's late finish from cancelling it.
+        root.launchPlaceholderGeneration = root.launchPlaceholderGeneration + 1;
         launchPlaceholderTimer.restart();
+        launchPlaceholderNoWindowTimer.restart();
+        launchPlaceholderDismissTimer.stop();
         root.launchPlaceholderActive = true;
         return true;
     }
@@ -498,29 +545,7 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
         // niri matches these against the client's app_id. Wrapper scripts (wechat,
         // steam, flatpak-adjacent launchers) often report a different id than the
         // desktop file, so seed every plausible spelling.
-        const aliases = [];
-        const addAlias = value => {
-            const candidate = String(value || "").trim();
-            if (!candidate)
-                return;
-            const lower = candidate.toLowerCase();
-            if (!aliases.some(existing => existing.toLowerCase() === lower))
-                aliases.push(candidate);
-        };
-        const cmd0 = desktopEntry.command && desktopEntry.command.length > 0 ? String(desktopEntry.command[0]) : "";
-        const cmdBase = cmd0 ? cmd0.split("/").pop() : "";
-        addAlias(appId);
-        addAlias(String(appId).replace(/\.desktop$/, ""));
-        addAlias(desktopEntry.startupWMClass);
-        addAlias(cmdBase);
-        addAlias(cmd0);
-        addAlias(desktopEntry.exec);
-        addAlias(desktopEntry.execString);
-        for (const arg of (desktopEntry.command || [])) {
-            const text = String(arg || "");
-            if (text.indexOf("/") > 0)
-                addAlias(text.split("/").pop());
-        }
+        const aliases = shellPlaceholder ? root.launchPlaceholderAliases : LaunchPlaceholder.launchAliases(desktopEntry);
         const payload = {
             app_id: appId,
             aliases: aliases,
@@ -563,8 +588,6 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
         const hintY = placeholderStarted ? root.launchPlaceholderOriginY : gy;
         const hintIconSize = placeholderStarted ? root.launchPlaceholderIconSize : iconSize;
         const launchHint = _launchHintData(desktopEntry, hintX, hintY, hintIconSize, placeholderStarted);
-        if (placeholderStarted)
-            root.launchPlaceholderHintFile = launchHint?.file || "";
         if (envOut) {
             if (placeholderStarted)
                 envOut["DMS_LAUNCH_PLACEHOLDER"] = "1";
@@ -600,119 +623,151 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
         root.launchPlaceholderTargetWidth = data.tile_size[0];
         root.launchPlaceholderTargetHeight = data.tile_size[1];
         root.launchPlaceholderHasTarget = true;
-        launchPlaceholderNoWindowTimer.stop();
+        if (exact)
+            launchPlaceholderNoWindowTimer.stop();
+        launchPlaceholderDismissTimer.stop();
     }
 
-    function _applyLaunchPlaceholderTarget() {
-        const pending = root._launchPlaceholderPendingTarget;
-        if (!pending || !root.launchPlaceholderActive || root.launchPlaceholderHasTarget)
+    function _windowById(id) {
+        for (let i = 0; i < NiriService.windows.length; i++) {
+            if (NiriService.windows[i].id === id)
+                return NiriService.windows[i];
+        }
+        return null;
+    }
+
+    // niri omits tile_pos_in_workspace_view until the tile is inside the
+    // workspace view, so a mapped window can arrive without a rect. Wait for
+    // WindowLayoutsChanged instead of dropping the card on the floor.
+    function _applyLaunchPlaceholderWindowTarget() {
+        // Still run when a predicted WindowPending rect is already applied:
+        // the mapped geometry refines it once (_queue enforces the once).
+        if (!root.launchPlaceholderActive || root.launchPlaceholderWindowId < 0)
             return;
-        const data = pending.data;
-        root.launchPlaceholderTargetScreen = data.output || root.launchPlaceholderStartScreen;
-        root.launchPlaceholderTargetX = data.tile_pos[0];
-        root.launchPlaceholderTargetY = data.tile_pos[1];
-        root.launchPlaceholderTargetWidth = data.tile_size[0];
-        root.launchPlaceholderTargetHeight = data.tile_size[1];
-        root.launchPlaceholderHasTarget = true;
+        const window = _windowById(root.launchPlaceholderWindowId);
+        if (!window) {
+            root.dismissLaunchPlaceholder();
+            return;
+        }
+        const target = LaunchPlaceholder.windowTargetRect(window, NiriService.workspaces);
+        if (!target)
+            return;
+        root._queueLaunchPlaceholderTarget(target, true);
     }
 
     function _matchLaunchPlaceholderPending(data) {
-        if (!root.launchPlaceholderActive || root.launchPlaceholderContentReady)
+        if (!root.launchPlaceholderActive || root.launchPlaceholderContentReady || root.launchPlaceholderHasTarget)
             return;
-        const pendingId = _normalizeLaunchAppId(data.app_id || "");
-        const wanted = root.launchPlaceholderAppId;
-        if (pendingId && wanted
-            && pendingId !== wanted
-            && !pendingId.includes(wanted)
-            && !wanted.includes(pendingId))
+        if (!data || !data.tile_pos || !data.tile_size)
+            return;
+        // WindowPending carries the client's app id; an empty one is the only
+        // case niri itself lets fall back to the newest hint.
+        if (data.app_id && !LaunchPlaceholder.matchesAliases(data.app_id, root.launchPlaceholderAppId, root.launchPlaceholderAliases))
             return;
         root._queueLaunchPlaceholderTarget(data, false);
     }
 
+    function _matchLaunchPlaceholderFocus(windowId) {
+        if (!root.launchPlaceholderActive || root.launchPlaceholderHasTarget
+            || windowId === null || windowId === undefined)
+            return;
+        // A single-instance app answers the launch by focusing its window;
+        // niri never reports a new toplevel in that case.
+        const window = _windowById(windowId);
+        if (!window || !LaunchPlaceholder.matchesAliases(window.app_id, root.launchPlaceholderAppId, root.launchPlaceholderAliases))
+            return;
+        const target = LaunchPlaceholder.windowTargetRect(window, NiriService.workspaces);
+        if (!target)
+            return;
+        root.launchPlaceholderWindowId = window.id;
+        root.launchPlaceholderContentReady = true;
+        root._queueLaunchPlaceholderTarget(target, true);
+    }
 
     function _matchLaunchPlaceholderWindow() {
         if (!root.launchPlaceholderActive)
             return;
-        // WindowPending carries geometry but no id; once the mapped event
-        // arrives, remember the real id so the reveal names it explicitly.
+        // Already know the window: a predicted WindowPending rect may be
+        // applied, and the mapped geometry refines it once.
         if (root.launchPlaceholderContentReady) {
-            if (root.launchPlaceholderWindowId >= 0)
-                return;
-            const baseline = root._launchPlaceholderBaseline;
-            for (let i = 0; i < NiriService.windows.length; i++) {
-                const w = NiriService.windows[i];
-                if (baseline.indexOf(w.id) >= 0)
-                    continue;
-                const id = _normalizeLaunchAppId(w.app_id);
-                const wantedId = root.launchPlaceholderAppId;
-                if (id === wantedId || (id && wantedId && (id.indexOf(wantedId) >= 0 || wantedId.indexOf(id) >= 0))) {
-                    root.launchPlaceholderWindowId = w.id;
-                    return;
-                }
-            }
+            root._applyLaunchPlaceholderWindowTarget();
             return;
         }
-        const wanted = root.launchPlaceholderAppId;
-        let match = null;
-        for (let i = 0; i < NiriService.windows.length; i++) {
-            const w = NiriService.windows[i];
-            if (root._launchPlaceholderBaseline.indexOf(w.id) >= 0)
-                continue;
-            const id = _normalizeLaunchAppId(w.app_id);
-            if (id === wanted || (id && wanted && (id.indexOf(wanted) >= 0 || wanted.indexOf(id) >= 0))) {
-                match = w;
-                break;
-            }
-        }
-        if (!match) {
-            for (let i = 0; i < NiriService.windows.length; i++) {
-                if (root._launchPlaceholderBaseline.indexOf(NiriService.windows[i].id) < 0) {
-                    match = NiriService.windows[i];
-                    break;
-                }
-            }
-        }
+        const match = LaunchPlaceholder.findNewLaunchWindow(NiriService.windows, root._launchPlaceholderBaseline,
+            root.launchPlaceholderAppId, root.launchPlaceholderAliases);
         if (!match)
             return;
-
         root.launchPlaceholderWindowId = match.id;
+        root.launchPlaceholderContentReady = true;
+        root._applyLaunchPlaceholderWindowTarget();
+    }
 
-        const ws = NiriService.workspaces[match.workspace_id];
-        const layout = match.layout || {};
-        const pos = layout.tile_pos_in_workspace_view;
-        const size = layout.tile_size || layout.window_size;
-        if (!pos || !size) {
-            finishLaunchPlaceholder();
+    // Nothing new was reported: niri could not match the launch hint, or the app
+    // answered by raising a window it already had. Keep the card for the
+    // single-instance case and fade it out otherwise.
+    function _onLaunchPlaceholderStalled() {
+        if (!root.launchPlaceholderActive || root._launchPlaceholderExact)
+            return;
+        // The window mapped but niri still has no rect for it (tile outside the
+        // workspace view), so the card has nowhere to fly yet.
+        if (root.launchPlaceholderContentReady) {
+            root._applyLaunchPlaceholderWindowTarget();
+            if (!root._launchPlaceholderExact)
+                root.dismissLaunchPlaceholder();
             return;
         }
-
+        const match = LaunchPlaceholder.findExistingLaunchWindow(NiriService.windows,
+            root.launchPlaceholderAppId, root.launchPlaceholderAliases);
+        const target = match ? LaunchPlaceholder.windowTargetRect(match, NiriService.workspaces) : null;
+        if (!target) {
+            root.dismissLaunchPlaceholder();
+            return;
+        }
+        root.launchPlaceholderWindowId = match.id;
         root.launchPlaceholderContentReady = true;
-        root._queueLaunchPlaceholderTarget({
-            "output": ws?.output || root.launchPlaceholderStartScreen,
-            "tile_pos": pos,
-            "tile_size": size
-        }, true);
+        root._queueLaunchPlaceholderTarget(target, true);
+    }
+
+    function _onLaunchPlaceholderWindowMapped(window) {
+        if (root.launchPlaceholderActive)
+            root._matchLaunchPlaceholderWindow();
+        if (window.id !== root.launchPlaceholderWindowId && root._lateLaunchMaps.length
+            && LaunchPlaceholder.takeLateMap(root._lateLaunchMaps, window.app_id, Date.now()))
+            NiriService.requestFinishLaunchPlaceholder(window.id);
+    }
+
+    function _onLaunchPlaceholderLayoutsChanged() {
+        if (root.launchPlaceholderActive && root.launchPlaceholderContentReady)
+            root._applyLaunchPlaceholderWindowTarget();
+    }
+
+    function _onLaunchPlaceholderWindowClosed(id) {
+        if (!root.launchPlaceholderActive || id !== root.launchPlaceholderWindowId)
+            return;
+        // The window this card was morphing into is gone.
+        root.launchPlaceholderWindowId = -1;
+        root.dismissLaunchPlaceholder();
     }
 
     Timer {
         id: launchPlaceholderNoWindowTimer
-        interval: 4000
-        onTriggered: {
-            if (root.launchPlaceholderActive && !root.launchPlaceholderHasTarget && !root.launchPlaceholderContentReady)
-                root.finishLaunchPlaceholder();
-        }
+        // Long enough for the initial configure of a warm start, short enough
+        // that a launch which never reports a window does not look stuck.
+        interval: 2000
+        onTriggered: root._onLaunchPlaceholderStalled()
     }
 
     Timer {
         id: launchPlaceholderTimer
         interval: 12000
-        onTriggered: root.finishLaunchPlaceholder()
+        onTriggered: root.dismissLaunchPlaceholder()
     }
 
     Timer {
-        id: launchPlaceholderApplyTimer
-        interval: 100
-        onTriggered: root._applyLaunchPlaceholderTarget()
+        id: launchPlaceholderDismissTimer
+        // Longer than the card's fade so the card normally finishes itself.
+        interval: 240
+        onTriggered: root.finishLaunchPlaceholder(root._launchPlaceholderDismissGeneration)
     }
 
     Connections {
