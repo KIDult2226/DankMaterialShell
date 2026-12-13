@@ -258,57 +258,43 @@ func vkBackendCallLocked(method string, args ...any) error {
 	return nil
 }
 
-// VKSelectCandidate selects the candidate at a global index. Kimpanel is
-// preferred because it works with any fcitx UI; the VirtualKeyboard backend is
-// the fallback for a session that runs that UI.
+// VKSelectCandidate takes a page-relative index for Kimpanel and a global
+// index for the Fcitx virtual keyboard backend.
 func VKSelectCandidate(index int32) error {
 	vkMu.Lock()
-	active := vkActive
-	kim := kimOwned
-	vkMu.Unlock()
-	if !active {
+	defer vkMu.Unlock()
+	if !vkActive {
 		return fmt.Errorf("virtual keyboard is not active")
 	}
-	if kim {
-		return kimSelectCandidate(index)
+	if p := activeKim; p != nil {
+		if index < 0 || int(index) >= len(vkState.Candidates) {
+			return fmt.Errorf("candidate %d outside current page", index)
+		}
+		return p.conn.Emit(kimPath, kimIface+".SelectCandidate", index+p.offset)
 	}
-	vkMu.Lock()
-	defer vkMu.Unlock()
 	return vkBackendCallLocked("SelectCandidate", index)
 }
 
 // VKPrevPage pages the candidate list back.
 func VKPrevPage() error {
-	vkMu.Lock()
-	active := vkActive
-	kim := kimOwned
-	vkMu.Unlock()
-	if !active {
-		return fmt.Errorf("virtual keyboard is not active")
-	}
-	if kim {
-		return kimPrevPage()
-	}
-	vkMu.Lock()
-	defer vkMu.Unlock()
-	return vkBackendCallLocked("PrevPage")
+	return vkPage("LookupTablePageUp", "PrevPage")
 }
 
 // VKNextPage pages the candidate list forward.
 func VKNextPage() error {
-	vkMu.Lock()
-	active := vkActive
-	kim := kimOwned
-	vkMu.Unlock()
-	if !active {
-		return fmt.Errorf("virtual keyboard is not active")
-	}
-	if kim {
-		return kimNextPage()
-	}
+	return vkPage("LookupTablePageDown", "NextPage")
+}
+
+func vkPage(signal, method string) error {
 	vkMu.Lock()
 	defer vkMu.Unlock()
-	return vkBackendCallLocked("NextPage")
+	if !vkActive {
+		return fmt.Errorf("virtual keyboard is not active")
+	}
+	if p := activeKim; p != nil {
+		return p.conn.Emit(kimPath, kimIface+"."+signal)
+	}
+	return vkBackendCallLocked(method)
 }
 
 // VKProcessKey forwards one key event to fcitx's own virtual-keyboard backend.

@@ -8,13 +8,8 @@ import (
 	"github.com/duxlabs-dev/dux-shell/core/internal/log"
 )
 
-// Kimpanel panel side of fcitx5 (src/ui/kimpanel/kimpanel.cpp, 5.1.24).
-//
-// fcitx owns org.kde.kimpanel.inputmethod and calls the panel's methods at
-// org.kde.impanel /org/kde/impanel while a panel owns that name. Holding the
-// name makes fcitx treat us as its candidate UI, which is what lets the
-// on-screen keyboard render candidates without touching the user's fcitx
-// configuration: releasing the name hands everything back to classicui.
+// Fcitx emits status and preedit signals on /kimpanel and calls SetLookupTable
+// on the panel. Selection and paging are signals from the panel, not RPCs.
 const (
 	kimName      = "org.kde.impanel"
 	kimPath      = "/org/kde/impanel"
@@ -24,240 +19,148 @@ const (
 	kimFcitxPath = "/kimpanel"
 )
 
-var (
-	kimOwned        bool
-	kimPreeditShown bool
-	kimLookupShown  bool
-	kimAuxVisible   bool
-	kimAuxText      string
-	// kimCandidateOffset is 1 while the candidate table's first row is the aux
-	// (preedit) row, which fcitx adds when the aux area is non-empty.
-	kimCandidateOffset int32
-)
+// One connection per open panel. Closing it drops the name, match rule and
+// exports together; late deliveries must not overwrite a newly opened panel.
+var activeKim *kimPanel // guarded by vkMu
 
-// kimPanelV1 is the legacy interface; fcitx addresses every Update*/Show*
-// method here as an ordinary method call.
-type kimPanelV1 struct{}
-
-func (p *kimPanelV1) UpdatePreeditText(text string, _ string) *dbus.Error {
-	vkMu.Lock()
-	defer vkMu.Unlock()
-	kimPreeditShown = text != ""
-	vkState.Preedit = text
-	vkState.Visible = kimPreeditShown || kimLookupShown
-	publishVK()
-	return nil
+type kimPanel struct {
+	conn   *dbus.Conn
+	offset int32
 }
 
-func (p *kimPanelV1) UpdatePreeditCaret(caret int32) *dbus.Error {
-	vkMu.Lock()
-	defer vkMu.Unlock()
-	vkState.Caret = caret
-	publishVK()
-	return nil
-}
-
-func (p *kimPanelV1) ShowPreedit(visible bool) *dbus.Error {
-	vkMu.Lock()
-	defer vkMu.Unlock()
-	kimPreeditShown = visible
-	vkState.Visible = kimPreeditShown || kimLookupShown
-	publishVK()
-	return nil
-}
-
-func (p *kimPanelV1) ShowLookupTable(visible bool) *dbus.Error {
-	vkMu.Lock()
-	defer vkMu.Unlock()
-	kimLookupShown = visible
-	vkState.Visible = kimPreeditShown || kimLookupShown
-	publishVK()
-	return nil
-}
-
-func (p *kimPanelV1) UpdateLookupTableCursor(cursor int32) *dbus.Error {
-	vkMu.Lock()
-	defer vkMu.Unlock()
-	vkState.Cursor = cursor - kimCandidateOffset
-	if vkState.Cursor < 0 {
-		vkState.Cursor = 0
+func (p *kimPanel) signal(sig *dbus.Signal) {
+	if sig.Path != kimFcitxPath || len(sig.Body) == 0 {
+		return
 	}
-	publishVK()
-	return nil
-}
-
-func (p *kimPanelV1) ShowAux(visible bool) *dbus.Error {
 	vkMu.Lock()
 	defer vkMu.Unlock()
-	kimAuxVisible = visible
-	vkState.Visible = kimPreeditShown || kimLookupShown || visible
-	publishVK()
-	return nil
-}
-
-func (p *kimPanelV1) UpdateAux(text string, _ string) *dbus.Error {
-	vkMu.Lock()
-	defer vkMu.Unlock()
-	kimAuxText = text
-	publishVK()
-	return nil
-}
-
-func (p *kimPanelV1) Enable(active bool) *dbus.Error {
-	vkMu.Lock()
-	defer vkMu.Unlock()
-	if !active {
-		vkState.IM = ""
+	if activeKim != p {
+		return
 	}
-	publishVK()
-	return nil
-}
-
-// UpdateProperty carries status entries like "/Fcitx/im:pinyin:Pinyin::".
-func (p *kimPanelV1) UpdateProperty(property string) *dbus.Error {
-	vkMu.Lock()
-	defer vkMu.Unlock()
-	const prefix = "/Fcitx/im:"
-	if strings.HasPrefix(property, prefix) {
-		rest := property[len(prefix):]
-		if idx := strings.IndexByte(rest, ':'); idx > 0 {
-			vkState.IM = rest[:idx]
+	switch sig.Name {
+	case kimFcitxName + ".UpdateProperty":
+		property, _ := sig.Body[0].(string)
+		status, ok := strings.CutPrefix(property, "/Fcitx/im:")
+		if !ok {
+			return
 		}
+		name, _, _ := strings.Cut(status, ":")
+		if _, label, found := strings.Cut(status, ":menu,label="); found && label != "" {
+			name = label
+		}
+		if vkState.IM == name {
+			return
+		}
+		vkState.IM = name
+	case kimFcitxName + ".UpdatePreeditText":
+		text, ok := sig.Body[0].(string)
+		if !ok || vkState.Preedit == text {
+			return
+		}
+		vkState.Preedit = text
+	case kimFcitxName + ".UpdatePreeditCaret":
+		caret, ok := sig.Body[0].(int32)
+		if !ok || vkState.Caret == caret {
+			return
+		}
+		vkState.Caret = caret
+	case kimFcitxName + ".ShowPreedit":
+		if sig.Body[0] != false || (vkState.Preedit == "" && vkState.Caret == 0) {
+			return
+		}
+		vkState.Preedit, vkState.Caret = "", 0
+	case kimFcitxName + ".ShowLookupTable":
+		// Focus loss can hide the table without sending an empty replacement.
+		if sig.Body[0] != false || len(vkState.Candidates) == 0 {
+			return
+		}
+		p.setTable(nil, nil, false, false, 0)
+	default:
+		return
 	}
+	vkState.Visible = vkState.Preedit != "" || len(vkState.Candidates) != 0
 	publishVK()
-	return nil
 }
 
-func (p *kimPanelV1) RegisterProperties(_ []string) *dbus.Error { return nil }
-func (p *kimPanelV1) RemoveProperty(_ string) *dbus.Error       { return nil }
-func (p *kimPanelV1) ExecDialog(_ string) *dbus.Error           { return nil }
-func (p *kimPanelV1) ExecMenu(_ []string) *dbus.Error           { return nil }
-func (p *kimPanelV1) UpdateSpotLocation(_, _ int32) *dbus.Error { return nil }
-func (p *kimPanelV1) UpdateScreen(_ int32) *dbus.Error          { return nil }
+func (p *kimPanel) setTable(labels, texts []string, prev, next bool, cursor int32) {
+	// The optional aux-down header is unnumbered. UpdateAux is a different
+	// (aux-up) string. Do not drop the first item of an unlabelled list.
+	p.offset = 0
+	if len(labels) == len(texts) && len(labels) > 1 && labels[0] == "" && labels[1] != "" {
+		texts = texts[1:]
+		p.offset = 1
+	}
+	if texts == nil {
+		texts = []string{}
+	}
+	vkState.Candidates = texts
+	vkState.HasPrev, vkState.HasNext = prev, next
+	vkState.Cursor = max(0, cursor-p.offset)
+}
 
-// kimPanelV2 carries the structured candidate table.
-type kimPanelV2 struct{}
-
-// SetLookupTable receives three parallel arrays (labels, texts, attributes),
-// paging flags, the cursor index and the layout hint.
-func (p *kimPanelV2) SetLookupTable(labels []string, texts []string, attrs []string, hasPrev bool, hasNext bool, cursor int32, layout int32) *dbus.Error {
-	_ = labels
-	_ = attrs
-	_ = layout
-
+func (p *kimPanel) SetLookupTable(labels, texts, _ []string, prev, next bool, cursor, _ int32) *dbus.Error {
 	vkMu.Lock()
 	defer vkMu.Unlock()
-
-	candidates := texts
-	offset := int32(0)
-	// fcitx prepends the aux (preedit) row when it is non-empty and offsets the
-	// cursor accordingly; strip it so indexes match what the UI shows.
-	if kimAuxText != "" && len(texts) > 0 && texts[0] == kimAuxText {
-		candidates = texts[1:]
-		offset = 1
+	if activeKim == p {
+		p.setTable(labels, texts, prev, next, cursor)
+		vkState.Visible = vkState.Preedit != "" || len(vkState.Candidates) != 0
+		publishVK()
 	}
-	kimCandidateOffset = offset
-
-	copied := append([]string(nil), candidates...)
-	vkState.Candidates = copied
-	vkState.HasPrev = hasPrev
-	vkState.HasNext = hasNext
-	vkState.Cursor = cursor - offset
-	if vkState.Cursor < 0 {
-		vkState.Cursor = 0
-	}
-	vkState.Visible = kimPreeditShown || kimLookupShown || len(copied) > 0
-	publishVK()
 	return nil
 }
 
-func (p *kimPanelV2) SetSpotRect(_, _, _, _ int32) *dbus.Error { return nil }
-func (p *kimPanelV2) SetRelativeSpotRect(_, _, _, _ int32) *dbus.Error {
+func (p *kimPanel) SetSpotRect(_, _, _, _ int32) *dbus.Error { return nil }
+func (p *kimPanel) SetRelativeSpotRect(_, _, _, _ int32) *dbus.Error {
 	return nil
 }
-func (p *kimPanelV2) SetRelativeSpotRectV2(_, _, _, _ int32, _ float64) *dbus.Error {
+func (p *kimPanel) SetRelativeSpotRectV2(_, _, _, _ int32, _ float64) *dbus.Error {
 	return nil
 }
 
-var (
-	kimV1 = &kimPanelV1{}
-	kimV2 = &kimPanelV2{}
-)
-
-// kimActivateLocked claims the panel name and announces the panel. Caller
-// holds vkMu.
 func kimActivateLocked() {
-	if vkConn == nil || kimOwned {
-		return
-	}
-	if err := vkConn.Export(kimV1, dbus.ObjectPath(kimPath), kimIface); err != nil {
-		log.Warnf("kimpanel: export v1: %v", err)
-		return
-	}
-	if err := vkConn.Export(kimV2, dbus.ObjectPath(kimPath), kimIface2); err != nil {
-		log.Warnf("kimpanel: export v2: %v", err)
-		return
-	}
-
-	reply, err := vkConn.RequestName(kimName, dbus.NameFlagDoNotQueue)
+	conn, err := dbus.ConnectSessionBus(dbus.WithSignalHandler(dbus.NewSequentialSignalHandler()))
 	if err != nil {
-		log.Warnf("kimpanel: request %s: %v", kimName, err)
+		log.Warnf("kimpanel: session bus: %v", err)
 		return
 	}
-	if reply != dbus.RequestNameReplyPrimaryOwner && reply != dbus.RequestNameReplyAlreadyOwner {
-		log.Warnf("kimpanel: %s owned by another process (%d)", kimName, reply)
+	p := &kimPanel{conn: conn}
+	defer func() {
+		if activeKim != p {
+			_ = conn.Close()
+		}
+	}()
+	if err := conn.Export(p, kimPath, kimIface2); err != nil {
+		log.Warnf("kimpanel: export: %v", err)
 		return
 	}
-	kimOwned = true
-
-	// Announce the panel so fcitx registers properties and starts pushing UI
-	// updates. Failures are harmless (older fcitx builds).
-	_ = kimSend("PanelCreated")
-	_ = kimSend2("PanelCreated2")
+	if err := conn.AddMatchSignal(dbus.WithMatchSender(kimFcitxName), dbus.WithMatchObjectPath(kimFcitxPath), dbus.WithMatchInterface(kimFcitxName)); err != nil {
+		log.Warnf("kimpanel: subscribe: %v", err)
+		return
+	}
+	signals := make(chan *dbus.Signal, 16)
+	conn.Signal(signals)
+	reply, err := conn.RequestName(kimName, dbus.NameFlagDoNotQueue)
+	if err != nil || reply != dbus.RequestNameReplyPrimaryOwner {
+		log.Warnf("kimpanel: request %s: %d, %v", kimName, reply, err)
+		return
+	}
+	activeKim = p
+	go func() {
+		for sig := range signals {
+			p.signal(sig)
+		}
+	}()
+	if err := conn.Emit(kimPath, kimIface+".PanelCreated"); err != nil {
+		log.Warnf("kimpanel: announce: %v", err)
+	}
+	if err := conn.Emit(kimPath, kimIface2+".PanelCreated2"); err != nil {
+		log.Warnf("kimpanel: announce v2: %v", err)
+	}
 }
 
-// kimDeactivateLocked releases the name; classicui takes the candidates back
-// immediately. Caller holds vkMu.
 func kimDeactivateLocked() {
-	kimPreeditShown = false
-	kimLookupShown = false
-	kimAuxVisible = false
-	kimAuxText = ""
-	kimCandidateOffset = 0
-
-	if vkConn != nil && kimOwned {
-		_, _ = vkConn.ReleaseName(kimName)
+	if activeKim != nil {
+		_ = activeKim.conn.Close()
+		activeKim = nil
 	}
-	kimOwned = false
 }
-
-func kimObject() dbus.BusObject {
-	return vkConn.Object(kimFcitxName, dbus.ObjectPath(kimFcitxPath))
-}
-
-func kimSend(member string, args ...any) error {
-	if vkConn == nil {
-		return nil
-	}
-	return kimObject().Call(kimIface+"."+member, 0, args...).Err
-}
-
-func kimSend2(member string, args ...any) error {
-	if vkConn == nil {
-		return nil
-	}
-	return kimObject().Call(kimIface2+"."+member, 0, args...).Err
-}
-
-// kimSelectCandidate selects by UI index; fcitx expects the aux offset added
-// back.
-func kimSelectCandidate(index int32) error {
-	vkMu.Lock()
-	offset := kimCandidateOffset
-	vkMu.Unlock()
-	return kimSend("SelectCandidate", index+offset)
-}
-
-func kimPrevPage() error { return kimSend("LookupTablePageUp") }
-
-func kimNextPage() error { return kimSend("LookupTablePageDown") }
