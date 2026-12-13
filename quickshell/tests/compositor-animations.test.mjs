@@ -21,6 +21,17 @@ test("the shell's default animations match the files core deploys", () => {
     }
 });
 
+test("reduced motion disables only screen rotation on compositors supporting it", () => {
+    const base = Anim.generate("niri", {});
+    for (const settings of [{ reduceMotion: true }, { motionDuration: -1 }]) {
+        assert.equal(Anim.generate("niri", settings, false), base);
+        const reduced = Anim.generate("niri", settings, true);
+        assert.match(reduced, /screen-rotation \{ off; \}/);
+        assert.equal(reduced.replace("    screen-rotation { off; }\n", ""), base);
+    }
+    assert.equal(Anim.generate("niri", { reduceMotion: false, motionDuration: 0 }, true), base);
+});
+
 test("the fragment overrides an earlier global switch and the gradient loops", () => {
     for (const preset of Anim.PRESETS) {
         assert.ok(Anim.generate("niri", { compositorAnimationPreset: preset }).includes("animations {\n    on\n    slowdown 1.0\n"), preset);
