@@ -38,20 +38,7 @@ func TestKimpanelLiveCandidates(t *testing.T) {
 		t.Skipf("active input method %q would commit plain text", im)
 	}
 
-	// fcitx only resumes its kimpanel / virtualkeyboard UI when that UI is the
-	// selected one; with classicui the addon is loaded but never owns its name,
-	// so there is no candidate stream to receive.
-	var ui string
-	if err := conn.Object("org.fcitx.Fcitx5", "/controller").
-		Call("org.fcitx.Fcitx.Controller1.CurrentUI", 0).Store(&ui); err != nil {
-		t.Skipf("current UI: %v", err)
-	}
-	if ui != "kimpanel" && ui != "virtualkeyboard" {
-		t.Skipf("fcitx UI is %q; kimpanel/virtualkeyboard must be selected for live candidates", ui)
-	}
-
 	resetVKForTest()
-	kimDeactivateLocked()
 	if err := SetVKActive(true); err != nil {
 		t.Fatalf("activate: %v", err)
 	}
