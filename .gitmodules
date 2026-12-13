@@ -1,10 +1,8 @@
 [submodule "dank-qml-common"]
 	path = dux-qml-common
-	url = file:///home/kidult226/.config/aur-local/dux-qml-common.git
-	branch = master
+	url = https://github.com/KIDult2226/dux-qml-common.git
+	branch = integration/desktop
 [submodule "dux-qt-base"]
 	path = dux-qt-base
 	url = https://github.com/duxlabs-dev/dux-qt-base.git
 	branch = master
-[submodule "dux-qml-common"]
-	url = file:///home/kidult226/.config/aur-local/dux-qml-common.git
