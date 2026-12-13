@@ -89,6 +89,25 @@ func (m *Manager) readSystemMotion() {
 	m.stateMutex.Unlock()
 }
 
+// ExpectReducedMotionPulse marks matugen's reduced-motion round trip as ours.
+// The pulse restores the original value, so a settling signal that ends on the
+// recorded value must not surface as an outside change.
+func (m *Manager) ExpectReducedMotionPulse(currentReduce bool) {
+	settlesAt := time.Now().Add(motionSettleWindow)
+
+	m.motionMu.Lock()
+	defer m.motionMu.Unlock()
+	for _, source := range motionSources {
+		known, seen := m.motionSeen[source.id()]
+		if !seen {
+			known.reduce = currentReduce
+		}
+		known.settlesAt = settlesAt
+		known.settlingSignal = nil
+		m.motionSeen[source.id()] = known
+	}
+}
+
 // SetReducedMotion writes sources the portal does not serve blind, so it works without a portal.
 func (m *Manager) SetReducedMotion(reduce bool) (ReducedMotionResult, error) {
 	m.motionMu.Lock()

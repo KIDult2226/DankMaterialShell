@@ -169,6 +169,7 @@ func InitializeFreedeskManager() error {
 
 	freedesktopManager = manager
 	matugen.SetColorSchemeEchoHook(manager.ExpectColorSchemeEcho)
+	matugen.SetMotionPulseHook(manager.ExpectReducedMotionPulse)
 
 	log.Info("Freedesktop manager initialized")
 	return nil

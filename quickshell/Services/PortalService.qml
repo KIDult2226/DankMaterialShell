@@ -31,6 +31,11 @@ Singleton {
     property int reducedMotionRevision: -1
     readonly property bool shellReducedMotion: SettingsData.reduceMotion
     readonly property bool reducedMotionSyncReady: freedeskAvailable && SettingsData._hasLoaded
+    // The theme refresh pulses reduced-motion through gsettings, so only a value
+    // that outlives the pulse is taken as a system preference change.
+    property bool reducedMotionPending: false
+    property bool reducedMotionPendingValue: false
+    readonly property int reducedMotionSettleInterval: 500
 
     onShellReducedMotionChanged: pushReducedMotion()
     onReducedMotionSyncReadyChanged: pushReducedMotion()
@@ -188,10 +193,31 @@ Singleton {
             return;
         reducedMotionRevision = settings.reducedMotionRevision;
         const reduce = settings.reducedMotion === true;
-        if (reduce === shellReducedMotion)
+        if (reduce === shellReducedMotion) {
+            reducedMotionPending = false;
+            reducedMotionSettleTimer.stop();
             return;
-        if (!SettingsData.set("reduceMotion", reduce))
+        }
+        reducedMotionPendingValue = reduce;
+        reducedMotionPending = true;
+        reducedMotionSettleTimer.restart();
+    }
+
+    function applyPendingReducedMotion() {
+        if (!reducedMotionPending)
+            return;
+        reducedMotionPending = false;
+        if (reducedMotionPendingValue === shellReducedMotion)
+            return;
+        if (!SettingsData.set("reduceMotion", reducedMotionPendingValue))
             pushReducedMotion();
+    }
+
+    Timer {
+        id: reducedMotionSettleTimer
+
+        interval: root.reducedMotionSettleInterval
+        onTriggered: root.applyPendingReducedMotion()
     }
 
     // Pushes and getState replies can arrive in any order; the core bumps the revision only for outside changes.
