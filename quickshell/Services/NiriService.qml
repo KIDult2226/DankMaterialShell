@@ -52,6 +52,12 @@ Singleton {
     // Interactive window move progress, so shells can highlight drop zones.
     signal interactiveMove(var payload)
 
+    // Editor focus is independent of whether Fcitx5 already has a visible panel.
+    signal textInputActiveChanged(bool active)
+    property bool _editorActive: false
+    readonly property bool textInputBlocked: IdleService.isShellLocked || SessionService.locked
+    onTextInputBlockedChanged: if (textInputBlocked) root.updateTextInput(false)
+
     property var casts: []
     property bool hasCasts: casts.length > 0
     property bool hasActiveCast: casts.some(c => c.is_active)
@@ -331,6 +337,8 @@ signal windowPending(var data)
             if (linkUp) {
                 send('"EventStream"');
                 fetchOutputs();
+            } else {
+                root.updateTextInput(false);
             }
         }
 
@@ -511,6 +519,9 @@ signal windowPending(var data)
         case 'InteractiveMove':
             root.interactiveMove(event.InteractiveMove || {});
             break;
+        case 'TextInputActiveChanged':
+            root.updateTextInput(event.TextInputActiveChanged.active);
+            break;
         case 'ConfigLoaded':
             handleConfigLoaded(event.ConfigLoaded);
             break;
@@ -542,6 +553,14 @@ signal windowPending(var data)
             handleCastStopped(event.CastStopped);
             break;
         }
+    }
+
+    function updateTextInput(active) {
+        const next = active === true && !root.textInputBlocked;
+        if (root._editorActive === next)
+            return;
+        root._editorActive = next;
+        root.textInputActiveChanged(next);
     }
 
     function updateTouchpadState(enabled, forceOsd) {

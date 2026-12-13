@@ -23,7 +23,7 @@ function service() {
     });
     context.root = context;
     // Execute the actual JS event handlers with their QML property storage mocked.
-    for (const name of ['setWorkspaces', 'updateWorkspace', 'handleWorkspacesChanged', 'handleWindowFocusChanged', 'handleWorkspaceActiveWindowChanged']) {
+    for (const name of ['handleNiriEvent', 'updateTextInput', 'setWorkspaces', 'updateWorkspace', 'handleWorkspacesChanged', 'handleWindowFocusChanged', 'handleWorkspaceActiveWindowChanged']) {
         const match = source.match(new RegExp(`    function ${name}\\([^]*?(?=\\n    function )`));
         assert.ok(match, `event handler ${name} exists`);
         vm.runInContext(match[0], context);
@@ -65,4 +65,29 @@ test('fresh workspace snapshots replace stale active-window IDs, including null'
     ] });
     assert.equal(s.workspaces[1].active_window_id, 11);
     assert.equal(s.workspaces[2].active_window_id, null);
+});
+
+test('only fresh unlocked text input activation can request the on-screen keyboard', () => {
+    const s = service();
+    const requests = [];
+    s._editorActive = false;
+    s.textInputBlocked = false;
+    s.textInputActiveChanged = active => requests.push(active);
+    const editor = active => s.handleNiriEvent({ TextInputActiveChanged: { active } });
+
+    s.handleNiriEvent({ WindowFocusChanged: { id: 11 } });
+    editor(false);
+    assert.deepEqual(requests, []);
+    editor(true);
+    editor(true);
+    assert.deepEqual(requests, [true]);
+    s.updateTextInput(false); // stream lost
+    editor(false);
+    s.textInputBlocked = true;
+    editor(true);
+    s.textInputBlocked = false;
+    assert.deepEqual(requests, [true, false]);
+    editor(true);
+    editor(false);
+    assert.deepEqual(requests, [true, false, true, false]);
 });
