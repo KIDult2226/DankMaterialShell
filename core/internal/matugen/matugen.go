@@ -1601,6 +1601,20 @@ func expectColorSchemeEcho(scheme string) {
 	}
 }
 
+// pulseReducedMotion writes gsettings directly, so the core has to be told the
+// round trip is ours; otherwise its portal watcher reports it as an outside change.
+var motionPulseHook func(currentReduce bool)
+
+func SetMotionPulseHook(hook func(currentReduce bool)) {
+	motionPulseHook = hook
+}
+
+func expectMotionPulse(currentReduce bool) {
+	if motionPulseHook != nil {
+		motionPulseHook(currentReduce)
+	}
+}
+
 // The color-scheme round trip is the only mechanism that makes running GTK4
 // apps reload ~/.config/gtk-4.0 CSS (a gtk-theme flip does not). But apps
 // following the portal color-scheme (Chromium) can drop the restore signal
@@ -1614,8 +1628,10 @@ func pulseReducedMotion() {
 		return
 	}
 	current := strings.Trim(output, "'")
+	currentReduce := current == "reduce"
+	expectMotionPulse(currentReduce)
 	toggle := "reduce"
-	if current == "reduce" {
+	if currentReduce {
 		toggle = "no-preference"
 	}
 	if err := utils.GsettingsSet(schema, key, toggle); err != nil {
