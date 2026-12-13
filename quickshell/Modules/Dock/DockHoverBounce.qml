@@ -9,38 +9,16 @@ QtObject {
     property bool barHosted: false
     property int position: SettingsData.Position.Bottom
     property real distance: 40
-    property real offset: 0
+    property real offset: enabled && hovered && !suppressed ? direction * distance * 0.2 : 0
     readonly property bool enabled: !barHosted
     readonly property real direction: position === SettingsData.Position.Top || position === SettingsData.Position.Left ? 1 : -1
 
-    onHoveredChanged: {
-        if (!enabled || suppressed)
-            return;
-        if (!hovered) {
-            bounce.stop();
-            exit.restart();
-            return;
+    Behavior on offset {
+        enabled: !Theme.reduceMotion && !Theme.motionOff
+        NumberAnimation {
+            duration: Theme.expressiveDurations.expressiveFastSpatial
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: Theme.expressiveCurves.expressiveFastSpatial
         }
-        exit.stop();
-        if (!bounce.running)
-            bounce.restart();
-    }
-
-    readonly property NumberAnimation bounce: NumberAnimation {
-        target: root
-        property: "offset"
-        to: root.direction * root.distance * 0.2
-        duration: Theme.expressiveDurations.expressiveFastSpatial
-        easing.type: Easing.BezierSpline
-        easing.bezierCurve: Theme.expressiveCurves.expressiveFastSpatial
-    }
-
-    readonly property NumberAnimation exit: NumberAnimation {
-        target: root
-        property: "offset"
-        to: 0
-        duration: Theme.expressiveDurations.expressiveFastSpatial
-        easing.type: Easing.BezierSpline
-        easing.bezierCurve: Theme.expressiveCurves.expressiveFastSpatial
     }
 }
