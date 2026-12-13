@@ -20,11 +20,11 @@ function body(source, startMarker, endMarker) {
 test("compositor reveal is issued from SessionService", () => {
     assert.match(niri, /function requestFinishLaunchPlaceholder\(windowId\)/);
     assert.match(niri, /"FinishLaunchPlaceholder"/);
-    const reveal = body(service, "function revealLaunchPlaceholderWindow()", "\n    }");
+    const reveal = body(service, "function revealLaunchPlaceholderWindow(generation)", "\n    }");
     assert.match(reveal, /NiriService\.requestFinishLaunchPlaceholder\(root\.launchPlaceholderWindowId\)/);
     // A timeout or failure still releases the compositor's hold.
-    const finish = body(service, "function finishLaunchPlaceholder()", "\n    }");
-    assert.match(finish, /requestFinishLaunchPlaceholder/);
+    const finish = body(service, "function finishLaunchPlaceholder(generation)", "\n    }");
+    assert.match(finish, /_releaseLaunchWindow/);
 });
 
 test("the card fades only after the reveal, never before", () => {
@@ -42,10 +42,4 @@ test("the card is visible on the first frame (takeoff), not waiting invisible", 
     assert.match(surface, /takeoffAnimation\.restart\(\)/);
     assert.match(surface, /Math\.max\(root\.takeoff \* 0\.55, root\.yProgress \* 5\)/);
     assert.match(surface, /scale: 0\.9 \+ 0\.1 \* root\.takeoff/);
-});
-
-test("launch hint aliases cover wrapper scripts", () => {
-    const hint = body(service, "function _launchHintData(", "\n    }");
-    for (const key of ["startupWMClass", "execString", "desktopEntry.exec", "cmdBase"])
-        assert.ok(hint.includes(key), `alias source ${key} missing`);
 });

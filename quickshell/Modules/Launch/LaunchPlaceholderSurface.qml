@@ -12,7 +12,7 @@ import "../../Common/AospCurves.js" as Aosp
 PanelWindow {
     id: root
 
-    visible: SessionService.launchPlaceholderActive
+    visible: SessionService.launchPlaceholderActive && onLaunchScreen
     color: "transparent"
     anchors {
         top: true
@@ -85,19 +85,39 @@ PanelWindow {
         * Aosp.decelerate15(Math.min(1, progress / 0.75))
         * (1 - Math.min(1, Math.max(0, (progress - 0.72) / 0.28)))
 
+    // The launch this card is drawing. A new tap takes the card over mid-flight,
+    // so a callback from the animation it replaced must not finish the new one.
+    property int shownGeneration: 0
+
+    function arm() {
+        targetAnimation.stop();
+        takeoffAnimation.stop();
+        fadeTimer.stop();
+        fadeAnimation.stop();
+        shownGeneration = SessionService.launchPlaceholderGeneration;
+        progress = 0;
+        fading = false;
+        takeoff = 0;
+        card.opacity = 1;
+        takeoffAnimation.restart();
+        if (SessionService.launchPlaceholderHasTarget)
+            startTargetAnimation();
+    }
+
     function revealAndFade() {
         if (fading || !SessionService.launchPlaceholderActive)
             return;
-        if (!SessionService.launchPlaceholderHasTarget || progress < 0.999)
+        // WindowPending predicts a rectangle before niri can reveal the mapped window.
+        if (!SessionService.launchPlaceholderContentReady || !SessionService.launchPlaceholderHasTarget || progress < 0.999)
             return;
         fading = true;
         // The compositor reveals the real window exactly now; the card may only
         // start fading after that, never before.
-        SessionService.revealLaunchPlaceholderWindow();
+        SessionService.revealLaunchPlaceholderWindow(shownGeneration);
+        const generation = shownGeneration;
         Qt.callLater(() => {
-            if (!SessionService.launchPlaceholderActive)
-                return;
-            fadeTimer.restart();
+            if (fading && SessionService.launchPlaceholderActive && generation === SessionService.launchPlaceholderGeneration)
+                fadeTimer.restart();
         });
     }
 
@@ -117,17 +137,25 @@ PanelWindow {
         targetAnimation.restart();
     }
 
+    // The launch produced no window, or the one it produced is already gone.
+    // Fade the card out where it is instead of leaving it parked on the icon.
+    function dismiss() {
+        if (!SessionService.launchPlaceholderActive)
+            return;
+        if (motionDisabled || motionDuration <= 0) {
+            SessionService.finishLaunchPlaceholder(shownGeneration);
+            return;
+        }
+        targetAnimation.stop();
+        fadeTimer.stop();
+        fading = true;
+        fadeAnimation.duration = Math.max(60, Math.min(80, Math.round(motionDuration * 0.4)));
+        fadeAnimation.restart();
+    }
+
     onVisibleChanged: {
         if (visible) {
-            progress = 0;
-            fading = false;
-            takeoff = 0;
-            card.opacity = 1;
-            fadeTimer.stop();
-            fadeAnimation.stop();
-            takeoffAnimation.restart();
-            if (SessionService.launchPlaceholderHasTarget)
-                startTargetAnimation();
+            arm();
         } else {
             targetAnimation.stop();
             takeoffAnimation.stop();
@@ -150,13 +178,25 @@ PanelWindow {
     Connections {
         target: SessionService
 
+        function onLaunchPlaceholderGenerationChanged() {
+            // A launch that replaced the card while it was still on screen.
+            if (root.visible && SessionService.launchPlaceholderActive)
+                root.arm();
+        }
+
+        function onLaunchPlaceholderDismissSeqChanged() {
+            if (!root.onLaunchScreen)
+                return;
+            root.dismiss();
+        }
+
         function onLaunchPlaceholderHasTargetChanged() {
-            if (!SessionService.launchPlaceholderHasTarget)
+            if (!root.onLaunchScreen || !SessionService.launchPlaceholderHasTarget)
                 return;
             if (SessionService.launchPlaceholderTargetScreen
                 && SessionService.launchPlaceholderTargetScreen !== SessionService.launchPlaceholderStartScreen) {
                 // Do not fly a card between outputs. niri still opens the real window.
-                SessionService.finishLaunchPlaceholder();
+                SessionService.finishLaunchPlaceholder(root.shownGeneration);
                 return;
             }
             fadeTimer.stop();
@@ -167,7 +207,7 @@ PanelWindow {
         }
 
         function onLaunchPlaceholderContentReadyChanged() {
-            if (SessionService.launchPlaceholderContentReady
+            if (root.onLaunchScreen && SessionService.launchPlaceholderContentReady
                 && SessionService.launchPlaceholderActive
                 && SessionService.launchPlaceholderHasTarget)
                 revealAndFade();
@@ -198,7 +238,7 @@ PanelWindow {
         interval: 16
         onTriggered: {
             if (motionDisabled || motionDuration <= 0) {
-                SessionService.finishLaunchPlaceholder();
+                SessionService.finishLaunchPlaceholder(root.shownGeneration);
                 return;
             }
             fadeAnimation.duration = motionDisabled ? 1 : Math.max(60, Math.min(80, Math.round(motionDuration * 0.4)));
@@ -210,11 +250,10 @@ PanelWindow {
         id: fadeAnimation
         target: card
         property: "opacity"
-        from: 1
         to: 0
         duration: 80
         easing.type: Easing.Linear
-        onFinished: SessionService.finishLaunchPlaceholder()
+        onFinished: SessionService.finishLaunchPlaceholder(root.shownGeneration)
     }
 
     Rectangle {

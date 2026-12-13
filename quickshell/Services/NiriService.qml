@@ -494,12 +494,16 @@ signal windowPending(var data)
             break;
         case 'WindowFocusChanged':
             handleWindowFocusChanged(event.WindowFocusChanged);
+            if (typeof SessionService !== "undefined" && SessionService.launchPlaceholderActive)
+                SessionService._matchLaunchPlaceholderFocus(event.WindowFocusChanged.id);
             break;
         case 'WindowsChanged':
             handleWindowsChanged(event.WindowsChanged);
             break;
         case 'WindowClosed':
             handleWindowClosed(event.WindowClosed);
+            if (typeof SessionService !== "undefined" && SessionService.launchPlaceholderActive)
+                SessionService._onLaunchPlaceholderWindowClosed(event.WindowClosed.id);
             break;
         case 'WindowOpenedOrChanged':
             handleWindowOpenedOrChanged(event.WindowOpenedOrChanged);
@@ -511,6 +515,8 @@ signal windowPending(var data)
             break;
         case 'WindowLayoutsChanged':
             handleWindowLayoutsChanged(event.WindowLayoutsChanged);
+            if (typeof SessionService !== "undefined" && SessionService.launchPlaceholderActive)
+                SessionService._onLaunchPlaceholderLayoutsChanged();
             break;
         case 'OutputsChanged':
             handleOutputsChanged(event.OutputsChanged);
@@ -758,8 +764,8 @@ signal windowPending(var data)
         const existingIndex = windows.findIndex(w => w.id === window.id);
         if (existingIndex < 0) {
             windows = sortWindowsByLayout([...windows, window]);
-            if (typeof SessionService !== "undefined" && SessionService.launchPlaceholderActive)
-                SessionService._matchLaunchPlaceholderWindow();
+            if (typeof SessionService !== "undefined")
+                SessionService._onLaunchPlaceholderWindowMapped(window);
             return;
         }
 
