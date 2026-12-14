@@ -218,6 +218,7 @@ DPopout {
     content: Component {
         ControlCenterContent {
             host: root
+            live: root.keepContentWarm ? root.shouldBeVisible || root.isClosing : (Window.window?.visible ?? false)
         }
     }
 }

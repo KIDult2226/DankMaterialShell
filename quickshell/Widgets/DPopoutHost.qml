@@ -1610,7 +1610,9 @@ Item {
                 parent: chromeLoader.item ? chromeLoader.item.contentWrapper : contentContainer
                 anchors.fill: parent
                 sourceComponent: root.popoutHandle.content
-                active: !root._screenSwitchReset && (root._retainedContent || root._primeContent || root.shouldBeVisible || root.attached)
+                // A real open must finish any background incubation before measuring the sheet.
+                asynchronous: root.popoutHandle.keepContentWarm && !root._retainedContent && !root.shouldBeVisible && !root.attached
+                active: !root._screenSwitchReset && (root._retainedContent || root._primeContent || root.shouldBeVisible || root.attached || root.popoutHandle.keepContentWarm)
                 visible: root.attached && root._contentRenderActive
                 enabled: root.shouldBeVisible
 
