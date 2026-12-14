@@ -182,3 +182,44 @@ test("the drawer rect morph starts at the button square, not the bar edge", () =
     assert.match(host, /_fluidMotionActive = Theme\.isFluidEffect \|\| _dockOrigin !== null/);
     assert.match(host, /enabled: root\.spotlight \? \(root\._fluidMotionActive \|\| root\.dockOriginMotion\)/);
 });
+
+test("the first presented frame is the collapsed button rect", () => {
+    // A spring left running during the async content instantiation is half-way
+    // by the first presented frame; that is the measured single-frame pop.
+    const finish = host.slice(host.indexOf("function _finishShow("), host.indexOf("function show()"));
+    const snap = finish.indexOf("morph.snapTo(0)");
+    assert.ok(snap > 0, "the dock open must snap the morph to the collapsed rect");
+    assert.ok(snap < finish.indexOf("contentWindow.visible = true"), "snap before the surface is shown");
+    assert.match(finish, /if \(root\.dockOriginActive\)\s*\n\s*morph\.snapTo\(0\)/);
+});
+
+test("the dock open waits for a presented surface and a loaded grid", () => {
+    // The spring must not run during the Wayland mapping latency or while the
+    // 8x8 grid instantiates; both are what the device measured as a first frame
+    // 136 px off the button and as a stutter at peak size.
+    assert.match(host, /readonly property bool dockOpenReady: _presentedFrame && launcherContentLoader\.item !== null/);
+    const gate = host.slice(host.indexOf("onFloatingMotionVisibleChanged"), host.indexOf("onDockOpenReadyChanged"));
+    assert.match(gate, /if \(floatingMotionVisible && dockOriginActive && !dockOpenReady\)\s*\n\s*return;/);
+    assert.match(host, /onDockOpenReadyChanged:[\s\S]{0,200}?morph\.retarget\(floatingMotionVisible \? 1 : 0\)/);
+    // The flag comes from the real swap, not from a timer.
+    assert.match(host, /onFrameSwapped: if \(!root\._presentedFrame\) root\._presentedFrame = true/);
+    const reset = host.slice(host.indexOf("onSpotlightOpenChanged"), host.indexOf("onSpotlightOpenChanged") + 260);
+    assert.match(reset, /if \(!spotlightOpen\)\s*\n\s*_presentedFrame = false;/);
+    // A close (including Esc mid-open) is never held back by the open gate.
+    assert.doesNotMatch(gate, /!floatingMotionVisible/);
+});
+
+test("a dock close shrinks onto the button before the content vanishes", () => {
+    assert.match(host, /readonly property bool dockCloseSettling: dockOriginActive && isClosing && morph\.value > 0\.02/);
+    assert.match(host, /visible: root\._renderActive \|\| root\.dockCloseSettling/);
+});
+
+test("the dock open draws the panel's own square on the first frame", () => {
+    // chromeOpacity(0) is 0, so a faded chrome made the 32 px square invisible
+    // and the first panel-coloured frame was already grown (measured 2.8 %).
+    const fluid = readFileSync(new URL("../Common/FluidGeometry.js", import.meta.url), "utf8");
+    assert.match(fluid.slice(fluid.indexOf("function chromeOpacity"), fluid.indexOf("function chromeOpacity") + 120), /progress \* 4/);
+    // Background opaque for a dock open, content faded in with the growth.
+    assert.match(host, /opacity: root\.dockOriginActive \? 1 : \(root\._fluidMotionActive \? FluidGeometry\.chromeOpacity\(morph\.value\)/);
+    assert.match(host, /opacity: root\.dockOriginActive \? FluidGeometry\.chromeOpacity\(morph\.value\) : 1/);
+});
