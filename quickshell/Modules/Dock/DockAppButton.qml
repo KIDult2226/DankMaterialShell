@@ -31,12 +31,12 @@ Item {
     // enough to be read after the finger is already gone.
     property real tapDip: 0
     readonly property real pressDepth: dragging ? 0 : (touchHandler.pressed ? 1 : tapDip)
-    // One ring for both answers: the tap acknowledgement fades into the cold
-    // start pulse, so the icon never goes dark between them.
-    readonly property real acknowledgementOpacity: {
-        const waiting = root.launchWaiting && !root.dragging && root.width > 0 ? (Theme.reduceMotion ? 0.85 : root.launchWaitPulse) : 0;
-        return Math.max(tapPress, waiting);
-    }
+    // Hand off from the tap ring to a moving track until the window maps.
+    readonly property bool waitVisible: launchWaiting && !dragging && width > 0
+    // Keep the track clear of the icon's rounded corners, even on the diagonal.
+    readonly property real haloSize: actualIconSize + Theme.spacingM
+    readonly property real waitTrackOpacity: Theme.reduceMotion ? 0.85 : 0.35
+    readonly property real acknowledgementOpacity: Math.max(tapPress, waitVisible ? waitTrackOpacity : 0)
     readonly property real hoverIconScale: root.options?.enlargeOnHover && root.isHovered ? (root.options?.enlargePercentage ?? 125) / 100 : 1
     // Render-only: a 10% dip and its rebound never reach the dock layout, the
     // input region, or the launch origin (the centre does not move).
@@ -44,7 +44,6 @@ Item {
     // Stop the busy indication even if niri can still claim a slow launch.
     property bool launchPending: false
     property string launchPendingAppId: ""
-    property real launchWaitPulse: 1
     readonly property bool launchWaiting: launchPending && !launchWindowMapped
     readonly property bool launchWindowMapped: {
         if (!launchPending)
@@ -679,34 +678,6 @@ Item {
         onTriggered: root.tapPress = 0
     }
 
-    // A cold start can take seconds. Breathe slowly once the tap answer is
-    // over; no loop for reduced motion, and nothing runs while idle.
-    SequentialAnimation {
-        id: launchWaitBreath
-        running: root.launchWaiting && !root.dragging && root.width > 0 && !Theme.reduceMotion
-        loops: Animation.Infinite
-        onRunningChanged: {
-            if (!running)
-                root.launchWaitPulse = 1;
-        }
-        NumberAnimation {
-            target: root
-            property: "launchWaitPulse"
-            from: 1
-            to: 0.6
-            duration: Theme.longDuration
-            easing.type: Easing.InOutSine
-        }
-        NumberAnimation {
-            target: root
-            property: "launchWaitPulse"
-            from: 0.6
-            to: 1
-            duration: Theme.longDuration
-            easing.type: Easing.InOutSine
-        }
-    }
-
     Timer {
         id: launchWaitTimeout
         interval: Timing.timeout
@@ -760,18 +731,68 @@ Item {
 
         // Kept past the release: the pressed tint above never lasts long enough
         // to be drawn for a quick tap, and a finger has no hover to lean on
-        // while a cold start is still running. The wait pulse and the tap ring
-        // are the same shape, so they share one rect and never both fade out.
+        // while a cold start is still running. The tap ring and the wait
+        // acknowledgement are the same rect; while the launch is pending it
+        // becomes the track the chase runs on.
         Rectangle {
             anchors.centerIn: parent
-            width: (root.actualIconSize + Theme.spacingXS) * root.hoverIconScale
+            width: root.haloSize * root.hoverIconScale
             height: width
-            radius: Theme.cornerRadius
+            radius: width / 2
             color: Theme.primarySelected
             border.width: Theme.outlineWidth * 2
             border.color: Theme.primary
             visible: root.acknowledgementOpacity > 0
             opacity: Math.max(0, Math.min(1, root.acknowledgementOpacity))
+        }
+
+        Item {
+            id: waitChase
+
+            readonly property var tail: [1, 0.78, 0.58, 0.44, 0.32, 0.24]
+
+            anchors.centerIn: parent
+            width: root.haloSize * root.hoverIconScale
+            height: width
+            opacity: root.waitVisible && !Theme.reduceMotion ? 1 : 0
+            visible: opacity > 0.01
+
+            Behavior on opacity {
+                enabled: !Theme.reduceMotion
+                NumberAnimation {
+                    duration: Timing.debounceShort
+                    easing.type: Easing.OutCubic
+                }
+            }
+
+            RotationAnimation on rotation {
+                from: 0
+                to: 360
+                duration: 600
+                loops: Animation.Infinite
+                direction: RotationAnimation.Numerical
+                running: waitChase.visible
+            }
+
+            Repeater {
+                model: waitChase.visible ? waitChase.tail.length : 0
+
+                Rectangle {
+                    required property int index
+
+                    readonly property real angle: -index * 2 * Math.PI / waitChase.tail.length
+                    readonly property real orbitRadius: waitChase.width / 2
+
+                    width: Math.round(root.actualIconSize * 0.125 * (index === 0 ? 1.15 : 1))
+                    height: width
+                    radius: width / 2
+                    antialiasing: true
+                    color: Theme.primary
+                    opacity: waitChase.tail[index]
+                    x: waitChase.width / 2 + orbitRadius * Math.cos(angle) - width / 2
+                    y: waitChase.height / 2 + orbitRadius * Math.sin(angle) - height / 2
+                }
+            }
         }
 
         Item {
