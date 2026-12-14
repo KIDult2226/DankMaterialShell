@@ -31,6 +31,14 @@ TapHandler {
         return ((p.timestamp - pressedAt) | 0) >= holdMs;
     }
 
+    // Another finger already running a gesture keeps this one out, but a stale
+    // owner left behind by a destroyed delegate must not silence the press (no
+    // ink, no tap) until something else clears it.
+    function ownerBlocks() {
+        const owner = strip?.touchOwner ?? null;
+        return !!owner && owner !== touch && owner.pressed === true;
+    }
+
     function pastThreshold(p) {
         return Math.hypot(p.scenePosition.x - p.scenePressPosition.x, p.scenePosition.y - p.scenePressPosition.y) >= dragThreshold;
     }
@@ -38,7 +46,7 @@ TapHandler {
     onPressedChanged: {
         if (pressed) {
             dragArmed = false;
-            moved = !!strip?.touchOwner;
+            moved = ownerBlocks();
             if (!moved && strip)
                 strip.touchOwner = touch;
         } else if (strip?.touchOwner === touch) {

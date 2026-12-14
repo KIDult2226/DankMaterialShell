@@ -810,6 +810,9 @@ Singleton {
 
     property bool _dankLauncherV2WantsOpen: false
     property bool _dankLauncherV2WantsToggle: false
+    // Only the dock sets this, and only for the open it triggers: a keyboard,
+    // bar or IPC launch passes null so it keeps the plain centre animation.
+    property var launcherOrigin: null
     property string _dankLauncherV2PendingQuery: ""
     property string _dankLauncherV2PendingMode: ""
     property bool _dankLauncherV2TriggerUsesOverlayLayer: false
@@ -841,6 +844,7 @@ Singleton {
     }
 
     function openDankLauncherV2(triggerUsesOverlayLayer, edgeHoverManaged) {
+        launcherOrigin = null;
         if (_routeSharedLauncher("", "", false))
             return;
         _setDankLauncherV2TriggerUsesOverlayLayer(triggerUsesOverlayLayer);
@@ -855,6 +859,7 @@ Singleton {
     }
 
     function openDankLauncherV2WithQuery(query: string, triggerUsesOverlayLayer) {
+        launcherOrigin = null;
         if (_routeSharedLauncher(query, "", false))
             return;
         _setDankLauncherV2TriggerUsesOverlayLayer(triggerUsesOverlayLayer);
@@ -869,6 +874,7 @@ Singleton {
     }
 
     function openDankLauncherV2WithMode(mode: string, triggerUsesOverlayLayer) {
+        launcherOrigin = null;
         if (_routeSharedLauncher("", mode, false))
             return;
         _setDankLauncherV2TriggerUsesOverlayLayer(triggerUsesOverlayLayer);
@@ -894,7 +900,8 @@ Singleton {
         }
     }
 
-    function toggleDankLauncherV2(triggerUsesOverlayLayer) {
+    function toggleDankLauncherV2(triggerUsesOverlayLayer, origin = null) {
+        launcherOrigin = origin;
         if (_routeSharedLauncher("", "", true))
             return;
         _setDankLauncherV2TriggerUsesOverlayLayer(triggerUsesOverlayLayer);
