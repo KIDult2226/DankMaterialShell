@@ -92,8 +92,19 @@ Item {
     // Frozen for the whole open/close pair; a keyboard or bar launch leaves it
     // null and keeps the old animation.
     property var _dockOrigin: null
+    // The surface presents asynchronously; a spring retargeted before its first
+    // frame is already part-way when that frame lands (measured: the open's
+    // first frame sat 136 px from the button). Hold the collapsed rect until
+    // the window has really swapped one.
+    property bool _presentedFrame: false
     readonly property bool dockOriginActive: !!_dockOrigin && !connected && !connectedFluidMotion && !frameOwnsConnectedChrome && !Theme.reduceMotion
     readonly property bool dockOriginMotion: dockOriginActive && !_fluidMotionActive && animationsEnabled
+    // The opacity fade is shorter than the rect spring: without this the panel
+    // disappears at 17 % area instead of shrinking back onto the button.
+    readonly property bool dockCloseSettling: dockOriginActive && isClosing && morph.value > 0.02
+    // Grow only once the surface has presented and the grid exists: instantiating
+    // the 8x8 content during the rect morph is where the open stutters.
+    readonly property bool dockOpenReady: _presentedFrame && launcherContentLoader.item !== null
     readonly property real dockPointX: _dockOrigin ? _dockOrigin.x - _ccX : 0
     readonly property real dockPointY: _dockOrigin ? _dockOrigin.y - _ccY : 0
     // Start at the icon's share of the content, so the first frame is the icon.
@@ -417,7 +428,12 @@ Item {
     }
     onLauncherArcExtenderActiveChanged: _queueFullSyncWhenConnected()
     onResolvedConnectedBarSideChanged: _queueFullSyncWhenConnected()
-    onSpotlightOpenChanged: _queueFullSyncWhenConnected()
+    onSpotlightOpenChanged: {
+        // A fresh open must wait for its own first presented frame.
+        if (!spotlightOpen)
+            _presentedFrame = false;
+        _queueFullSyncWhenConnected();
+    }
     onAlignedXChanged: _queueBodySyncWhenConnected()
     onAlignedYChanged: _queueBodySyncWhenConnected()
     onAlignedWidthChanged: _queueBodySyncWhenConnected()
@@ -458,6 +474,13 @@ Item {
     }
     onFloatingMotionVisibleChanged: {
         if (connected)
+            return;
+        if (floatingMotionVisible && dockOriginActive && !dockOpenReady)
+            return;
+        morph.retarget(floatingMotionVisible ? 1 : 0);
+    }
+    onDockOpenReadyChanged: {
+        if (connected || !dockOriginActive || !dockOpenReady)
             return;
         morph.retarget(floatingMotionVisible ? 1 : 0);
     }
@@ -587,6 +610,12 @@ Item {
     }
 
     function _finishShow(query, mode) {
+        // A dock open must show its collapsed rect on the very first presented
+        // frame. The content loader instantiates asynchronously, so a spring that
+        // was already running would be half-way by then and the open would read
+        // as a single-frame pop (the measured cp33 failure).
+        if (root.dockOriginActive)
+            morph.snapTo(0);
         spotlightOpen = true;
         isClosing = false;
         contentWindow.visible = true;
@@ -674,6 +703,7 @@ Item {
         isClosing = false;
         contentVisible = false;
         contentWindow.visible = false;
+        _presentedFrame = false;
         _dockOrigin = null;
         _fluidMotionActive = false;
         _renderActive = false;
@@ -787,6 +817,8 @@ Item {
             else
                 root._releaseModalChrome();
         }
+
+        onFrameSwapped: if (!root._presentedFrame) root._presentedFrame = true
 
         WlrLayershell.namespace: "dms:spotlight"
         WlrLayershell.layer: root.effectiveLauncherLayer
@@ -1095,7 +1127,7 @@ Item {
                             readonly property real publishedOpacity: opacity
 
                             opacity: root.connectedFluidMotion ? 1 : (root._fluidMotionActive ? FluidGeometry.chromeOpacity(morph.value) : ((Theme.isDirectionalEffect && !Theme.isConnectedEffect) ? 1 : (root.launcherMotionVisible ? 1 : 0)))
-                            visible: root._renderActive
+                            visible: root._renderActive || root.dockCloseSettling
                             scale: contentContainer.scaleValue
                             x: Theme.snap(contentContainer.animX + (parent.width - width) * (1 - contentContainer.scaleValue) * 0.5, root.dpr)
                             y: Theme.snap(contentContainer.animY + (parent.height - height) * (1 - contentContainer.scaleValue) * 0.5, root.dpr)
@@ -1219,7 +1251,10 @@ Item {
                 property real slideOffset: root._fluidMotionActive ? 0 : (root.floatingMotionVisible ? 0 : -root._animHeadroom)
                 property real publishedScale: root._fluidMotionActive || root.spotlight ? 1 : 0.96 + 0.04 * morph.value
                 scale: publishedScale
-                opacity: root._fluidMotionActive ? FluidGeometry.chromeOpacity(morph.value) : (root.floatingMotionVisible ? 1 : 0)
+                // A dock open shows the panel's own background on the first
+                // presented frame (the clip is the button square); only the
+                // content fades in with the growth.
+                opacity: root.dockOriginActive ? 1 : (root._fluidMotionActive ? FluidGeometry.chromeOpacity(morph.value) : (root.floatingMotionVisible ? 1 : 0))
 
                 transformOrigin: Item.Center
 
@@ -1265,6 +1300,7 @@ Item {
                     y: modalContainer.slideOffset
                     width: parent.width
                     height: root.alignedHeight
+                    opacity: root.dockOriginActive ? FluidGeometry.chromeOpacity(morph.value) : 1
 
                     MouseArea {
                         anchors.fill: parent
