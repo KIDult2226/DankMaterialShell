@@ -112,6 +112,21 @@ test("the card starts in the next column even while the launcher has focus", () 
     assert.equal(Launch.predictLaunchRect({ width: 0, height: 0 }, [], {}, 4), null);
 });
 
+test("the shell guess stays in the working area and off an always visible dock", () => {
+    // 36 px bar on top, a 64 px dock reserved at the bottom.
+    const area = { x: 0, y: 36, width: 1920, height: 980 };
+    const empty = Launch.predictLaunchRect(screen, [], {}, 4, area);
+    assert.deepEqual({ ...empty }, { x: 4, y: 40, width: 954, height: 972 });
+    assert.ok(empty.y + empty.height <= screen.height - 64, "the guess must not cover the dock");
+    const next = Launch.predictLaunchRect(screen, [tile(1, [4, 40], [954, 972])], spaces, 4, area);
+    assert.deepEqual({ ...next }, { x: 962, y: 40, width: 954, height: 972 });
+    // A bar on the left shifts the view-relative tile x into screen space.
+    const inset = Launch.predictLaunchRect(screen, [tile(1, [4, 40], [600, 972])], spaces, 4,
+        { x: 48, y: 36, width: 1872, height: 980 });
+    assert.equal(inset.x, 48 + 4 + 600 + 4);
+    assert.equal(inset.width, 930);
+});
+
 test("a compositor rect is never replaced by the shell guess or a stale event", () => {
     assert.equal(Launch.acceptTargetSource(0, 1), true);
     assert.equal(Launch.acceptTargetSource(1, 2), true);

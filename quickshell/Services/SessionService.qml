@@ -50,6 +50,10 @@ Singleton {
     property real launchPlaceholderRequestedIconSize: 0
     property var launchPlaceholderRequestedScreen: null
     property double launchPlaceholderRequestedAt: 0
+    // Only a launcher/drawer origin is covered by a card: its surface closes
+    // with the launch. A dock icon stays on screen, so niri animates the real
+    // window out of it instead.
+    property bool launchPlaceholderRequestedFromPopup: false
     property string launchPlaceholderTargetScreen: ""
     property bool launchPlaceholderHasTarget: false
     property bool launchPlaceholderContentReady: false
@@ -74,6 +78,12 @@ Singleton {
     property int _launchPlaceholderDismissGeneration: 0
     property var _lateLaunchMaps: []
     property double _launchExpires: 0
+    // The hint file written for the card on screen, so it can be defused if
+    // that card ends without a window.
+    property string _launchPlaceholderHintFile: ""
+    // Files written by launches that have not expired yet. niri deletes a hint
+    // when a toplevel claims it; these entries clean up the ones no window did.
+    property var _pendingLaunchHints: []
     property real launchPlaceholderTargetX: 0
     property real launchPlaceholderTargetY: 0
     property real launchPlaceholderTargetWidth: 0
@@ -375,13 +385,14 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
         });
     }
 
-    function rememberLaunchOrigin(gx, gy, screen, iconSize) {
+    function rememberLaunchOrigin(gx, gy, screen, iconSize, fromShellPopup) {
         if (!Number.isFinite(gx) || !Number.isFinite(gy))
             return;
         root.launchPlaceholderRequestedX = gx;
         root.launchPlaceholderRequestedY = gy;
         root.launchPlaceholderRequestedIconSize = (Number.isFinite(iconSize) && iconSize > 0) ? iconSize : 0;
         root.launchPlaceholderRequestedScreen = screen || _screenAt(gx, gy);
+        root.launchPlaceholderRequestedFromPopup = fromShellPopup === true;
         root.launchPlaceholderRequestedAt = Date.now();
     }
 
@@ -397,7 +408,7 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
             const p = item.mapToItem(ref, item.width / 2, item.height / 2);
             if (!p)
                 return;
-            rememberLaunchOrigin(modal.alignedX + p.x, modal.alignedY + p.y, modal.screen ?? null);
+            rememberLaunchOrigin(modal.alignedX + p.x, modal.alignedY + p.y, modal.screen ?? null, 0, true);
             return;
         }
         const win = item.Window ? item.Window.window : null;
@@ -405,7 +416,7 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
         const p = item.mapToItem(null, item.width / 2, item.height / 2);
         if (!p)
             return;
-        rememberLaunchOrigin(p.x + (scr?.x ?? 0), p.y + (scr?.y ?? 0), scr);
+        rememberLaunchOrigin(p.x + (scr?.x ?? 0), p.y + (scr?.y ?? 0), scr, 0, true);
     }
 
     function _screenAt(gx, gy) {
@@ -425,6 +436,10 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
             return;
         if (root.launchPlaceholderActive && !root.launchPlaceholderRevealed)
             _releaseLaunchWindow();
+        // A revealed card's hint was consumed by the window, but a consumer
+        // that matched through the environment may have left the file behind.
+        root._unlinkLaunchHint(root._launchPlaceholderHintFile);
+        root._launchPlaceholderHintFile = "";
         root.launchPlaceholderActive = false;
         root.launchPlaceholderHasTarget = false;
         root.launchPlaceholderContentReady = false;
@@ -439,13 +454,66 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
     }
 
     function _releaseLaunchWindow() {
-        if (root.launchPlaceholderWindowId >= 0) {
-            NiriService.requestFinishLaunchPlaceholder(root.launchPlaceholderWindowId);
-        } else if (!root.launchPlaceholderContentReady && root.launchPlaceholderAppId) {
-            const now = Date.now();
-            root._lateLaunchMaps = root._lateLaunchMaps.filter(item => item.expires >= now);
-            root._lateLaunchMaps.push({ id: root.launchPlaceholderAppId, aliases: root.launchPlaceholderAliases, expires: root._launchExpires });
+        const plan = LaunchPlaceholder.launchCardEnd({
+            "windowId": root.launchPlaceholderWindowId,
+            "appId": root.launchPlaceholderAppId,
+            "hintFile": root._launchPlaceholderHintFile
+        });
+        // Only this card's own file, and by unlinking it. A rewrite would race
+        // the compositor taking the hint and could bring it back with an origin
+        // that belongs to a click the window never came from.
+        root._unlinkLaunchHint(plan.file);
+        root._launchPlaceholderHintFile = "";
+        if (plan.windowId >= 0) {
+            NiriService.requestFinishLaunchPlaceholder(plan.windowId);
+            return;
         }
+        if (!plan.lateMap)
+            return;
+        // No window was reported: niri may already have read the hint, and
+        // that hold still needs the reveal once its window maps.
+        const now = Date.now();
+        root._lateLaunchMaps = root._lateLaunchMaps.filter(item => item.expires >= now);
+        root._lateLaunchMaps.push({ id: root.launchPlaceholderAppId, aliases: root.launchPlaceholderAliases, expires: root._launchExpires });
+    }
+
+    // Unlink exactly one hint file. niri removes the file when a toplevel
+    // claims it, so this is usually a no-op; it also covers a consumer that
+    // took the origin from the environment and left the JSON behind.
+    function _unlinkLaunchHint(file) {
+        if (!file)
+            return;
+        root._pendingLaunchHints = root._pendingLaunchHints.filter(entry => entry.file !== file);
+        root._scheduleLaunchHintExpiry();
+        Quickshell.execDetached(["rm", "-f", file]);
+    }
+
+    function _trackLaunchHint(hint) {
+        root._pendingLaunchHints = LaunchPlaceholder.trackLaunchHint(root._pendingLaunchHints, hint, Date.now());
+        root._scheduleLaunchHintExpiry();
+    }
+
+    function _scheduleLaunchHintExpiry() {
+        const now = Date.now();
+        let next = Infinity;
+        for (const entry of root._pendingLaunchHints)
+            next = Math.min(next, entry.expires);
+        if (!Number.isFinite(next)) {
+            launchHintExpiryTimer.stop();
+            return;
+        }
+        launchHintExpiryTimer.interval = Math.max(1, next - now + 50);
+        launchHintExpiryTimer.restart();
+    }
+
+    // A hint no window claimed must not outlive its launch: an old origin would
+    // otherwise morph a later window of the same app out of the wrong place.
+    function _expireLaunchHints() {
+        const result = LaunchPlaceholder.expiredLaunchHints(root._pendingLaunchHints, Date.now());
+        root._pendingLaunchHints = result.keep;
+        for (const entry of result.expired)
+            root._unlinkLaunchHint(entry.file);
+        root._scheduleLaunchHintExpiry();
     }
 
     // Fade the card out where it is. Used when the launch never produced a
@@ -485,26 +553,30 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
         return Math.max(4, spacing);
     }
 
-    function _startLaunchPlaceholder(desktopEntry, gx, gy) {
-        if (!desktopEntry)
-            return false;
-        const hasRequested = root.launchPlaceholderRequestedAt > 0
-            && Date.now() - root.launchPlaceholderRequestedAt < 1000;
-        if (hasRequested) {
-            gx = root.launchPlaceholderRequestedX;
-            gy = root.launchPlaceholderRequestedY;
-        } else if (Date.now() - PopoutManager.hoverCursorUpdatedAt > 2000) {
-            return false;
-        }
-        if (gx === 0 && gy === 0)
-            return false;
-        const screen = (hasRequested && root.launchPlaceholderRequestedScreen)
-            ? root.launchPlaceholderRequestedScreen
-            : _screenAt(gx, gy);
+    // The exclusive zones niri subtracts before laying a window out: the bar
+    // band plus the dock's reserved strip. The shell's prediction has to use
+    // the same area, or the card first covers an always visible dock.
+    function _launchUsableArea(screen) {
         if (!screen)
-            return false;
-        root.launchPlaceholderRequestedAt = 0;
+            return null;
+        const inset = side => {
+            const bar = typeof ShellLayout !== "undefined" ? (ShellLayout.edge(screen, side)?.reservation ?? 0) : 0;
+            const dock = typeof SettingsData !== "undefined" ? SettingsData.dockReservationForEdge(screen, side) : 0;
+            return Math.max(0, bar || 0, dock || 0);
+        };
+        const left = inset("left");
+        const top = inset("top");
+        return {
+            "x": left,
+            "y": top,
+            "width": Math.max(1, screen.width - left - inset("right")),
+            "height": Math.max(1, screen.height - top - inset("bottom"))
+        };
+    }
 
+    function _startLaunchPlaceholder(desktopEntry, origin, screen) {
+        if (!desktopEntry || !origin || !screen)
+            return false;
         const appId = LaunchPlaceholder.normalizeAppId(desktopEntry.id || desktopEntry.execString);
         const aliases = LaunchPlaceholder.launchAliases(desktopEntry);
         // An app whose window is already in front answers the launch by raising
@@ -528,15 +600,14 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
         root.launchPlaceholderAliases = aliases;
         root.launchPlaceholderTitle = desktopEntry.name || root.launchPlaceholderAppId;
         root.launchPlaceholderIcon = Paths.getAppIcon(desktopEntry.id || root.launchPlaceholderAppId, desktopEntry) || "";
-        root.launchPlaceholderOriginX = gx;
-        root.launchPlaceholderOriginY = gy;
-        root.launchPlaceholderIconSize = (hasRequested && root.launchPlaceholderRequestedIconSize > 0)
-            ? root.launchPlaceholderRequestedIconSize : 48;
+        root.launchPlaceholderOriginX = origin.x;
+        root.launchPlaceholderOriginY = origin.y;
+        root.launchPlaceholderIconSize = origin.iconSize;
         root.launchPlaceholderStartScreen = screen.name;
         root.launchPlaceholderTargetScreen = screen.name;
         // Do not wait for the client to create its first toplevel.
         const provisional = CompositorService.isNiri
-            ? LaunchPlaceholder.predictLaunchRect(screen, NiriService.windows, NiriService.workspaces, _launchLayoutGaps())
+            ? LaunchPlaceholder.predictLaunchRect(screen, NiriService.windows, NiriService.workspaces, _launchLayoutGaps(), _launchUsableArea(screen))
             : null;
         if (provisional) {
             root.launchPlaceholderTargetX = provisional.x;
@@ -546,8 +617,8 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
             root._launchPlaceholderTargetSource = 1;
             root.launchPlaceholderHasTarget = true;
         } else {
-            root.launchPlaceholderTargetX = gx;
-            root.launchPlaceholderTargetY = gy;
+            root.launchPlaceholderTargetX = origin.x;
+            root.launchPlaceholderTargetY = origin.y;
             root.launchPlaceholderTargetWidth = root.launchPlaceholderIconSize;
             root.launchPlaceholderTargetHeight = root.launchPlaceholderIconSize;
             root._launchPlaceholderTargetSource = 0;
@@ -596,29 +667,39 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
     function _prepareLaunchOriginAndHint(desktopEntry, allowOrigin, envOut) {
         if (!allowOrigin || !desktopEntry)
             return null;
-        const hasRequested = root.launchPlaceholderRequestedAt > 0
-            && Date.now() - root.launchPlaceholderRequestedAt < 1000;
-        const gx = hasRequested ? root.launchPlaceholderRequestedX : PopoutManager.hoverCursorGlobalX;
-        const gy = hasRequested ? root.launchPlaceholderRequestedY : PopoutManager.hoverCursorGlobalY;
-        const hoverFresh = !hasRequested && Date.now() - PopoutManager.hoverCursorUpdatedAt <= 2000;
-        if ((!hasRequested && !hoverFresh) || (gx === 0 && gy === 0))
+        const origin = LaunchPlaceholder.resolveLaunchOrigin({
+            "now": Date.now(),
+            "requestedAt": root.launchPlaceholderRequestedAt,
+            "requestedX": root.launchPlaceholderRequestedX,
+            "requestedY": root.launchPlaceholderRequestedY,
+            "requestedIconSize": root.launchPlaceholderRequestedIconSize,
+            "fromShellPopup": root.launchPlaceholderRequestedFromPopup,
+            "cursorX": PopoutManager.hoverCursorGlobalX,
+            "cursorY": PopoutManager.hoverCursorGlobalY,
+            "cursorUpdatedAt": PopoutManager.hoverCursorUpdatedAt
+        });
+        if (!origin)
             return null;
-        const screen = (hasRequested && root.launchPlaceholderRequestedScreen)
+        const screen = (origin.requested && root.launchPlaceholderRequestedScreen)
             ? root.launchPlaceholderRequestedScreen
-            : _screenAt(gx, gy);
+            : _screenAt(origin.x, origin.y);
         if (!screen)
             return null;
-
-        const iconSize = (hasRequested && root.launchPlaceholderRequestedIconSize > 0)
-            ? root.launchPlaceholderRequestedIconSize : 48;
-        const placeholderStarted = root.launchPlaceholderEnabled && _startLaunchPlaceholder(desktopEntry, gx, gy);
-        if (!placeholderStarted && hasRequested)
+        if (origin.requested)
             root.launchPlaceholderRequestedAt = 0;
 
-        const hintX = placeholderStarted ? root.launchPlaceholderOriginX : gx;
-        const hintY = placeholderStarted ? root.launchPlaceholderOriginY : gy;
-        const hintIconSize = placeholderStarted ? root.launchPlaceholderIconSize : iconSize;
+        // The card only stands in for an origin that disappears with the
+        // launch. A dock icon stays on screen, so niri morphs the real window
+        // out of it and no shell surface may cover the dock meanwhile.
+        const placeholderStarted = root.launchPlaceholderEnabled && origin.allowCard
+            && _startLaunchPlaceholder(desktopEntry, origin, screen);
+        const hintX = placeholderStarted ? root.launchPlaceholderOriginX : origin.x;
+        const hintY = placeholderStarted ? root.launchPlaceholderOriginY : origin.y;
+        const hintIconSize = placeholderStarted ? root.launchPlaceholderIconSize : origin.iconSize;
         const launchHint = _launchHintData(desktopEntry, hintX, hintY, hintIconSize, placeholderStarted);
+        if (placeholderStarted)
+            root._launchPlaceholderHintFile = launchHint ? launchHint.file : "";
+        root._trackLaunchHint(launchHint);
         if (envOut) {
             if (placeholderStarted)
                 envOut["DMS_LAUNCH_PLACEHOLDER"] = "1";
@@ -837,6 +918,13 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
         // Longer than the card's fade so the card normally finishes itself.
         interval: 240
         onTriggered: root.finishLaunchPlaceholder(root._launchPlaceholderDismissGeneration)
+    }
+
+    Timer {
+        id: launchHintExpiryTimer
+        // Armed only while a launch hint is unclaimed; it stops once the list
+        // empties, so an idle shell runs no timer for this.
+        onTriggered: root._expireLaunchHints()
     }
 
     // xdgActivation routes through the compositor's activation token, so niri can

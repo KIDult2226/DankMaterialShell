@@ -19,6 +19,10 @@ Item {
     property var parentDockScreen: null
     property bool longPressing: false
     property bool dragging: false
+    // The tap must acknowledge itself immediately; the window is still
+    // starting. Colour only, so the icon keeps its size and hit target.
+    readonly property bool pressFeedback: !!appData && (mouseArea.pressed || touchHandler.pressed) && !dragging
+    property real launchKick: 0
     property point dragStartPos: Qt.point(0, 0)
     property real dragAxisOffset: 0
     property int targetIndex: -1
@@ -65,9 +69,9 @@ Item {
     }
 
     function updateLaunchOriginFromIcon() {
-        // The launch card must grow from the dock icon itself, not the pixel
-        // under the pointer (which is where the small duplicated icon used to
-        // appear). iconSlot's scene transform includes hover magnification.
+        // The window has to grow out of the dock icon itself, not the pixel
+        // under the pointer (where a duplicated icon used to appear).
+        // iconSlot's scene transform includes the hover magnification.
         const target = iconSlot;
         const screen = dockApps?.surfaceContext?.screen ?? null;
         // A dock click on a non-focused output must make that output the
@@ -80,13 +84,25 @@ Item {
             const scale = target.scale || 1;
             const size = root.actualIconSize * scale;
             PopoutManager.updateHoverCursor(point.x, point.y);
+            // No popup flag: the dock stays on screen, so niri morphs the real
+            // window out of this origin instead of holding it for a card.
             SessionService.rememberLaunchOrigin(point.x, point.y, screen, size);
         }
+    }
+
+    // A short pop out of the icon once the launch is accepted. A render
+    // transform, not a size change: the dock is never relaid out and the touch
+    // target never shrinks under the finger.
+    function playLaunchKick() {
+        if (Theme.reduceMotion)
+            return;
+        kickAnimation.restart();
     }
 
     function launchAppInstance() {
         if (!appData?.appId || isFolder)
             return;
+        root.playLaunchKick();
         dockApps?.launchApp(appData.appId, appData.coreAppData, cachedDesktopEntry);
     }
 
@@ -286,6 +302,7 @@ Item {
         pressAndHoldInterval: Timing.longPress
 
         DockTouchHandler {
+            id: touchHandler
             strip: root.dockApps
             draggable: !!root.appData?.isPinned
             onActivate: held => {
@@ -379,6 +396,8 @@ Item {
                         "comment": pinnedEntry.comment || ""
                     });
                 }
+                if (pinnedEntry)
+                    root.playLaunchKick();
                 SessionService.launchDesktopEntry(pinnedEntry);
                 break;
             case "window":
@@ -407,6 +426,8 @@ Item {
                             "comment": groupedEntry.comment || ""
                         });
                     }
+                    if (groupedEntry)
+                        root.playLaunchKick();
                     SessionService.launchDesktopEntry(groupedEntry);
                 } else if (appData.windowCount === 1) {
                     const groupedToplevel = getToplevelObject();
@@ -506,6 +527,26 @@ Item {
         distance: root.actualIconSize
     }
 
+    SequentialAnimation {
+        id: kickAnimation
+        NumberAnimation {
+            target: root
+            property: "launchKick"
+            from: 0
+            to: 1
+            duration: Theme.shorterDuration
+            easing.type: Easing.OutCubic
+        }
+        NumberAnimation {
+            target: root
+            property: "launchKick"
+            from: 1
+            to: 0
+            duration: Theme.shortDuration
+            easing.type: Easing.OutQuad
+        }
+    }
+
     Item {
         id: visualContent
         x: root.options.compact === false && !root.isVertical ? 0 : (parent.width - width) / 2
@@ -541,11 +582,28 @@ Item {
             z: -1
         }
 
+        Rectangle {
+            anchors.centerIn: parent
+            width: root.actualIconSize + Theme.spacingXS
+            height: width
+            radius: Theme.cornerRadiusS
+            color: Theme.withAlpha(Theme.primary, Theme.stateLayerPressed)
+            visible: root.pressFeedback
+        }
+
         Item {
             id: iconSlot
 
             anchors.fill: parent
             scale: root.options?.enlargeOnHover && root.isHovered ? (root.options?.enlargePercentage ?? 125) / 100 : 1
+            // Kept off `scale` so the launch origin still reports the real icon
+            // size and the pop never enlarges the press target mid-tap.
+            transform: Scale {
+                origin.x: iconSlot.width / 2
+                origin.y: iconSlot.height / 2
+                xScale: 1 + 0.07 * root.launchKick
+                yScale: 1 + 0.07 * root.launchKick
+            }
 
             Loader {
                 anchors.centerIn: parent

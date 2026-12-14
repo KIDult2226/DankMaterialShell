@@ -67,7 +67,7 @@ FocusScope {
             const gx = modal.alignedX + p.x;
             const gy = modal.alignedY + p.y;
             PopoutManager.updateHoverCursor(gx, gy);
-            SessionService.rememberLaunchOrigin(gx, gy, modal.screen ?? null);
+            SessionService.rememberLaunchOrigin(gx, gy, modal.screen ?? null, 0, true);
         }
     }
 
