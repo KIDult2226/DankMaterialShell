@@ -50,6 +50,7 @@ Item {
         cursorShape: Qt.PointingHandCursor
         acceptedButtons: Qt.LeftButton | Qt.RightButton
         DockTouchHandler {
+            id: touchHandler
             strip: root.dockApps
             onActivate: held => {
                 if (held)
@@ -84,7 +85,7 @@ Item {
             anchors.centerIn: parent
             width: actualIconSize - 4
             height: actualIconSize - 4
-            scale: root.options?.enlargeOnHover && root.isHovered ? (root.options?.enlargePercentage ?? 125) / 100 : 1
+            scale: (root.options?.enlargeOnHover && root.isHovered ? (root.options?.enlargePercentage ?? 125) / 100 : 1) * feedback.pressScale
 
             readonly property string iconPath: Paths.resolveIconPath(TrashService.isEmpty ? "user-trash" : "user-trash-full")
 
@@ -109,6 +110,14 @@ Item {
                 size: actualIconSize - 8
                 color: TrashService.isEmpty ? Theme.surfaceText : Theme.primary
                 smoothTransform: root.iconLoadScale > 1
+            }
+
+            DockPressFeedback {
+                id: feedback
+                anchors.centerIn: parent
+                iconSize: root.actualIconSize - 4
+                round: true
+                pressed: mouseArea.pressed || (touchHandler.pressed && !touchHandler.moved)
             }
         }
     }

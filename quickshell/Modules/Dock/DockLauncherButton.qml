@@ -39,6 +39,7 @@ Item {
         cursorShape: Qt.PointingHandCursor
         acceptedButtons: Qt.LeftButton | Qt.RightButton
         DockTouchHandler {
+            id: touchHandler
             strip: root.dockApps
             onActivate: held => held ? root.secondaryActivate() : root.activate()
         }
@@ -75,7 +76,7 @@ Item {
             anchors.centerIn: parent
             width: actualIconSize
             height: actualIconSize
-            scale: root.options?.enlargeOnHover && root.isHovered ? (root.options?.enlargePercentage ?? 125) / 100 : 1
+            scale: (root.options?.enlargeOnHover && root.isHovered ? (root.options?.enlargePercentage ?? 125) / 100 : 1) * feedback.pressScale
 
             LauncherLogo {
                 anchors.centerIn: parent
@@ -88,6 +89,14 @@ Item {
                 contrast: root.options.launcherLogoContrast
                 customPath: root.options.launcherLogoCustomPath
                 loadScale: root.iconLoadScale
+            }
+
+            DockPressFeedback {
+                id: feedback
+                anchors.centerIn: parent
+                iconSize: root.actualIconSize
+                round: true
+                pressed: mouseArea.pressed || (touchHandler.pressed && !touchHandler.moved)
             }
         }
     }
