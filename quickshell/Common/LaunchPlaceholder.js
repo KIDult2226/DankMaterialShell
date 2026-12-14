@@ -6,18 +6,17 @@
 // from the desktop file, and an unrelated new toplevel must never claim the
 // card.
 
-// A launch hint is temporary. niri deletes it when a toplevel claims it, so
-// after a successful launch nothing is left; a launch that never maps must not
-// keep its origin around for a later window of the same app. The bound stays
-// inside the drawer/hint regression budget of 12 s.
+// Cold Dock activations can take niri's full claim window. A drawer card
+// owns a separate hold and still unlinks its hint when the card goes away.
+const DOCK_ORIGIN_LIFETIME_MS = 30000;
 const HINT_LIFETIME_MS = 10000;
 
-function trackLaunchHint(entries, hint, now) {
+function trackLaunchHint(entries, hint, now, origin) {
     if (!hint?.file)
         return entries;
     return entries.concat([{
         "file": String(hint.file),
-        "expires": now + HINT_LIFETIME_MS
+        "expires": now + (origin?.requested && !origin.allowCard ? DOCK_ORIGIN_LIFETIME_MS : HINT_LIFETIME_MS)
     }]);
 }
 
@@ -166,7 +165,7 @@ function launchAliases(desktopEntry) {
     return aliases;
 }
 
-// The compositor may consume a launch hint up to 30 s after a card goes away.
+// A window that already claimed a card hint can map after the card is gone.
 // Keep one record per launch, including two quick launches of the same app.
 function takeLateMap(launches, appId, now) {
     while (launches.length && launches[0].expires < now)
