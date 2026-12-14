@@ -792,7 +792,7 @@ Item {
             y: -listClip.anchors.topMargin
             width: parent.width
             // Not via the sticky header's margin: it follows contentY, which a height change clamps
-            height: root.height - listClip.anchors.bottomMargin
+            height: Math.max(0, root.height - listClip.anchors.bottomMargin)
             fadeEdges: !stickyHeader.visible
             revealInsetTop: listClip.anchors.topMargin + fadeInset
             clip: true
