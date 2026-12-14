@@ -23,7 +23,7 @@ function functionBody(source, name) {
 function bindingExpression(source, name) {
     // The closing brace must sit at the same indentation as the declaration, so a
     // nested item's property cannot swallow the next block.
-    const braced = source.match(new RegExp("^(\\s*)readonly property (?:real|bool) " + name + ": \\{\\n([\\s\\S]*?)\\n\\1\\}", "m"));
+    const braced = source.match(new RegExp("^(\\s*)readonly property (?:real|bool|rect|int|string|var) " + name + ": \\{\\n([\\s\\S]*?)\\n\\1\\}", "m"));
     assert.ok(braced, `binding ${name} not found`);
     return braced[2];
 }
@@ -139,14 +139,46 @@ test("the drawer morph holds the button point still and lands exactly", () => {
 });
 
 test("the dock hands over one origin per open and nothing else does", () => {
-    assert.match(launcher, /PopoutService\.toggleDankLauncherV2\(false, launcherOrigin\(\)\)/);
+    assert.match(launcher, /PopoutService\.openDankLauncherV2FromDock\(launcherOrigin\(\)\)/);
     assert.match(launcher, /"x": point\.x - \(screen\.x \?\? 0\)/);
     assert.match(launcher, /"size": actualIconSize \* \(iconSlot\.scale \|\| 1\)/);
-    // Non-dock entries clear it, so a keyboard launch never flies in from an old button.
+    // The dock must not be sent to the shared bar island: that is what made the
+    // panel fly in from the top bar instead of the button.
+    const dockEntry = popout.slice(popout.indexOf("function openDankLauncherV2FromDock"), popout.indexOf("function openDankLauncherV2("));
+    assert.doesNotMatch(dockEntry, /_routeSharedLauncher|dankIslandRouter/);
+    assert.match(dockEntry, /launcherOrigin = origin \?\? null/);
+    // Keyboard and bar opens still clear it.
     assert.match(popout, /function openDankLauncherV2\([^)]*\) \{\s*\n        launcherOrigin = null;/);
     assert.match(popout, /function toggleDankLauncherV2\(triggerUsesOverlayLayer, origin = null\) \{\s*\n        launcherOrigin = origin;/);
     // The host only trusts an origin from its own output and only without reduced motion.
     assert.match(host, /dockOrigin\.screen === \(targetScreen\?\.name \?\? ""\)/);
-    assert.match(host, /dockOriginMotion: !!_dockOrigin && !connected .*&& !Theme\.reduceMotion/);
-    assert.match(host, /const span = Math\.max\(1, Math\.min\(alignedWidth, contentSurfaceHeight\)\)/);
+    assert.match(host, /dockOriginActive: !!_dockOrigin && !connected .*&& !Theme\.reduceMotion/);
+});
+
+test("the drawer rect morph starts at the button square, not the bar edge", () => {
+    const qt = { rect: (x, y, w, h) => ({ x, y, width: w, height: h }) };
+    const at = ({ origin = true, fluid = true, size = 32 }) => evalBinding(host, "fluidCollapsedRect", {
+        Math,
+        Qt: qt,
+        fluidTarget: { x: 0, y: 0, width: 560, height: 420 },
+        _fluidMotionActive: fluid,
+        dockOriginActive: origin,
+        _dockOrigin: { size },
+        dockPointX: 100,
+        dockPointY: 980,
+        fluidSide: "",
+        Theme: { iconSize: 32, barHeight: 30 },
+        FluidGeometry: { collapsed: () => qt.rect(0, 209, 560, 1) }
+    });
+    // A 32 px icon at the button centre.
+    assert.deepEqual(at({}), { x: 84, y: 964, width: 32, height: 32 });
+    // No dock origin (keyboard / bar): the old bar-height band, unchanged.
+    assert.deepEqual(at({ origin: false }), { x: 0, y: 209, width: 560, height: 1 });
+    // Not animating: already at the final rect.
+    assert.deepEqual(at({ fluid: false }), { x: 0, y: 0, width: 560, height: 420 });
+    // A tall panel clamps the square to the panel.
+    assert.deepEqual(at({ size: 900 }), { x: -110, y: 770, width: 420, height: 420 });
+    // And the dock open forces the rect-morph renderer regardless of theme effect.
+    assert.match(host, /_fluidMotionActive = Theme\.isFluidEffect \|\| _dockOrigin !== null/);
+    assert.match(host, /enabled: root\.spotlight \? \(root\._fluidMotionActive \|\| root\.dockOriginMotion\)/);
 });

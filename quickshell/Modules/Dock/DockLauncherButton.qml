@@ -24,7 +24,7 @@ Item {
     readonly property string tooltipText: I18n.tr("Applications")
 
     function activate() {
-        PopoutService.toggleDankLauncherV2(false, launcherOrigin());
+        PopoutService.openDankLauncherV2FromDock(launcherOrigin());
     }
 
     // Screen-local point and size of the icon this drawer must grow out of.
