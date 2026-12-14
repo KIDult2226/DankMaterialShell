@@ -70,6 +70,7 @@ FocusScope {
 
     HoverHandler {
         id: launchHover
+        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
         onPointChanged: {
             const modal = root.parentModal;
             if (!modal)
