@@ -27,6 +27,33 @@ test("pin reorder uses actual items around launcher and overflow boundaries", ()
         assert.equal(model.movePin(pins, items, from, to), pins);
 });
 
+test("a late app id joins the pinned task without an intermediate unknown slot", () => {
+    const first = { appId: "editing" };
+    const launch = { appId: "" };
+    const pending = model.settledWindows([first, launch], new Map(), 0, 3000);
+    assert.deepEqual(pending.windows, [first]);
+    const identified = { sourceToplevel: launch, appId: "browser" };
+    const ready = model.settledWindows([identified, first], pending.deadlines, 2100, 3000);
+    assert.deepEqual(ready.windows.map(w => w.appId), ["browser", "editing"]);
+    assert.equal(ready.next, Infinity);
+    assert.equal(ready.deadlines.size, 0);
+});
+
+test("anonymous clients expire independently across snapshot replacement and close", () => {
+    const a = {}, b = {}, c = {};
+    const start = model.settledWindows([a, b], new Map(), 50, 3000);
+    const snapshot = { sourceToplevel: a, appId: "" };
+    const changed = model.settledWindows([c, snapshot], start.deadlines, 900, 3000);
+    assert.equal(changed.deadlines.has(b), false);
+    assert.equal(changed.next, 3050);
+    const first = model.settledWindows([c, snapshot], changed.deadlines, 3050, 3000);
+    assert.deepEqual(first.windows, [snapshot]);
+    assert.equal(first.next, 3900);
+    const final = model.settledWindows([c, a], first.deadlines, 3900, 3000);
+    assert.deepEqual(final.windows, [c, a]);
+    assert.equal(final.next, Infinity);
+});
+
 test("compositor window identity survives reorder and rejects null", () => {
     const service = readFileSync(new URL("../Services/CompositorService.qml", import.meta.url), "utf8");
     const code = service.slice(service.indexOf("    function windowKey("), service.indexOf("    function getFocusedScreenName("));
