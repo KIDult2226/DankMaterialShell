@@ -691,7 +691,7 @@ Item {
     readonly property var pointerButton: mixedStrip?.hoveredButton ?? hoveredButton
     property Item previewButton: null
     readonly property bool previewOpen: previewButton !== null
-    readonly property bool previewAllowed: surfaceContext.live && !surfaceContext.editMode && !touchOwner && draggedIndex < 0 && !(contextMenu?.visible ?? false)
+    readonly property bool previewAllowed: visible && surfaceContext.live && !surfaceContext.editMode && !touchOwner && draggedIndex < 0 && !(contextMenu?.visible ?? false)
     readonly property Item previewTarget: {
         if (!previewAllowed)
             return null;
@@ -706,7 +706,10 @@ Item {
         previewSettle.stop();
         previewButton = null;
     }
-    onPreviewTargetChanged: {
+    // The hover bridge reads previewButton. Commit the latest target only
+    // after its binding has unwound, including when a window disappears.
+    onPreviewTargetChanged: Qt.callLater(syncPreviewTarget)
+    function syncPreviewTarget() {
         if (previewTarget === previewButton) {
             previewSettle.stop();
             return;

@@ -213,7 +213,7 @@ Item {
     readonly property int launcherAnimationDuration: frameOwnsConnectedChrome ? Theme.popoutAnimationDuration : Theme.modalAnimationDuration
     readonly property var launcherAnimationCurve: frameOwnsConnectedChrome ? Theme.expressiveCurves.expressiveEffects : Theme.expressiveCurves.expressiveFastEffects
     readonly property bool _standardMotion: !connected && !Theme.isDirectionalEffect && !Theme.isDepthEffect && !_fluidMotionActive
-    readonly property var _morphSpringParams: Theme.springPreset(_standardMotion ? "fastSpatial" : "defaultSpatial")
+    readonly property var _morphSpringParams: Theme.springPreset(dockOriginActive ? "slowSpatial" : _standardMotion ? "fastSpatial" : "defaultSpatial")
     readonly property color backgroundColor: connectedSurfaceOverride ? Theme.connectedSurfaceColor : Theme.floatingWindowSurface
     readonly property real cornerRadius: connectedSurfaceOverride ? Theme.connectedSurfaceRadius : spotlight ? LauncherMetrics.spotlightRadius(modalWidth) : Theme.windowRadius
     readonly property real frameBottomRadius: spotlight && !connectedSurfaceOverride ? LauncherMetrics.spotlightBottomRadius(modalWidth, _contentImplicitH) : cornerRadius
@@ -516,9 +516,10 @@ Item {
         const dockOrigin = PopoutService.launcherOrigin ?? null;
         const targetScreen = CompositorService.getFocusedScreen() ?? effectiveScreen;
         // Same output only: a cross-output hint would drag the panel across the desk.
-        _dockOrigin = dockOrigin && dockOrigin.screen === (targetScreen?.name ?? "") ? dockOrigin : null;
-        if (!spotlightOpen && !isClosing)
-            _fluidMotionActive = Theme.isFluidEffect || _dockOrigin !== null;
+        if (!spotlightOpen && !isClosing) {
+            _dockOrigin = dockOrigin && dockOrigin.screen === (targetScreen?.name ?? "") ? dockOrigin : null;
+            _fluidMotionActive = Theme.isFluidEffect || dockOriginActive;
+        }
         closeCleanupTimer.stop();
         if (connected) {
             _openConnected(query, mode);
@@ -1151,8 +1152,9 @@ Item {
                 readonly property real visibleScale: s * op
                 blurX: root._fluidMotionActive ? (modalContainer.x + root.fluidBody.x) : (root.spotlight ? modalContainer.x : modalContainer.x + modalContainer.width * (1 - visibleScale) * 0.5)
                 blurY: root._fluidMotionActive ? (modalContainer.y + root.fluidBody.y) : (root.spotlight ? modalContainer.y + modalContainer.slideOffset : modalContainer.y + modalContainer.height * (1 - visibleScale) * 0.5)
-                blurWidth: root._fluidMotionActive ? (root.contentVisible ? root.fluidBody.width : 0) : root.contentVisible ? modalContainer.width * visibleScale : 0
-                blurHeight: root._fluidMotionActive ? (root.contentVisible ? root.fluidBody.height : 0) : root.contentVisible ? (root.spotlight ? root._contentImplicitH * op : modalContainer.height * visibleScale) : 0
+                readonly property bool hasBody: root.contentVisible || (root.dockOriginActive && root.isClosing && morph.value > 0)
+                blurWidth: !hasBody ? 0 : root._fluidMotionActive ? root.fluidBody.width : modalContainer.width * visibleScale
+                blurHeight: !hasBody ? 0 : root._fluidMotionActive ? root.fluidBody.height : root.spotlight ? root._contentImplicitH * op : modalContainer.height * visibleScale
                 blurRadius: root.cornerRadius
                 blurBottomRadius: root.frameBottomRadius
             }
@@ -1242,9 +1244,10 @@ Item {
                 }
 
                 ElevationShadow {
-                    anchors.fill: root._fluidMotionActive ? undefined : contentWrapper
+                    // Releasing anchors.fill leaves the previous full size in effect
+                    // until the spring ticks. Use one geometry source from frame zero.
                     x: root.fluidBody.x
-                    y: root.fluidBody.y
+                    y: root._fluidMotionActive ? root.fluidBody.y : modalContainer.slideOffset
                     width: root.fluidBody.width
                     height: root.fluidBody.height
                     level: root.shadowLevel
@@ -1260,10 +1263,17 @@ Item {
 
                 Item {
                     id: contentWrapper
-                    y: modalContainer.slideOffset
+                    x: root.dockOriginActive ? root.fluidBody.x : 0
+                    y: root.dockOriginActive ? root.fluidBody.y : modalContainer.slideOffset
                     width: parent.width
                     height: root.alignedHeight
                     opacity: root.dockOriginActive ? FluidGeometry.chromeOpacity(morph.value) : 1
+                    // Keep the grid laid out at its final size. A dock launch moves
+                    // that grid with the panel instead of revealing stationary rows.
+                    transform: Scale {
+                        xScale: root.dockOriginActive ? root.fluidBody.width / Math.max(1, root.fluidTarget.width) : 1
+                        yScale: root.dockOriginActive ? root.fluidBody.height / Math.max(1, root.fluidTarget.height) : 1
+                    }
 
                     MouseArea {
                         anchors.fill: parent
@@ -1273,7 +1283,7 @@ Item {
                     SurfaceContentClip {
                         id: contentClip
                         readonly property bool isFloatingWindowSurface: root.isFloatingWindowSurface
-                        active: root._fluidMotionActive
+                        active: root._fluidMotionActive && !root.dockOriginActive
                         body: root.fluidBody
                         targetRect: root.fluidTarget
                     }
@@ -1281,7 +1291,6 @@ Item {
 
                 Rectangle {
                     visible: !root.spotlight
-                    anchors.fill: root._fluidMotionActive ? undefined : parent
                     x: root.fluidBody.x
                     y: root.fluidBody.y
                     width: root.fluidBody.width

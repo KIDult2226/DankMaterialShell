@@ -659,7 +659,7 @@ Item {
             id: mainListView
             y: -listClip.anchors.topMargin
             width: parent.width
-            height: parent.height + listClip.anchors.topMargin
+            height: Math.max(0, parent.height + listClip.anchors.topMargin)
             fadeEdges: !stickyHeader.visible
             revealInsetTop: listClip.anchors.topMargin + fadeInset
             clip: true
