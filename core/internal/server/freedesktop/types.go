@@ -102,6 +102,8 @@ type Manager struct {
 	settingReads map[string]dbus.Sequence
 	// test seam for portal reads
 	readPortal func(dest, namespace, key string) (dbus.Variant, dbus.Sequence, error)
+	// test seam for motion writes
+	writeMotion func(source motionSource, reduce bool) error
 	// held across a whole icon theme write, so writes land in the order they were made
 	iconThemeWriteMu sync.Mutex
 	iconThemeMu      sync.Mutex
