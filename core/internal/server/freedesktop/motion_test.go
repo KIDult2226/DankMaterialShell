@@ -79,23 +79,47 @@ func TestManager_ReducedMotionPulse_LateEchoStaysOut(t *testing.T) {
 	disarmPulse(manager)
 }
 
-func TestManager_ReducedMotionPulse_ReconcilesSystemValue(t *testing.T) {
-	manager, _ := newMotionTestManager(true)
+func TestManager_ReducedMotionPulse_ReassertsShellValue(t *testing.T) {
+	manager, source := newMotionTestManager(true)
 	updates := manager.Subscribe("test")
 	defer manager.Unsubscribe("test", updates)
-	// A pulse whose restore never landed leaves the system on the flipped value;
-	// reconciliation must still reach the shell.
+	var wrote []bool
+	manager.writeMotion = func(_ motionSource, reduce bool) error {
+		wrote = append(wrote, reduce)
+		return nil
+	}
+	// A pulse whose restore never landed leaves the system on the flipped value.
 	manager.readPortal = func(string, string, string) (dbus.Variant, dbus.Sequence, error) {
 		return dbus.MakeVariant("no-preference"), 1, nil
 	}
 
 	manager.ExpectReducedMotionPulse(true)
-	manager.handleMotionChange(motionSources[0], dbus.MakeVariant("no-preference"))
+	manager.handleMotionChange(source, dbus.MakeVariant("no-preference"))
 
 	manager.motionMu.Lock()
 	id := manager.motionPulse.id
 	manager.motionMu.Unlock()
 	manager.settleMotionPulse(id)
+
+	assert.True(t, manager.GetState().Settings.ReducedMotion)
+	assert.Equal(t, uint64(0), manager.GetState().Settings.ReducedMotionRevision)
+	assert.Equal(t, []bool{true}, wrote)
+	select {
+	case <-updates:
+		t.Fatal("the echo tail was pushed into the shell")
+	default:
+	}
+}
+
+func TestManager_ReducedMotionChange_AfterWindowFollows(t *testing.T) {
+	manager, source := newMotionTestManager(true)
+	updates := manager.Subscribe("test")
+	defer manager.Unsubscribe("test", updates)
+
+	manager.ExpectReducedMotionPulse(true)
+	disarmPulse(manager)
+
+	manager.handleMotionChange(source, dbus.MakeVariant("no-preference"))
 
 	assert.False(t, manager.GetState().Settings.ReducedMotion)
 	assert.Equal(t, uint64(1), manager.GetState().Settings.ReducedMotionRevision)
@@ -103,6 +127,6 @@ func TestManager_ReducedMotionPulse_ReconcilesSystemValue(t *testing.T) {
 	case state := <-updates:
 		assert.False(t, state.Settings.ReducedMotion)
 	default:
-		t.Fatal("a lost restore was not pushed")
+		t.Fatal("an outside change after the pulse window was not pushed")
 	}
 }

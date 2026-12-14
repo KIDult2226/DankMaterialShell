@@ -4,6 +4,8 @@ import (
 	"errors"
 	"time"
 
+	"github.com/duxlabs-dev/dux-shell/core/internal/log"
+
 	"github.com/duxlabs-dev/dux-go/dbusutil"
 	"github.com/duxlabs-dev/dux-shell/core/internal/utils"
 	"github.com/godbus/dbus/v5"
@@ -127,7 +129,10 @@ func (m *Manager) ExpectReducedMotionPulse(currentReduce bool) {
 	time.AfterFunc(motionPulseWindow, func() { m.settleMotionPulse(id) })
 }
 
-// settleMotionPulse takes the system value once the pulse echoes had time to land.
+// settleMotionPulse closes the window once the echoes had time to land. The
+// pulse restored the shell's value, so if the system disagrees at this point it
+// is written back instead of followed: following the echo tail is what flipped
+// SettingsData in the first place.
 func (m *Manager) settleMotionPulse(id uint64) {
 	m.motionMu.Lock()
 	pulse := m.motionPulse
@@ -140,20 +145,38 @@ func (m *Manager) settleMotionPulse(id uint64) {
 	m.motionMu.Unlock()
 
 	source := reducedMotionSource()
-	reduce := last
+	system := last
 	if variant, err := m.readSetting(dbusPortalDest, source.namespace, source.key); err == nil {
 		if value, ok := source.reduces(variant); ok {
-			reduce = &value
+			system = &value
 		}
-	}
-	if reduce == nil {
-		return
 	}
 
 	m.motionMu.Lock()
-	m.motionSeen[source.id()] = motionSourceState{reduce: *reduce}
+	if system != nil {
+		m.motionSeen[source.id()] = motionSourceState{reduce: *system}
+	}
+	known := m.motionSeen[source.id()]
 	m.motionMu.Unlock()
-	m.followSystemMotion(*reduce)
+
+	state := m.GetState().Settings.ReducedMotion
+	if known.reduce == state {
+		return
+	}
+	if err := m.writeMotionValue(source, state); err != nil {
+		log.Warnf("Failed to reassert reduced motion after the theme refresh: %v", err)
+		return
+	}
+	m.motionMu.Lock()
+	m.motionSeen[source.id()] = motionSourceState{reduce: state}
+	m.motionMu.Unlock()
+}
+
+func (m *Manager) writeMotionValue(source motionSource, reduce bool) error {
+	if m.writeMotion != nil {
+		return m.writeMotion(source, reduce)
+	}
+	return source.write(reduce)
 }
 
 func isReducedMotionSource(source motionSource) bool {
@@ -181,7 +204,7 @@ func (m *Manager) SetReducedMotion(reduce bool) (ReducedMotionResult, error) {
 		if seen && known.reduce == reduce {
 			continue
 		}
-		if err := source.write(reduce); err != nil {
+		if err := m.writeMotionValue(source, reduce); err != nil {
 			failures = append(failures, err)
 			continue
 		}
@@ -240,7 +263,12 @@ func (m *Manager) settleMotion() {
 	var external []bool
 
 	m.motionMu.Lock()
+	pulseActive := m.motionPulse != nil
 	for _, source := range motionSources {
+		// A running pulse owns the reduced-motion source until it reconciles.
+		if pulseActive && isReducedMotionSource(source) {
+			continue
+		}
 		known, seen := m.motionSeen[source.id()]
 		if !seen || known.settlingSignal == nil || now.Before(known.settlesAt) {
 			continue
