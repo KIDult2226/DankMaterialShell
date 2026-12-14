@@ -6,6 +6,78 @@
 // from the desktop file, and an unrelated new toplevel must never claim the
 // card.
 
+// A launch hint is temporary. niri deletes it when a toplevel claims it, so
+// after a successful launch nothing is left; a launch that never maps must not
+// keep its origin around for a later window of the same app. The bound stays
+// inside the drawer/hint regression budget of 12 s.
+const HINT_LIFETIME_MS = 10000;
+
+function trackLaunchHint(entries, hint, now) {
+    if (!hint?.file)
+        return entries;
+    return entries.concat([{
+        "file": String(hint.file),
+        "expires": now + HINT_LIFETIME_MS
+    }]);
+}
+
+function expiredLaunchHints(entries, now) {
+    const expired = [];
+    const keep = [];
+    for (const entry of entries || []) {
+        if (entry.expires <= now)
+            expired.push(entry);
+        else
+            keep.push(entry);
+    }
+    return {
+        "expired": expired,
+        "keep": keep
+    };
+}
+
+// What a launch card's hint owes once the card goes away. The file is always
+// ours to drop, by unlinking it: a read-then-write leaves a window in which
+// niri takes the hint, and the write would bring it back with an origin this
+// click no longer owns. The window id and the late map cover the two ways the
+// compositor may have consumed it first.
+function launchCardEnd(card) {
+    const windowId = card?.windowId;
+    const hasWindow = typeof windowId === "number" && windowId >= 0;
+    return {
+        "file": String(card?.hintFile ?? ""),
+        "windowId": hasWindow ? windowId : -1,
+        "lateMap": !hasWindow && !!card?.appId
+    };
+}
+
+// Where a launch starts decides who animates it. A dock icon (or its popout)
+// stays on screen, so niri morphs the real window out of the icon; only an
+// origin inside a surface that disappears with the launch (the launcher
+// drawer) needs the shell card and the compositor hold that go with it.
+function resolveLaunchOrigin(request) {
+    const now = Number(request?.now);
+    if (!Number.isFinite(now))
+        return null;
+    const requestedAt = Number(request?.requestedAt ?? 0);
+    const requested = requestedAt > 0 && now - requestedAt < 1000;
+    const cursorFresh = now - Number(request?.cursorUpdatedAt ?? 0) <= 2000;
+    if (!requested && !cursorFresh)
+        return null;
+    const x = requested ? request?.requestedX : request?.cursorX;
+    const y = requested ? request?.requestedY : request?.cursorY;
+    if (!Number.isFinite(x) || !Number.isFinite(y) || (x === 0 && y === 0))
+        return null;
+    const size = requested ? Number(request?.requestedIconSize) : 0;
+    return {
+        "x": x,
+        "y": y,
+        "iconSize": Number.isFinite(size) && size > 0 ? size : 48,
+        "requested": requested,
+        "allowCard": requested && request?.fromShellPopup === true
+    };
+}
+
 function normalizeAppId(id) {
     return String(id ?? "").trim().toLowerCase().replace(/\.desktop$/, "");
 }
@@ -142,13 +214,19 @@ function acceptTargetSource(current, incoming) {
 
 // niri can't send WindowPending until the app creates a toplevel. Start with
 // its default half-width column, then let the compositor refine the rectangle.
-function predictLaunchRect(screen, windows, workspaces, gap) {
+// `area` is the working area the exclusive zones leave (screen-local): a guess
+// on the full output would fly the card over an always visible dock first.
+function predictLaunchRect(screen, windows, workspaces, gap, area) {
     if (!screen || !(screen.width > 0) || !(screen.height > 0))
         return null;
     const g = Math.max(0, gap);
-    const width = Math.max(1, Math.round((screen.width - g) * 0.5 - g));
-    let x = g;
-    let top = Infinity;
+    const left = area && area.x > 0 ? area.x : 0;
+    const top = area && area.y > 0 ? area.y : 0;
+    const width0 = area && area.width > 0 ? area.width : screen.width - left;
+    const height0 = area && area.height > 0 ? area.height : screen.height - top;
+    const width = Math.max(1, Math.round((width0 - g) * 0.5 - g));
+    let x = left + g;
+    let topEdge = Infinity;
     let bottom = -Infinity;
     for (const window of windows) {
         const ws = workspaces[window.workspace_id];
@@ -160,16 +238,16 @@ function predictLaunchRect(screen, windows, workspaces, gap) {
         if (!layout?.pos_in_scrolling_layout || !pos || !size)
             continue;
         // A split column's focused tile alone doesn't span the working area.
-        top = Math.min(top, pos[1]);
+        topEdge = Math.min(topEdge, pos[1]);
         bottom = Math.max(bottom, pos[1] + size[1]);
         if (window.is_focused || window.id === ws.active_window_id)
-            x = pos[0] + size[0] + g;
+            x = left + pos[0] + size[0] + g;
     }
     return {
-        "x": Math.round(Math.max(g, Math.min(x, screen.width - width - g))),
-        "y": bottom > top ? top : g,
+        "x": Math.round(Math.max(left + g, Math.min(x, left + width0 - width - g))),
+        "y": bottom > topEdge ? topEdge : top + g,
         "width": width,
-        "height": bottom > top ? bottom - top : Math.max(1, screen.height - g * 2)
+        "height": bottom > topEdge ? bottom - topEdge : Math.max(1, height0 - g * 2)
     };
 }
 
