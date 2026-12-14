@@ -92,6 +92,8 @@ type Manager struct {
 	selfEchoes                    []colorSchemeEcho
 	motionMu                      sync.Mutex
 	motionSeen                    map[string]motionSourceState
+	motionPulse                   *motionPulseState
+	motionPulseSeq                uint64
 	// registered on sessionConn by subscribeSettingsChanges; guarded by stateMutex
 	settingsSignals chan *dbus.Signal
 	// unique bus name of the settings portal; owned by the settings watcher

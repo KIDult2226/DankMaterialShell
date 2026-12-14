@@ -10,8 +10,18 @@ import (
 )
 
 // Two portal backends serving one namespace each emit SettingChanged, so a
-// write echoes more than once.
-const motionSettleWindow = 2 * time.Second
+// write echoes more than once. Their echoes can also lag the write by seconds,
+// which is why the matugen pulse gets a longer window of its own.
+const (
+	motionSettleWindow = 2 * time.Second
+	motionPulseWindow  = 6 * time.Second
+)
+
+type motionPulseState struct {
+	id    uint64
+	until time.Time
+	last  *bool
+}
 
 // Observed under their gsettings schema names, which the gtk and gnome backends both
 // serve; org.freedesktop.appearance reduced-motion exists only with the gnome one.
@@ -90,22 +100,73 @@ func (m *Manager) readSystemMotion() {
 }
 
 // ExpectReducedMotionPulse marks matugen's reduced-motion round trip as ours.
-// The pulse restores the original value, so a settling signal that ends on the
-// recorded value must not surface as an outside change.
+// The portal can echo the write seconds later, so the round trip is masked for
+// a full pulse window and reconciled against the system value at the end
+// instead of being trusted as an outside change.
 func (m *Manager) ExpectReducedMotionPulse(currentReduce bool) {
-	settlesAt := time.Now().Add(motionSettleWindow)
+	now := time.Now()
 
 	m.motionMu.Lock()
-	defer m.motionMu.Unlock()
+	m.motionPulseSeq++
+	id := m.motionPulseSeq
+	m.motionPulse = &motionPulseState{id: id, until: now.Add(motionPulseWindow)}
 	for _, source := range motionSources {
+		if !isReducedMotionSource(source) {
+			continue
+		}
 		known, seen := m.motionSeen[source.id()]
 		if !seen {
 			known.reduce = currentReduce
 		}
-		known.settlesAt = settlesAt
+		known.settlesAt = now.Add(motionSettleWindow)
 		known.settlingSignal = nil
 		m.motionSeen[source.id()] = known
 	}
+	m.motionMu.Unlock()
+
+	time.AfterFunc(motionPulseWindow, func() { m.settleMotionPulse(id) })
+}
+
+// settleMotionPulse takes the system value once the pulse echoes had time to land.
+func (m *Manager) settleMotionPulse(id uint64) {
+	m.motionMu.Lock()
+	pulse := m.motionPulse
+	if pulse == nil || pulse.id != id {
+		m.motionMu.Unlock()
+		return
+	}
+	m.motionPulse = nil
+	last := pulse.last
+	m.motionMu.Unlock()
+
+	source := reducedMotionSource()
+	reduce := last
+	if variant, err := m.readSetting(dbusPortalDest, source.namespace, source.key); err == nil {
+		if value, ok := source.reduces(variant); ok {
+			reduce = &value
+		}
+	}
+	if reduce == nil {
+		return
+	}
+
+	m.motionMu.Lock()
+	m.motionSeen[source.id()] = motionSourceState{reduce: *reduce}
+	m.motionMu.Unlock()
+	m.followSystemMotion(*reduce)
+}
+
+func isReducedMotionSource(source motionSource) bool {
+	return source.namespace == gnomeA11yInterfaceSchema && source.key == gnomeReducedMotionKey
+}
+
+func reducedMotionSource() motionSource {
+	for _, source := range motionSources {
+		if isReducedMotionSource(source) {
+			return source
+		}
+	}
+	return motionSource{}
 }
 
 // SetReducedMotion writes sources the portal does not serve blind, so it works without a portal.
@@ -150,6 +211,14 @@ func (m *Manager) handleMotionChange(source motionSource, variant dbus.Variant) 
 	}
 
 	m.motionMu.Lock()
+	if pulse := m.motionPulse; pulse != nil && time.Now().Before(pulse.until) && isReducedMotionSource(source) {
+		pulse.last = &reduce
+		known := m.motionSeen[source.id()]
+		known.reduce = reduce
+		m.motionSeen[source.id()] = known
+		m.motionMu.Unlock()
+		return
+	}
 	known := m.motionSeen[source.id()]
 	settling := time.Now().Before(known.settlesAt)
 	if settling {
