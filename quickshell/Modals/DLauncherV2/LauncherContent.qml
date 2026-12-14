@@ -715,7 +715,7 @@ FocusScope {
                 opacity: {
                     if (!root.parentModal)
                         return 1;
-                    if (Theme.isDirectionalEffect && root.parentModal.isClosing)
+                    if (Theme.isDirectionalEffect || root.parentModal.dockOriginActive)
                         return 1;
                     return root.parentModal.isClosing ? 0 : 1;
                 }
