@@ -320,7 +320,7 @@ Item {
             }
         }
         onPressAndHold: mouse => {
-            if (mouse.button === Qt.LeftButton && !root.dragging && root.appData)
+            if (mouse.button === Qt.LeftButton && mouse.source === Qt.MouseEventNotSynthesized && !root.dragging && root.appData)
                 root.longPressing = true;
         }
         onCanceled: {

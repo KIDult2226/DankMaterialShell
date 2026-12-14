@@ -31,9 +31,11 @@ Item {
     property bool isAutoHideBar: false
     property bool edgeHovered: false
     property bool edgeHoveredTrailing: false
-    readonly property bool outerHovered: mouseArea.containsMouse || edgeHovered || edgeHoveredTrailing
-    readonly property real outerHoverX: mouseArea.containsMouse ? mouseArea.x + mouseArea.mouseX : (edgeHoveredTrailing ? width : 0)
-    readonly property real outerHoverY: mouseArea.containsMouse ? mouseArea.y + mouseArea.mouseY : (edgeHoveredTrailing ? height : 0)
+    // A finger release doesn't send the MouseArea a matching hover leave.
+    readonly property bool pointerHovered: pillHover.hovered
+    readonly property bool outerHovered: pointerHovered || edgeHovered || edgeHoveredTrailing
+    readonly property real outerHoverX: pointerHovered ? mouseArea.x + pillHover.point.position.x : (edgeHoveredTrailing ? width : 0)
+    readonly property real outerHoverY: pointerHovered ? mouseArea.y + pillHover.point.position.y : (edgeHoveredTrailing ? height : 0)
     readonly property bool isMouseHovered: visualContent.hovered || outerHovered
     property bool isLeftBarEdge: false
     property bool isRightBarEdge: false
@@ -50,8 +52,8 @@ Item {
     readonly property int hoveredSegment: {
         if (!visualContent.split)
             return -1;
-        if (mouseArea.containsMouse)
-            return segmentIndexAt(mouseArea, mouseArea.mouseX, mouseArea.mouseY);
+        if (pointerHovered)
+            return segmentIndexAt(mouseArea, pillHover.point.position.x, pillHover.point.position.y);
         if (edgeHovered)
             return 0;
         if (edgeHoveredTrailing)
@@ -285,7 +287,7 @@ Item {
         readonly property real blurTopRightRadius: root.isVerticalOrientation ? blurStartRadius : blurEndRadius
         readonly property real blurBottomLeftRadius: root.isVerticalOrientation ? blurEndRadius : blurStartRadius
         readonly property real blurBottomRightRadius: blurEndRadius
-        property bool hovered: false
+        property bool hovered: root.pointerHovered
 
         Repeater {
             id: segmentRepeater
@@ -365,11 +367,10 @@ Item {
                     bottomLeftRadius: fill.bottomLeftRadius
                     bottomRightRadius: fill.bottomRightRadius
                     enableRipple: false
-                    hovered: containsMouse || (visualContent.split ? root.hoveredSegment === segment.index : root.isMouseHovered)
+                    hovered: root.pointerHovered && (!visualContent.split || root.hoveredSegment === segment.index)
                     acceptedButtons: Qt.LeftButton | Qt.RightButton | (root.acceptMiddleClick ? Qt.MiddleButton : Qt.NoButton)
                     disabled: !root.enableBackgroundHover || root.noBackground
                     cursorShape: root.enableCursor ? Qt.PointingHandCursor : Qt.ArrowCursor
-                    onContainsMouseChanged: visualContent.hovered = containsMouse
                     onPressed: mouse => root.handlePress(mouse, stateLayer)
                 }
 
@@ -413,6 +414,11 @@ Item {
         onWheel: wheelEvent => {
             wheelEvent.accepted = false;
             root.wheel(wheelEvent);
+        }
+
+        HoverHandler {
+            id: pillHover
+            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
         }
     }
 

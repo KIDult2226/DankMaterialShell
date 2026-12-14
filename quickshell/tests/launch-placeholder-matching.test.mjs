@@ -91,3 +91,41 @@ test("late windows reveal their own launch once without consuming another app's 
     assert.equal(Launch.takeLateMap(launches, "kitty", 14), false);
     assert.equal(Launch.takeLateMap([{id: "files", expires: 8}], "files", 9), false);
 });
+
+const screen = { name: "DSI-1", width: 1920, height: 1080 };
+const spaces = {
+    1: { output: screen.name, is_active: true, active_window_id: 1 },
+    2: { output: screen.name, is_active: false },
+    3: { output: "DP-1", is_active: true }
+};
+function tile(id, pos, size, ws = 1) {
+    return window(id, "app", { pos_in_scrolling_layout: [1, id], tile_pos_in_workspace_view: pos, tile_size: size }, ws);
+}
+function predict(...windows) {
+    return { ...Launch.predictLaunchRect(screen, windows, spaces, 4) };
+}
+
+test("the card starts in the next column even while the launcher has focus", () => {
+    assert.deepEqual(predict(tile(1, [4, 4], [800, 1072])), { x: 808, y: 4, width: 954, height: 1072 });
+    assert.equal(predict(tile(1, [0, 4], [1600, 1072])).x, 962);
+    assert.deepEqual(predict(), { x: 4, y: 4, width: 954, height: 1072 });
+    assert.equal(Launch.predictLaunchRect({ width: 0, height: 0 }, [], {}, 4), null);
+});
+
+test("a compositor rect is never replaced by the shell guess or a stale event", () => {
+    assert.equal(Launch.acceptTargetSource(0, 1), true);
+    assert.equal(Launch.acceptTargetSource(1, 2), true);
+    assert.equal(Launch.acceptTargetSource(2, 2), false);
+    assert.equal(Launch.acceptTargetSource(2, 3), true);
+    assert.equal(Launch.acceptTargetSource(3, 2), false);
+    assert.equal(Launch.acceptTargetSource(3, 3), false);
+});
+
+test("split tiles supply the full working height without borrowing geometry from another workspace", () => {
+    const other = tile(4, [0, 0], [800, 2160], 3);
+    other.is_focused = true;
+    const inactive = tile(5, [0, 0], [1000, 1080], 2);
+    const floating = window(6, "float");
+    assert.deepEqual(predict(tile(1, [4, 540], [954, 536]), tile(2, [4, 36], [954, 500]), other, inactive, floating),
+        { x: 962, y: 36, width: 954, height: 1040 });
+});

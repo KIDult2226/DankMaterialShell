@@ -664,6 +664,10 @@ Item {
             revealInsetTop: listClip.anchors.topMargin + fadeInset
             clip: true
             interactive: !root._dragActive
+            // Catch up to the finger as soon as Flickable takes over. Build the
+            // next half screen of app icons before they enter the viewport.
+            synchronousDrag: true
+            cacheBuffer: Math.round(height / 2)
             scrollBarTopMargin: (root.controller?.sections?.length > 0) ? LauncherMetrics.sectionBand : 0
 
             // Dmenu can contain thousands of rows; diffing their identities is quadratic.

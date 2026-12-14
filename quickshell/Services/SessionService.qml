@@ -60,11 +60,20 @@ Singleton {
     property int launchPlaceholderGeneration: 0
     // Incremented to fade the card out when the launch produced no window.
     property int launchPlaceholderDismissSeq: 0
+    // Bumped whenever the target rect changes, so the card re-targets in flight
+    // instead of restarting its morph from the icon.
+    property int launchPlaceholderTargetRevision: 0
+    // 1 shell guess, 2 niri WindowPending, 3 mapped/focused window.
+    property int _launchPlaceholderTargetSource: 0
+    readonly property bool launchPlaceholderTargetKnown: root._launchPlaceholderTargetSource >= 2
+    // When the real window mapped. niri reveals it on its own 1.5 s later.
+    property double launchPlaceholderMappedAt: 0
     property var launchPlaceholderAliases: []
+    // One extension of the no-window check after niri reported a predicted rect.
+    property bool _launchPlaceholderMapGrace: false
     property int _launchPlaceholderDismissGeneration: 0
     property var _lateLaunchMaps: []
     property double _launchExpires: 0
-    property bool _launchPlaceholderExact: false
     property real launchPlaceholderTargetX: 0
     property real launchPlaceholderTargetY: 0
     property real launchPlaceholderTargetWidth: 0
@@ -421,7 +430,9 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
         root.launchPlaceholderContentReady = false;
         root.launchPlaceholderWindowId = -1;
         root.launchPlaceholderRevealed = false;
-        root._launchPlaceholderExact = false;
+        root._launchPlaceholderTargetSource = 0;
+        root._launchPlaceholderMapGrace = false;
+        root.launchPlaceholderMappedAt = 0;
         launchPlaceholderNoWindowTimer.stop();
         launchPlaceholderDismissTimer.stop();
         launchPlaceholderTimer.stop();
@@ -465,6 +476,15 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
             NiriService.requestFinishLaunchPlaceholder(root.launchPlaceholderWindowId);
     }
 
+    // Mirrors the gaps NiriService writes into its generated layout config.
+    function _launchLayoutGaps() {
+        const override = typeof SettingsData !== "undefined" ? SettingsData.niriLayoutGapsOverride : -1;
+        if (override >= 0)
+            return override;
+        const spacing = typeof SettingsData !== "undefined" ? (SettingsData.getPrimaryBarConfig()?.spacing ?? 4) : 4;
+        return Math.max(4, spacing);
+    }
+
     function _startLaunchPlaceholder(desktopEntry, gx, gy) {
         if (!desktopEntry)
             return false;
@@ -499,11 +519,11 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
         // Reset every geometry field before flipping active; otherwise the
         // surface sees the previous launch's target on the active change and
         // animates the old large card back down to the icon.
-        root.launchPlaceholderHasTarget = false;
         root.launchPlaceholderContentReady = false;
         root.launchPlaceholderWindowId = -1;
         root.launchPlaceholderRevealed = false;
-        root._launchPlaceholderExact = false;
+        root._launchPlaceholderMapGrace = false;
+        root.launchPlaceholderMappedAt = 0;
         root.launchPlaceholderAppId = appId;
         root.launchPlaceholderAliases = aliases;
         root.launchPlaceholderTitle = desktopEntry.name || root.launchPlaceholderAppId;
@@ -513,13 +533,33 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
         root.launchPlaceholderIconSize = (hasRequested && root.launchPlaceholderRequestedIconSize > 0)
             ? root.launchPlaceholderRequestedIconSize : 48;
         root.launchPlaceholderStartScreen = screen.name;
-        root.launchPlaceholderTargetScreen = "";
+        root.launchPlaceholderTargetScreen = screen.name;
+        // Do not wait for the client to create its first toplevel.
+        const provisional = CompositorService.isNiri
+            ? LaunchPlaceholder.predictLaunchRect(screen, NiriService.windows, NiriService.workspaces, _launchLayoutGaps())
+            : null;
+        if (provisional) {
+            root.launchPlaceholderTargetX = provisional.x;
+            root.launchPlaceholderTargetY = provisional.y;
+            root.launchPlaceholderTargetWidth = provisional.width;
+            root.launchPlaceholderTargetHeight = provisional.height;
+            root._launchPlaceholderTargetSource = 1;
+            root.launchPlaceholderHasTarget = true;
+        } else {
+            root.launchPlaceholderTargetX = gx;
+            root.launchPlaceholderTargetY = gy;
+            root.launchPlaceholderTargetWidth = root.launchPlaceholderIconSize;
+            root.launchPlaceholderTargetHeight = root.launchPlaceholderIconSize;
+            root._launchPlaceholderTargetSource = 0;
+            root.launchPlaceholderHasTarget = false;
+        }
         root._launchPlaceholderBaseline = NiriService.windows.map(w => w.id);
         // A new tap replaces a card that is still on screen: the generation
         // makes the card restart from this icon and stops the previous
         // launch's late finish from cancelling it.
         root.launchPlaceholderGeneration = root.launchPlaceholderGeneration + 1;
         launchPlaceholderTimer.restart();
+        launchPlaceholderNoWindowTimer.interval = 2000;
         launchPlaceholderNoWindowTimer.restart();
         launchPlaceholderDismissTimer.stop();
         root.launchPlaceholderActive = true;
@@ -600,12 +640,13 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
     function _queueLaunchPlaceholderTarget(data, exact) {
         if (!root.launchPlaceholderActive || !data || !data.tile_pos || !data.tile_size)
             return;
-        // Let the real mapped window geometry (`exact`) refine a predicted
-        // WindowPending rect once, while ignoring duplicate events afterwards.
-        if (root._launchPlaceholderExact || (root.launchPlaceholderHasTarget && !exact))
+        // A predicted WindowPending rect is refined once by the mapped window
+        // geometry; duplicates and older sources are ignored. The shell guess
+        // is always replaceable.
+        const source = exact ? 3 : 2;
+        if (!LaunchPlaceholder.acceptTargetSource(root._launchPlaceholderTargetSource, source))
             return;
-        if (exact)
-            root._launchPlaceholderExact = true;
+        root._launchPlaceholderTargetSource = source;
         // Apply the target immediately: delaying it makes niri's alpha fade
         // expose the real window before the morph starts.
         root.launchPlaceholderTargetScreen = data.output || root.launchPlaceholderStartScreen;
@@ -614,6 +655,7 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
         root.launchPlaceholderTargetWidth = data.tile_size[0];
         root.launchPlaceholderTargetHeight = data.tile_size[1];
         root.launchPlaceholderHasTarget = true;
+        root.launchPlaceholderTargetRevision = root.launchPlaceholderTargetRevision + 1;
         if (exact)
             launchPlaceholderNoWindowTimer.stop();
         launchPlaceholderDismissTimer.stop();
@@ -647,7 +689,8 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
     }
 
     function _matchLaunchPlaceholderPending(data) {
-        if (!root.launchPlaceholderActive || root.launchPlaceholderContentReady || root.launchPlaceholderHasTarget)
+        if (!root.launchPlaceholderActive || root.launchPlaceholderContentReady
+            || root._launchPlaceholderTargetSource >= 2)
             return;
         if (!data || !data.tile_pos || !data.tile_size)
             return;
@@ -659,7 +702,7 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
     }
 
     function _matchLaunchPlaceholderFocus(windowId) {
-        if (!root.launchPlaceholderActive || root.launchPlaceholderHasTarget
+        if (!root.launchPlaceholderActive || root._launchPlaceholderTargetSource >= 3
             || windowId === null || windowId === undefined)
             return;
         // A single-instance app answers the launch by focusing its window;
@@ -671,8 +714,22 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
         if (!target)
             return;
         root.launchPlaceholderWindowId = window.id;
-        root.launchPlaceholderContentReady = true;
+        // Without a pending rect, don't chase a new window niri may already be animating.
+        if (CompositorService.isNiri && root._launchPlaceholderTargetSource < 2
+            && root._launchPlaceholderBaseline.indexOf(window.id) < 0) {
+            root.dismissLaunchPlaceholder();
+            return;
+        }
         root._queueLaunchPlaceholderTarget(target, true);
+        root._markLaunchPlaceholderMapped(window.id);
+    }
+
+    function _markLaunchPlaceholderMapped(windowId) {
+        root.launchPlaceholderWindowId = windowId;
+        if (!root.launchPlaceholderMappedAt)
+            root.launchPlaceholderMappedAt = Date.now();
+        // The surface reads the timestamp synchronously on this notification.
+        root.launchPlaceholderContentReady = true;
     }
 
     function _matchLaunchPlaceholderWindow() {
@@ -689,22 +746,42 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
         if (!match)
             return;
         root.launchPlaceholderWindowId = match.id;
-        root.launchPlaceholderContentReady = true;
+        // A missing pending rect doesn't rule out a compositor hold. Release it on dismissal.
+        if (root._launchPlaceholderTargetSource < 2 && CompositorService.isNiri) {
+            root.dismissLaunchPlaceholder();
+            return;
+        }
+        // Queue the exact rect before contentReady: the card must not reveal on
+        // the predicted rect one statement before it learns the real one.
         root._applyLaunchPlaceholderWindowTarget();
+        root._markLaunchPlaceholderMapped(match.id);
     }
 
     // Nothing new was reported: niri could not match the launch hint, or the app
     // answered by raising a window it already had. Keep the card for the
     // single-instance case and fade it out otherwise.
     function _onLaunchPlaceholderStalled() {
-        if (!root.launchPlaceholderActive || root._launchPlaceholderExact)
+        if (!root.launchPlaceholderActive)
             return;
         // The window mapped but niri still has no rect for it (tile outside the
-        // workspace view), so the card has nowhere to fly yet.
+        // workspace view), so the card has nowhere to fly; the compositor hold
+        // is about to expire anyway. Fade the card and let the window show.
         if (root.launchPlaceholderContentReady) {
             root._applyLaunchPlaceholderWindowTarget();
-            if (!root._launchPlaceholderExact)
+            if (root._launchPlaceholderTargetSource < 3)
                 root.dismissLaunchPlaceholder();
+            return;
+        }
+        // A predicted rect means the app did create its toplevel: the window is
+        // on its way and a slow first frame is exactly what the card is for.
+        if (root.launchPlaceholderTargetKnown) {
+            if (root._launchPlaceholderMapGrace) {
+                root.dismissLaunchPlaceholder();
+                return;
+            }
+            root._launchPlaceholderMapGrace = true;
+            launchPlaceholderNoWindowTimer.interval = 6000;
+            launchPlaceholderNoWindowTimer.restart();
             return;
         }
         const match = LaunchPlaceholder.findExistingLaunchWindow(NiriService.windows,
@@ -715,8 +792,8 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
             return;
         }
         root.launchPlaceholderWindowId = match.id;
-        root.launchPlaceholderContentReady = true;
         root._queueLaunchPlaceholderTarget(target, true);
+        root._markLaunchPlaceholderMapped(match.id);
     }
 
     function _onLaunchPlaceholderWindowMapped(window) {
@@ -742,8 +819,9 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
 
     Timer {
         id: launchPlaceholderNoWindowTimer
-        // Long enough for the initial configure of a warm start, short enough
-        // that a launch which never reports a window does not look stuck.
+        // No compositor report at all: the launch probably failed. Once niri
+        // reports a predicted rect, _onLaunchPlaceholderStalled extends this
+        // once to cover a slow first frame.
         interval: 2000
         onTriggered: root._onLaunchPlaceholderStalled()
     }
