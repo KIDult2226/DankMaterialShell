@@ -1,0 +1,152 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
+import test from "node:test";
+
+// The dock widgets that open something bigger than a window (the drawer, the trash) need the
+// same short-tap answer the app icons have: the press veil is gone by the time the finger lifts,
+// so the release itself has to be visible and must not fire on a hold, a drag or a cancel.
+const dock = name => readFileSync(new URL("../Modules/Dock/" + name, import.meta.url), "utf8");
+const launcher = dock("DockLauncherButton.qml");
+const trash = dock("DockTrashButton.qml");
+const halo = dock("DockTapHalo.qml");
+const handler = dock("DockTouchHandler.qml");
+const host = readFileSync(new URL("../Modals/DLauncherV2/DLauncherV2ModalHost.qml", import.meta.url), "utf8");
+const popout = readFileSync(new URL("../Services/PopoutService.qml", import.meta.url), "utf8");
+
+function functionBody(source, name) {
+    const start = source.indexOf("    function " + name + "(");
+    assert.ok(start >= 0, `function ${name} not found`);
+    return source.slice(start, source.indexOf("\n    }", start) + "\n    }".length);
+}
+
+function bindingExpression(source, name) {
+    // The closing brace must sit at the same indentation as the declaration, so a
+    // nested item's property cannot swallow the next block.
+    const braced = source.match(new RegExp("^(\\s*)readonly property (?:real|bool) " + name + ": \\{\\n([\\s\\S]*?)\\n\\1\\}", "m"));
+    assert.ok(braced, `binding ${name} not found`);
+    return braced[2];
+}
+
+function evalBinding(source, name, scope) {
+    const body = bindingExpression(source, name);
+    const context = vm.createContext({ Math, ...scope });
+    return body.includes("return")
+        ? vm.runInContext("(function(){" + body + "})()", context)
+        : vm.runInContext("(" + body + ")", context);
+}
+
+function activateBlock(source) {
+    const start = source.indexOf("DockTouchHandler {");
+    assert.ok(start > 0, "touch handler missing");
+    return source.slice(start, source.indexOf("onClicked", start));
+}
+
+test("a tap on the drawer or the trash answers on release, a hold does not", () => {
+    for (const [name, source] of [["launcher", launcher], ["trash", trash]]) {
+        const activate = activateBlock(source);
+        assert.match(activate, /if \(held\)/, `${name}: the hold path must stay separate`);
+        const heldBranch = activate.slice(activate.indexOf("if (held)"), activate.indexOf("tapHalo.flash()"));
+        assert.doesNotMatch(heldBranch, /tapHalo\.flash/, `${name}: a hold must not flash a tap ring`);
+        assert.match(activate, /tapHalo\.flash\(\)/, `${name}: the tap must flash`);
+    }
+});
+
+test("the tap ring is the app icons' ring, held long enough to be drawn", () => {
+    assert.match(halo, /required property real iconSize/);
+    assert.match(halo, /width: iconSize \+ Theme\.spacingM/);
+    assert.match(halo, /radius: width \/ 2/);
+    assert.match(halo, /PauseAnimation \{\s*duration: Timing\.debounceShort/);
+    assert.match(halo, /duration: Theme\.reduceMotion \? 0 : Timing\.debounceLong/);
+    assert.match(halo, /function flash\(\)[\s\S]*?amount = 1;[\s\S]*?flashOut\.restart\(\)/);
+});
+
+test("the ring sits outside the pressed dip and every entry uses it", () => {
+    // Declared on the visual container, not inside the scaled icon: a ring that shrank with the
+    // dip would move the very point it is supposed to mark.
+    assert.ok(launcher.indexOf("DockTapHalo {") < launcher.indexOf("transform: Translate"));
+    assert.ok(trash.indexOf("DockTapHalo {") < trash.indexOf("transform: Translate"));
+    assert.match(launcher, /DockTapHalo \{[\s\S]{0,120}?iconSize: root\.actualIconSize/);
+    assert.match(trash, /DockTapHalo \{[\s\S]{0,120}?iconSize: root\.actualIconSize - 4/);
+});
+
+test("kept press feedback of f94335ad is untouched", () => {
+    // The app icons were signed off as good; the widgets keep using the same layer + dip.
+    for (const source of [launcher, trash]) {
+        assert.match(source, /pressed: mouseArea\.pressed \|\| touchHandler\.pressed/);
+        assert.match(source, /\* feedback\.pressScale/);
+    }
+});
+
+test("a stale touch owner cannot silence the press; a live second finger can", () => {
+    const body = functionBody(handler, "ownerBlocks");
+    const blocks = (owner, touch) => {
+        const context = vm.createContext({ strip: { touchOwner: owner }, touch });
+        return vm.runInContext("(function(){" + body + "\nreturn ownerBlocks();})()", context);
+    };
+    const self = {};
+    assert.equal(blocks(null, self), false, "a free strip must let the press through");
+    assert.equal(blocks(self, self), false, "own ownership is not a reason to block");
+    assert.equal(blocks({ pressed: false }, self), false, "a stale owner from a dead delegate must not block");
+    assert.equal(blocks({ pressed: true }, self), true, "a live second finger keeps this one out");
+    // The part buttons show ink from either device, without the cancel latch.
+    for (const source of [launcher, trash])
+        assert.match(source, /pressed: mouseArea\.pressed \|\| touchHandler\.pressed/);
+});
+
+test("the drawer morph holds the button point still and lands exactly", () => {
+    const scaleOf = (monkey, scope) => evalBinding(host, "morphScale", { root: monkey, morph: { value: scope.morph }, Theme: { effectScaleCollapsed: scope.collapsed } });
+    const animXOf = (monkey, scope) => evalBinding(host, "animX", {
+        root: monkey,
+        morph: { value: scope.morph },
+        morphScale: scaleOf(monkey, scope),
+        width: scope.w,
+        height: scope.h,
+        Theme: { effectScaleCollapsed: scope.collapsed }
+    });
+
+    const W = 560, H = 420, PX = 100, PY = 980, S0 = 0.08;
+    const dockRoot = { dockOriginMotion: true, connectedFluidMotion: false, _fluidMotionActive: false, dockOriginScale: S0, dockPointX: PX, dockPointY: PY, _frozenMotionX: 0, _frozenMotionY: 0 };
+    const collapsed = 0.92;
+
+    for (const morph of [0, 0.25, 0.5, 1]) {
+        const s = scaleOf(dockRoot, { morph, collapsed });
+        const ax = animXOf(dockRoot, { morph, w: W, h: H, collapsed });
+        const ay = evalBinding(host, "animY", {
+            root: dockRoot,
+            morph: { value: morph },
+            morphScale: s,
+            width: W,
+            height: H,
+            Theme: { effectScaleCollapsed: collapsed }
+        });
+        // Scale about the content centre plus this translation keeps the button point fixed.
+        const mappedX = W / 2 + (PX - W / 2) * s + ax;
+        const mappedY = H / 2 + (PY - H / 2) * s + ay;
+        assert.ok(Math.abs(mappedX - PX) < 1e-9, `x drifted at morph=${morph}: ${mappedX}`);
+        assert.ok(Math.abs(mappedY - PY) < 1e-9, `y drifted at morph=${morph}: ${mappedY}`);
+    }
+    // Fully open: no residual translation, exact size.
+    assert.equal(scaleOf(dockRoot, { morph: 1, collapsed }), 1);
+    assert.equal(Math.abs(animXOf(dockRoot, { morph: 1, w: W, h: H, collapsed })), 0);
+
+    // Every non-dock entry keeps the old centre animation.
+    const plain = { dockOriginMotion: false, connectedFluidMotion: false, _fluidMotionActive: false, dockOriginScale: 1, dockPointX: 0, dockPointY: 0, _frozenMotionX: 30, _frozenMotionY: -20 };
+    assert.equal(scaleOf(plain, { morph: 0, collapsed }), collapsed);
+    assert.equal(animXOf(plain, { morph: 0, w: W, h: H, collapsed }), 30);
+    // Connected-frame keeps its rect morph.
+    assert.equal(animXOf({ ...plain, connectedFluidMotion: true, connectedFluidX: 123 }, { morph: 0, w: W, h: H, collapsed }), 123);
+});
+
+test("the dock hands over one origin per open and nothing else does", () => {
+    assert.match(launcher, /PopoutService\.toggleDankLauncherV2\(false, launcherOrigin\(\)\)/);
+    assert.match(launcher, /"x": point\.x - \(screen\.x \?\? 0\)/);
+    assert.match(launcher, /"size": actualIconSize \* \(iconSlot\.scale \|\| 1\)/);
+    // Non-dock entries clear it, so a keyboard launch never flies in from an old button.
+    assert.match(popout, /function openDankLauncherV2\([^)]*\) \{\s*\n        launcherOrigin = null;/);
+    assert.match(popout, /function toggleDankLauncherV2\(triggerUsesOverlayLayer, origin = null\) \{\s*\n        launcherOrigin = origin;/);
+    // The host only trusts an origin from its own output and only without reduced motion.
+    assert.match(host, /dockOrigin\.screen === \(targetScreen\?\.name \?\? ""\)/);
+    assert.match(host, /dockOriginMotion: !!_dockOrigin && !connected .*&& !Theme\.reduceMotion/);
+    assert.match(host, /const span = Math\.max\(1, Math\.min\(alignedWidth, contentSurfaceHeight\)\)/);
+});

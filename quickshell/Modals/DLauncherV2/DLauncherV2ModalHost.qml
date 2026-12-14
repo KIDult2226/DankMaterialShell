@@ -81,6 +81,20 @@ Item {
     property bool _renderActive: connected ? ((Theme.isDirectionalEffect && !Theme.isConnectedEffect) || launcherMotionVisible) : contentVisible
     property real _frozenMotionX: 0
     property real _frozenMotionY: 0
+    // The dock button this open must grow out of, in screen-local coordinates.
+    // Frozen for the whole open/close pair; a keyboard or bar launch leaves it
+    // null and keeps the old animation.
+    property var _dockOrigin: null
+    readonly property bool dockOriginMotion: !!_dockOrigin && !connected && !connectedFluidMotion && !frameOwnsConnectedChrome && !_fluidMotionActive && animationsEnabled && !Theme.reduceMotion
+    readonly property real dockPointX: _dockOrigin ? _dockOrigin.x - _ccX : 0
+    readonly property real dockPointY: _dockOrigin ? _dockOrigin.y - _ccY : 0
+    // Start at the icon's share of the content, so the first frame is the icon.
+    readonly property real dockOriginScale: {
+        if (!_dockOrigin)
+            return 1;
+        const span = Math.max(1, Math.min(alignedWidth, contentSurfaceHeight));
+        return Math.max(0.08, Math.min(0.9, (_dockOrigin.size || Theme.iconSize) / span));
+    }
 
     TransientSurfaceTracker {
         id: transientSurfaces
@@ -470,6 +484,10 @@ Item {
     }
 
     function _openCommon(query, mode) {
+        const dockOrigin = PopoutService.launcherOrigin ?? null;
+        const targetScreen = CompositorService.getFocusedScreen() ?? effectiveScreen;
+        // Same output only: a cross-output hint would drag the panel across the desk.
+        _dockOrigin = dockOrigin && dockOrigin.screen === (targetScreen?.name ?? "") ? dockOrigin : null;
         if (!spotlightOpen && !isClosing)
             _fluidMotionActive = Theme.isFluidEffect;
         closeCleanupTimer.stop();
@@ -629,6 +647,7 @@ Item {
         isClosing = false;
         contentVisible = false;
         contentWindow.visible = false;
+        _dockOrigin = null;
         _fluidMotionActive = false;
         _renderActive = false;
         if (unloadContentOnClose)
@@ -958,9 +977,32 @@ Item {
                     return -Math.max((root.shadowPad || 0) + Theme.effectAnimOffset, Theme.buttonHeightS);
                 }
 
-                readonly property real animX: root.connectedFluidMotion ? root.connectedFluidX : (root._fluidMotionActive ? 0 : root._frozenMotionX * (1 - morph.value))
-                readonly property real animY: root.connectedFluidMotion ? root.connectedFluidY : (root._fluidMotionActive ? 0 : root._frozenMotionY * (1 - morph.value))
-                readonly property real scaleValue: root._fluidMotionActive ? 1 : Theme.effectScaleCollapsed + (1.0 - Theme.effectScaleCollapsed) * morph.value
+                // Scaling about the content centre keeps the button point still only
+                // when the content is translated by (point - centre) * (1 - scale).
+                readonly property real morphScale: {
+                    if (root.dockOriginMotion)
+                        return root.dockOriginScale + (1 - root.dockOriginScale) * morph.value;
+                    return Theme.effectScaleCollapsed + (1.0 - Theme.effectScaleCollapsed) * morph.value;
+                }
+                readonly property real animX: {
+                    if (root.connectedFluidMotion)
+                        return root.connectedFluidX;
+                    if (root._fluidMotionActive)
+                        return 0;
+                    if (root.dockOriginMotion)
+                        return (root.dockPointX - width / 2) * (1 - morphScale);
+                    return root._frozenMotionX * (1 - morph.value);
+                }
+                readonly property real animY: {
+                    if (root.connectedFluidMotion)
+                        return root.connectedFluidY;
+                    if (root._fluidMotionActive)
+                        return 0;
+                    if (root.dockOriginMotion)
+                        return (root.dockPointY - height / 2) * (1 - morphScale);
+                    return root._frozenMotionY * (1 - morph.value);
+                }
+                readonly property real scaleValue: root._fluidMotionActive ? 1 : morphScale
 
                 onAnimXChanged: if (root.frameOwnsConnectedChrome)
                     root._syncModalAnim()
@@ -969,7 +1011,7 @@ Item {
 
                 Item {
                     id: directionalClipMask
-                    readonly property bool shouldClip: Theme.isDirectionalEffect && (!root._fluidMotionActive || root.connectedFluidMotion)
+                    readonly property bool shouldClip: Theme.isDirectionalEffect && !root.dockOriginMotion && (!root._fluidMotionActive || root.connectedFluidMotion)
                     readonly property real clipOversize: Math.max(root.screenWidth, root.screenHeight)
                     readonly property bool connectedClip: root.frameOwnsConnectedChrome
                     readonly property bool clipLeft: connectedClip ? root.resolvedConnectedBarSide === "left" : contentContainer.dockLeft
