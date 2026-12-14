@@ -1,5 +1,29 @@
 .pragma library
 
+// A toplevel can map before set_app_id. Keep its slot out of both taskbar
+// layouts until it identifies itself, but never lose permanently anonymous apps.
+function settledWindows(windows, deadlines, now, grace) {
+    if (!windows.some(window => !window.appId)) {
+        deadlines.clear();
+        return { windows, deadlines, next: Infinity };
+    }
+    const live = new Map();
+    let next = Infinity;
+    const ready = windows.filter(window => {
+        if (window.appId)
+            return true;
+        // Compositors rebuild enriched snapshots around the same Wayland object.
+        const key = window.sourceToplevel ?? window;
+        const deadline = deadlines.get(key) ?? now + grace;
+        live.set(key, deadline);
+        if (now >= deadline)
+            return true;
+        next = Math.min(next, deadline);
+        return false;
+    });
+    return { windows: ready, deadlines: live, next };
+}
+
 function windowIdentity(toplevel, appId, coreApps) {
     const core = ["org.quickshell", "dev.duxlabs.shell", "com.danklinux.dms"].includes(toplevel.appId)
         ? coreApps.find(app => app.name === toplevel.title) ?? null : null;

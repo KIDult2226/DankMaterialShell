@@ -27,7 +27,16 @@ Item {
     // release carries the acknowledgement and springs back on its own. Mouse
     // presses keep their existing hover and press tint.
     property real tapPress: 0
-    readonly property real pressDepth: dragging ? 0 : (touchHandler.pressed ? 1 : tapPress)
+    // The dip answers the finger and returns at once; the ring is held long
+    // enough to be read after the finger is already gone.
+    property real tapDip: 0
+    readonly property real pressDepth: dragging ? 0 : (touchHandler.pressed ? 1 : tapDip)
+    // One ring for both answers: the tap acknowledgement fades into the cold
+    // start pulse, so the icon never goes dark between them.
+    readonly property real acknowledgementOpacity: {
+        const waiting = root.launchWaiting && !root.dragging && root.width > 0 ? (Theme.reduceMotion ? 0.85 : root.launchWaitPulse) : 0;
+        return Math.max(tapPress, waiting);
+    }
     readonly property real hoverIconScale: root.options?.enlargeOnHover && root.isHovered ? (root.options?.enlargePercentage ?? 125) / 100 : 1
     // Render-only: a 10% dip and its rebound never reach the dock layout, the
     // input region, or the launch origin (the centre does not move).
@@ -131,9 +140,12 @@ Item {
     function acknowledgeTap() {
         tapPress = 1;
         if (Theme.reduceMotion) {
+            tapDip = 0;
             tapHold.restart();
             return;
         }
+        tapDip = 1;
+        dipReturn.restart();
         tapReturn.restart();
     }
 
@@ -632,15 +644,31 @@ Item {
         }
     }
 
-    NumberAnimation {
+    // Held first, then faded: a 30 ms touch gets the same legible ring as a
+    // long press, and the fade starts from a frame that already drew it.
+    SequentialAnimation {
         id: tapReturn
+        PauseAnimation {
+            duration: Timing.debounceShort
+        }
+        NumberAnimation {
+            target: root
+            property: "tapPress"
+            from: 1
+            to: 0
+            duration: Timing.debounceLong
+            easing.type: Easing.OutCubic
+        }
+    }
+
+    NumberAnimation {
+        id: dipReturn
         target: root
-        property: "tapPress"
+        property: "tapDip"
         from: 1
         to: 0
-        duration: Theme.expressiveDurations.expressiveFastSpatial
-        easing.type: Easing.BezierSpline
-        easing.bezierCurve: Theme.expressiveCurves.expressiveFastSpatial
+        duration: Timing.debounceShort
+        easing.type: Easing.OutCubic
     }
 
     // Reduced motion keeps the acknowledgement but drops the spring.
@@ -655,7 +683,7 @@ Item {
     // over; no loop for reduced motion, and nothing runs while idle.
     SequentialAnimation {
         id: launchWaitBreath
-        running: root.launchWaiting && !root.dragging && root.tapPress <= 0 && !kickAnimation.running && root.width > 0 && !Theme.reduceMotion
+        running: root.launchWaiting && !root.dragging && root.width > 0 && !Theme.reduceMotion
         loops: Animation.Infinite
         onRunningChanged: {
             if (!running)
@@ -665,14 +693,14 @@ Item {
             target: root
             property: "launchWaitPulse"
             from: 1
-            to: 0.45
+            to: 0.6
             duration: Theme.longDuration
             easing.type: Easing.InOutSine
         }
         NumberAnimation {
             target: root
             property: "launchWaitPulse"
-            from: 0.45
+            from: 0.6
             to: 1
             duration: Theme.longDuration
             easing.type: Easing.InOutSine
@@ -731,7 +759,9 @@ Item {
         }
 
         // Kept past the release: the pressed tint above never lasts long enough
-        // to be drawn for a quick tap.
+        // to be drawn for a quick tap, and a finger has no hover to lean on
+        // while a cold start is still running. The wait pulse and the tap ring
+        // are the same shape, so they share one rect and never both fade out.
         Rectangle {
             anchors.centerIn: parent
             width: (root.actualIconSize + Theme.spacingXS) * root.hoverIconScale
@@ -740,22 +770,8 @@ Item {
             color: Theme.primarySelected
             border.width: Theme.outlineWidth * 2
             border.color: Theme.primary
-            visible: root.tapPress > 0
-            opacity: Math.max(0, Math.min(1, root.tapPress))
-        }
-
-        // The only sign a slow launch is still alive: no hover to lean on with
-        // a finger. Takes over from the tap ring once that has faded.
-        Rectangle {
-            anchors.centerIn: parent
-            width: (root.actualIconSize + Theme.spacingXS) * root.hoverIconScale
-            height: width
-            radius: Theme.cornerRadius
-            color: Theme.primarySelected
-            border.width: Theme.outlineWidth * 2
-            border.color: Theme.primary
-            visible: root.launchWaiting && !root.dragging && root.width > 0 && root.tapPress <= 0 && !kickAnimation.running
-            opacity: Theme.reduceMotion ? 0.6 : root.launchWaitPulse
+            visible: root.acknowledgementOpacity > 0
+            opacity: Math.max(0, Math.min(1, root.acknowledgementOpacity))
         }
 
         Item {
