@@ -6,9 +6,9 @@
 
 Touching the space between icons never starts widget editing. Select **Edit widgets** from an app menu, or enable right-click editing and right-click the Dock background.
 
-On the [paired niri build](https://github.com/KIDult2226/desktop-env-forks), tapping an app expands its icon into a launch card immediately. The card follows the window position reported by niri without restarting. A second launch replaces it, and failed launches fade out. Multi-monitor handoff still needs a physical two-output test.
+On the [paired niri build](https://github.com/KIDult2226/desktop-env-forks), a Dock icon responds to a tap immediately. The window itself opens from the icon and closes back into it. The app drawer uses a launch card instead, leaving room for the Dock. A second launch replaces the card, and failed launches release their pending window. Multi-monitor handoff still needs a physical two-output test.
 
-With the on-screen keyboard open, the Fcitx5 candidate strip follows the current input mode. Tap a word to insert it or use the arrows to change pages. Hiding the keyboard returns the candidate window to Fcitx5.
+With the on-screen keyboard open, the Fcitx5 candidate strip follows the current input mode. Tap a word to insert it or use the arrows to change pages. Hiding the keyboard returns the candidate window to Fcitx5. With the paired keyboard plugin and niri, a new tap in the active editor can bring the keyboard back without moving focus. A connected keyboard still suppresses automatic opening.
 
 On touchscreens, set `DMS_WARM_CONTROL_CENTER=1` in the shell's startup environment to prepare the control center before the first tap. This keeps one hidden panel in memory, not a visible window. Unset it to unload the panel after closing. Dock reordering updates the preview once per frame and uses the final release position for the drop.
 
