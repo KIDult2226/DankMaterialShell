@@ -15,7 +15,8 @@
 ## 已实现
 
 - 自动旋转：`niri-rotate.service` 按需监听 `iio-sensor-proxy`，用 `jq` 选取唯一活动内屏。合并 100 ms 内的方向变化，取消无效方向并跳过重复值。配套 niri 在合成时旋转整个画面。打开“减少动态效果”只关闭过渡，不锁定方向；旧版 niri 不写入不支持的配置项。
-- AOSP 启动占位与 niri 交接：壳层启动卡片、Dock/抽屉图标起点、多输出目标矩形、Genie QSB、launch hint、占位遮罩、内容就绪后拆除、绑定环与 motion-off/reduceMotion 修复。
+- `a226402a`：Dock 记录图标起点，让 niri 负责窗口的 Genie 开合。慢启动不再铺一张遮住 Dock 的全高卡片，未被窗口接收的启动提示会失效。抽屉仍使用启动占位与窗口交接；两条路径都尊重减少动态效果。
+- `269613a5`：转发 niri 的 `TextInputRetapped`，让手动收起的软键盘可在同一输入框重新唤起，不伪造失焦。连接中断或锁屏时不转发。配套 `virtualKeyboard` 仍只在没有实体键盘时自动打开，手动呼出不受限。
 - Dock：放大按基础长度分配、冻结静止分配、图标中心作为启动原点、点击时先聚焦输出。
 - 触摸与手势：Dock/托盘长按菜单、共享 500ms 按压时序、托盘下滑展开、手势 OSD 与设置页、niri 包装配置、i18n、指数量选择、返回按钮覆盖层不吞触摸。
 - 启动器按字母分组并显示常用应用；托盘菜单按实时屏幕几何定位。
@@ -26,6 +27,7 @@
 ## 验证
 
 - x86_64 隔离会话验证 Dux 写入、移除 `screen-rotation { off; }` 及 niri 重新加载后的画面。GTK 4 窗口、顶栏和虚拟键盘都参与转屏。
+- Y900 的独立 Wayland 会话以合成触点和鼠标验证短点、长按、快速与慢速启动、重触和中英文混输。WeTypeX 候选栏选词后切换英文，GTK 实收 `你好ab`。实体键盘连接状态通过隔离设备列表回放，未代替真插拔。
 - 历史安装记录：`dux-shell-local 2.1.0.r448.g208c0042-1` 用 `c4c27b236` 重建，不包含本次转屏改动。
 - 启动动画 QML 曲线有独立测试：`quickshell/tests/aosp-curves.test.mjs`、`compositor-animations.test.mjs`。
 - ICC PR 的解析器单测、`dms icc status/set-temp` 手动验证与 CI 均通过。
