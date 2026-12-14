@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import test from "node:test";
+import { loadScript } from "./qml-script.mjs";
 
 // The dock widgets that open something bigger than a window (the drawer, the trash) need the
 // same short-tap answer the app icons have: the press veil is gone by the time the finger lifts,
@@ -94,48 +95,25 @@ test("a stale touch owner cannot silence the press; a live second finger can", (
         assert.match(source, /pressed: mouseArea\.pressed \|\| touchHandler\.pressed/);
 });
 
-test("the drawer morph holds the button point still and lands exactly", () => {
-    const scaleOf = (monkey, scope) => evalBinding(host, "morphScale", { root: monkey, morph: { value: scope.morph }, Theme: { effectScaleCollapsed: scope.collapsed } });
-    const animXOf = (monkey, scope) => evalBinding(host, "animX", {
-        root: monkey,
-        morph: { value: scope.morph },
-        morphScale: scaleOf(monkey, scope),
-        width: scope.w,
-        height: scope.h,
-        Theme: { effectScaleCollapsed: scope.collapsed }
+test("the drawer travels the full distance from an external dock on every edge", () => {
+    const fluid = loadScript(new URL("../Common/FluidGeometry.js", import.meta.url));
+    const rect = (x, y, width, height) => ({ x, y, width, height });
+    fluid.Qt = { rect };
+    const target = rect(0, 0, 560, 420);
+    const body = (start, value) => evalBinding(host, "fluidBody", {
+        _fluidMotionActive: true, connectedFluidMotion: false, dockOriginActive: true,
+        fluidCollapsedRect: start, fluidTarget: target, morph: { value },
+        FluidGeometry: fluid, Theme: { fluidOvershootLimit: 8 }
     });
-
-    const W = 560, H = 420, PX = 100, PY = 980, S0 = 0.08;
-    const dockRoot = { dockOriginMotion: true, connectedFluidMotion: false, _fluidMotionActive: false, dockOriginScale: S0, dockPointX: PX, dockPointY: PY, _frozenMotionX: 0, _frozenMotionY: 0 };
-    const collapsed = 0.92;
-
-    for (const morph of [0, 0.25, 0.5, 1]) {
-        const s = scaleOf(dockRoot, { morph, collapsed });
-        const ax = animXOf(dockRoot, { morph, w: W, h: H, collapsed });
-        const ay = evalBinding(host, "animY", {
-            root: dockRoot,
-            morph: { value: morph },
-            morphScale: s,
-            width: W,
-            height: H,
-            Theme: { effectScaleCollapsed: collapsed }
-        });
-        // Scale about the content centre plus this translation keeps the button point fixed.
-        const mappedX = W / 2 + (PX - W / 2) * s + ax;
-        const mappedY = H / 2 + (PY - H / 2) * s + ay;
-        assert.ok(Math.abs(mappedX - PX) < 1e-9, `x drifted at morph=${morph}: ${mappedX}`);
-        assert.ok(Math.abs(mappedY - PY) < 1e-9, `y drifted at morph=${morph}: ${mappedY}`);
+    for (const [x, y] of [[100, 600], [80, -125], [-165, 40], [710, 250]]) {
+        const start = rect(x, y, 32, 32);
+        assert.deepEqual(body(start, 0), start);
+        assert.deepEqual(body(start, 0.5), rect(x / 2, y / 2, 296, 226));
+        assert.deepEqual(body(start, 1), target);
+        const bounce = body(start, 1.1);
+        assert.ok(bounce.x >= -8 && bounce.y >= -8);
+        assert.ok(bounce.x + bounce.width <= 568 && bounce.y + bounce.height <= 428);
     }
-    // Fully open: no residual translation, exact size.
-    assert.equal(scaleOf(dockRoot, { morph: 1, collapsed }), 1);
-    assert.equal(Math.abs(animXOf(dockRoot, { morph: 1, w: W, h: H, collapsed })), 0);
-
-    // Every non-dock entry keeps the old centre animation.
-    const plain = { dockOriginMotion: false, connectedFluidMotion: false, _fluidMotionActive: false, dockOriginScale: 1, dockPointX: 0, dockPointY: 0, _frozenMotionX: 30, _frozenMotionY: -20 };
-    assert.equal(scaleOf(plain, { morph: 0, collapsed }), collapsed);
-    assert.equal(animXOf(plain, { morph: 0, w: W, h: H, collapsed }), 30);
-    // Connected-frame keeps its rect morph.
-    assert.equal(animXOf({ ...plain, connectedFluidMotion: true, connectedFluidX: 123 }, { morph: 0, w: W, h: H, collapsed }), 123);
 });
 
 test("the dock hands over one origin per open and nothing else does", () => {
@@ -178,42 +156,7 @@ test("the drawer rect morph starts at the button square, not the bar edge", () =
     assert.deepEqual(at({ fluid: false }), { x: 0, y: 0, width: 560, height: 420 });
     // A tall panel clamps the square to the panel.
     assert.deepEqual(at({ size: 900 }), { x: -110, y: 770, width: 420, height: 420 });
-    // And the dock open forces the rect-morph renderer regardless of theme effect.
-    assert.match(host, /_fluidMotionActive = Theme\.isFluidEffect \|\| _dockOrigin !== null/);
-    assert.match(host, /enabled: root\.spotlight \? \(root\._fluidMotionActive \|\| root\.dockOriginMotion\)/);
 });
-
-test("the first presented frame is the collapsed button rect", () => {
-    // A spring left running during the async content instantiation is half-way
-    // by the first presented frame; that is the measured single-frame pop.
-    const finish = host.slice(host.indexOf("function _finishShow("), host.indexOf("function show()"));
-    const snap = finish.indexOf("morph.snapTo(0)");
-    assert.ok(snap > 0, "the dock open must snap the morph to the collapsed rect");
-    assert.ok(snap < finish.indexOf("contentWindow.visible = true"), "snap before the surface is shown");
-    assert.match(finish, /if \(root\.dockOriginActive\)\s*\n\s*morph\.snapTo\(0\)/);
-});
-
-test("the dock open waits for a presented surface and a loaded grid", () => {
-    // The spring must not run during the Wayland mapping latency or while the
-    // 8x8 grid instantiates; both are what the device measured as a first frame
-    // 136 px off the button and as a stutter at peak size.
-    assert.match(host, /readonly property bool dockOpenReady: _presentedFrame && launcherContentLoader\.item !== null/);
-    const gate = host.slice(host.indexOf("onFloatingMotionVisibleChanged"), host.indexOf("onDockOpenReadyChanged"));
-    assert.match(gate, /if \(floatingMotionVisible && dockOriginActive && !dockOpenReady\)\s*\n\s*return;/);
-    assert.match(host, /onDockOpenReadyChanged:[\s\S]{0,200}?morph\.retarget\(floatingMotionVisible \? 1 : 0\)/);
-    // The flag comes from the real swap, not from a timer.
-    assert.match(host, /onFrameSwapped: if \(!root\._presentedFrame\) root\._presentedFrame = true/);
-    const reset = host.slice(host.indexOf("onSpotlightOpenChanged"), host.indexOf("onSpotlightOpenChanged") + 260);
-    assert.match(reset, /if \(!spotlightOpen\)\s*\n\s*_presentedFrame = false;/);
-    // A close (including Esc mid-open) is never held back by the open gate.
-    assert.doesNotMatch(gate, /!floatingMotionVisible/);
-});
-
-test("a dock close shrinks onto the button before the content vanishes", () => {
-    assert.match(host, /readonly property bool dockCloseSettling: dockOriginActive && isClosing && morph\.value > 0\.02/);
-    assert.match(host, /visible: root\._renderActive \|\| root\.dockCloseSettling/);
-});
-
 test("the dock open draws the panel's own square on the first frame", () => {
     // chromeOpacity(0) is 0, so a faded chrome made the 32 px square invisible
     // and the first panel-coloured frame was already grown (measured 2.8 %).

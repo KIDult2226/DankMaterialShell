@@ -32,7 +32,16 @@ Item {
         }
         return FluidGeometry.collapsed(fluidTarget, fluidSide, fluidSide === "left" || fluidSide === "right" ? fluidTarget.height / 2 : fluidTarget.width / 2, Theme.barHeight);
     }
-    readonly property rect fluidBody: _fluidMotionActive && !connectedFluidMotion ? FluidGeometry.limitOvershoot(FluidGeometry.interpolate(fluidCollapsedRect, fluidTarget, morph.value), fluidTarget, Theme.fluidOvershootLimit) : fluidTarget
+    readonly property rect fluidBody: {
+        if (!_fluidMotionActive || connectedFluidMotion)
+            return fluidTarget;
+        const rect = FluidGeometry.interpolate(fluidCollapsedRect, fluidTarget, morph.value);
+        // The dock lies outside the final panel. Only bound the spring's
+        // overshoot, not the trip between the button and the panel.
+        if (dockOriginActive && morph.value <= 1)
+            return rect;
+        return FluidGeometry.limitOvershoot(rect, fluidTarget, Theme.fluidOvershootLimit);
+    }
 
     readonly property Item contentContainer: surfaceChrome.item?.contentContainer ?? null
     readonly property rect fluidTravelTarget: Qt.rect(0, 0, alignedWidth, contentSurfaceHeight)
@@ -53,7 +62,7 @@ Item {
 
     SpringMotion {
         id: morph
-        enabled: root.spotlight ? (root._fluidMotionActive || root.dockOriginMotion) : (root.animationsEnabled && !root.connectedFluidMotion)
+        enabled: root.spotlight ? root._fluidMotionActive : (root.animationsEnabled && !root.connectedFluidMotion)
         reducedMotion: root.launcherAnimationDuration <= 0
         positionEpsilon: 0.001
         velocityEpsilon: 0.001
@@ -73,7 +82,8 @@ Item {
     readonly property string layerNamespace: spotlight ? "dms:spotlight" : "dms:launcher"
     property bool keyboardActive: false
     property bool contentVisible: false
-    readonly property bool floatingMotionVisible: contentVisible && frameGate.ready
+    // SurfaceFrameGate listens to the backing QQuickWindow, not PanelWindow.
+    readonly property bool floatingMotionVisible: contentVisible && frameGate.ready && (!dockOriginActive || launcherContentLoader.item !== null)
     readonly property bool launcherMotionVisible: frameOwnsConnectedChrome ? _motionActive : (Theme.isDirectionalEffect ? spotlightOpen : _motionActive)
     property var spotlightContent: launcherContentLoader.item
     property bool openedFromOverview: false
@@ -92,28 +102,9 @@ Item {
     // Frozen for the whole open/close pair; a keyboard or bar launch leaves it
     // null and keeps the old animation.
     property var _dockOrigin: null
-    // The surface presents asynchronously; a spring retargeted before its first
-    // frame is already part-way when that frame lands (measured: the open's
-    // first frame sat 136 px from the button). Hold the collapsed rect until
-    // the window has really swapped one.
-    property bool _presentedFrame: false
     readonly property bool dockOriginActive: !!_dockOrigin && !connected && !connectedFluidMotion && !frameOwnsConnectedChrome && !Theme.reduceMotion
-    readonly property bool dockOriginMotion: dockOriginActive && !_fluidMotionActive && animationsEnabled
-    // The opacity fade is shorter than the rect spring: without this the panel
-    // disappears at 17 % area instead of shrinking back onto the button.
-    readonly property bool dockCloseSettling: dockOriginActive && isClosing && morph.value > 0.02
-    // Grow only once the surface has presented and the grid exists: instantiating
-    // the 8x8 content during the rect morph is where the open stutters.
-    readonly property bool dockOpenReady: _presentedFrame && launcherContentLoader.item !== null
     readonly property real dockPointX: _dockOrigin ? _dockOrigin.x - _ccX : 0
     readonly property real dockPointY: _dockOrigin ? _dockOrigin.y - _ccY : 0
-    // Start at the icon's share of the content, so the first frame is the icon.
-    readonly property real dockOriginScale: {
-        if (!_dockOrigin)
-            return 1;
-        const span = Math.max(1, Math.min(alignedWidth, contentSurfaceHeight));
-        return Math.max(0.08, Math.min(0.9, (_dockOrigin.size || Theme.iconSize) / span));
-    }
 
     TransientSurfaceTracker {
         id: transientSurfaces
@@ -428,12 +419,7 @@ Item {
     }
     onLauncherArcExtenderActiveChanged: _queueFullSyncWhenConnected()
     onResolvedConnectedBarSideChanged: _queueFullSyncWhenConnected()
-    onSpotlightOpenChanged: {
-        // A fresh open must wait for its own first presented frame.
-        if (!spotlightOpen)
-            _presentedFrame = false;
-        _queueFullSyncWhenConnected();
-    }
+    onSpotlightOpenChanged: _queueFullSyncWhenConnected()
     onAlignedXChanged: _queueBodySyncWhenConnected()
     onAlignedYChanged: _queueBodySyncWhenConnected()
     onAlignedWidthChanged: _queueBodySyncWhenConnected()
@@ -474,13 +460,6 @@ Item {
     }
     onFloatingMotionVisibleChanged: {
         if (connected)
-            return;
-        if (floatingMotionVisible && dockOriginActive && !dockOpenReady)
-            return;
-        morph.retarget(floatingMotionVisible ? 1 : 0);
-    }
-    onDockOpenReadyChanged: {
-        if (connected || !dockOriginActive || !dockOpenReady)
             return;
         morph.retarget(floatingMotionVisible ? 1 : 0);
     }
@@ -610,11 +589,8 @@ Item {
     }
 
     function _finishShow(query, mode) {
-        // A dock open must show its collapsed rect on the very first presented
-        // frame. The content loader instantiates asynchronously, so a spring that
-        // was already running would be half-way by then and the open would read
-        // as a single-frame pop (the measured cp33 failure).
-        if (root.dockOriginActive)
+        // A reversal on the same mapped surface keeps its position and velocity.
+        if (root.dockOriginActive && !contentWindow.visible)
             morph.snapTo(0);
         spotlightOpen = true;
         isClosing = false;
@@ -703,7 +679,6 @@ Item {
         isClosing = false;
         contentVisible = false;
         contentWindow.visible = false;
-        _presentedFrame = false;
         _dockOrigin = null;
         _fluidMotionActive = false;
         _renderActive = false;
@@ -817,8 +792,6 @@ Item {
             else
                 root._releaseModalChrome();
         }
-
-        onFrameSwapped: if (!root._presentedFrame) root._presentedFrame = true
 
         WlrLayershell.namespace: "dms:spotlight"
         WlrLayershell.layer: root.effectiveLauncherLayer
@@ -1030,20 +1003,12 @@ Item {
                     return -Math.max((root.shadowPad || 0) + Theme.effectAnimOffset, Theme.buttonHeightS);
                 }
 
-                // Scaling about the content centre keeps the button point still only
-                // when the content is translated by (point - centre) * (1 - scale).
-                readonly property real morphScale: {
-                    if (root.dockOriginMotion)
-                        return root.dockOriginScale + (1 - root.dockOriginScale) * morph.value;
-                    return Theme.effectScaleCollapsed + (1.0 - Theme.effectScaleCollapsed) * morph.value;
-                }
+                readonly property real morphScale: Theme.effectScaleCollapsed + (1.0 - Theme.effectScaleCollapsed) * morph.value
                 readonly property real animX: {
                     if (root.connectedFluidMotion)
                         return root.connectedFluidX;
                     if (root._fluidMotionActive)
                         return 0;
-                    if (root.dockOriginMotion)
-                        return (root.dockPointX - width / 2) * (1 - morphScale);
                     return root._frozenMotionX * (1 - morph.value);
                 }
                 readonly property real animY: {
@@ -1051,8 +1016,6 @@ Item {
                         return root.connectedFluidY;
                     if (root._fluidMotionActive)
                         return 0;
-                    if (root.dockOriginMotion)
-                        return (root.dockPointY - height / 2) * (1 - morphScale);
                     return root._frozenMotionY * (1 - morph.value);
                 }
                 readonly property real scaleValue: root._fluidMotionActive ? 1 : morphScale
@@ -1064,7 +1027,7 @@ Item {
 
                 Item {
                     id: directionalClipMask
-                    readonly property bool shouldClip: Theme.isDirectionalEffect && !root.dockOriginMotion && (!root._fluidMotionActive || root.connectedFluidMotion)
+                    readonly property bool shouldClip: Theme.isDirectionalEffect && (!root._fluidMotionActive || root.connectedFluidMotion)
                     readonly property real clipOversize: Math.max(root.screenWidth, root.screenHeight)
                     readonly property bool connectedClip: root.frameOwnsConnectedChrome
                     readonly property bool clipLeft: connectedClip ? root.resolvedConnectedBarSide === "left" : contentContainer.dockLeft
@@ -1127,7 +1090,7 @@ Item {
                             readonly property real publishedOpacity: opacity
 
                             opacity: root.connectedFluidMotion ? 1 : (root._fluidMotionActive ? FluidGeometry.chromeOpacity(morph.value) : ((Theme.isDirectionalEffect && !Theme.isConnectedEffect) ? 1 : (root.launcherMotionVisible ? 1 : 0)))
-                            visible: root._renderActive || root.dockCloseSettling
+                            visible: root._renderActive
                             scale: contentContainer.scaleValue
                             x: Theme.snap(contentContainer.animX + (parent.width - width) * (1 - contentContainer.scaleValue) * 0.5, root.dpr)
                             y: Theme.snap(contentContainer.animY + (parent.height - height) * (1 - contentContainer.scaleValue) * 0.5, root.dpr)
@@ -1235,7 +1198,7 @@ Item {
                 y: root.alignedY
                 width: root.alignedWidth
                 height: root.alignedHeight
-                visible: root._renderActive
+                visible: root._renderActive || (root.dockOriginActive && root.isClosing && morph.value > 0)
                 z: 0
 
                 MouseArea {
