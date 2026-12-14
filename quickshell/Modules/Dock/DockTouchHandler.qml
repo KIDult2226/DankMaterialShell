@@ -6,7 +6,8 @@ TapHandler {
 
     required property var strip
     property bool draggable: false
-    readonly property int holdMs: Math.max(Timing.longPress, Qt.styleHints.mousePressAndHoldInterval)
+    readonly property int holdMs: Math.max(Timing.second, Qt.styleHints.mousePressAndHoldInterval)
+    property double pressedAt: 0
     property bool moved: false
     property bool dragging: false
     property bool dragArmed: false
@@ -26,7 +27,8 @@ TapHandler {
     longPressThreshold: 0
 
     function held(p) {
-        return ((p.timestamp - p.pressTimestamp) >>> 0) >= holdMs;
+        // Signed subtraction handles the Wayland clock wrap without turning a stale release into a hold.
+        return ((p.timestamp - pressedAt) | 0) >= holdMs;
     }
 
     function pastThreshold(p) {
@@ -60,6 +62,10 @@ TapHandler {
     }
     // A pinned icon may be dropped outside the source button, where tapped is not emitted.
     onGrabChanged: (transition, p) => {
+        if (transition === PointerDevice.GrabExclusive) {
+            pressedAt = p.timestamp;
+            return;
+        }
         if (!dragging || (transition !== PointerDevice.UngrabExclusive && transition !== PointerDevice.CancelGrabExclusive))
             return;
         dragging = false;

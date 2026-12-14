@@ -36,13 +36,23 @@ PanelWindow {
     readonly property bool targetOnLaunchScreen: onLaunchScreen
         && (!SessionService.launchPlaceholderHasTarget
             || SessionService.launchPlaceholderTargetScreen === SessionService.launchPlaceholderStartScreen)
-    readonly property rect windowRect: SessionService.launchPlaceholderHasTarget ? Qt.rect(
-        // niri's tile_pos_in_workspace_view is already local to this output,
-        // matching the layer-shell surface coordinate system.
-        SessionService.launchPlaceholderTargetX,
-        SessionService.launchPlaceholderTargetY,
-        Math.max(1, SessionService.launchPlaceholderTargetWidth),
-        Math.max(1, SessionService.launchPlaceholderTargetHeight)) : iconRect
+
+    // The rect the card is growing into. It starts as the shell's guess for the
+    // next column and is replaced by niri's rect while the card is still moving,
+    // so the morph never restarts from the icon.
+    property rect targetFrom: Qt.rect(0, 0, 1, 1)
+    property rect targetTo: Qt.rect(0, 0, 1, 1)
+    property real targetBlend: 1
+    readonly property rect windowRect: {
+        if (!SessionService.launchPlaceholderHasTarget)
+            return iconRect;
+        const t = Math.max(0, Math.min(1, targetBlend));
+        const x = targetFrom.x + (targetTo.x - targetFrom.x) * t;
+        const y = targetFrom.y + (targetTo.y - targetFrom.y) * t;
+        const w = targetFrom.width + (targetTo.width - targetFrom.width) * t;
+        const h = targetFrom.height + (targetTo.height - targetFrom.height) * t;
+        return Qt.rect(x, y, Math.max(1, w), Math.max(1, h));
+    }
 
     readonly property var openMotion: {
         const preset = SettingsData.compositorAnimationPreset;
@@ -57,6 +67,9 @@ PanelWindow {
     readonly property bool motionDisabled: Theme.motionOff || Theme.reduceMotion || SettingsData.reduceMotion
     readonly property int motionDuration: motionDisabled ? 0 : Math.max(1, Math.round(openMotion.duration * motionSlowdown))
     readonly property real motionBounce: motionDisabled ? 0 : openMotion.bounce
+    // Short enough that the card catches up with the mapped window before niri
+    // gives up holding it, long enough to read as a move rather than a jump.
+    readonly property int retargetDuration: motionDisabled ? 0 : Math.max(90, Math.min(180, motionDuration))
 
     // progress is linear time. Each axis is mapped through its own AOSP path.
     property real progress: 0
@@ -66,7 +79,7 @@ PanelWindow {
     property real takeoff: 0
     readonly property real xProgress: Aosp.appOpenX(progress)
     readonly property real yProgress: Aosp.emphasized(progress)
-    readonly property real sizeProgress: Aosp.emphasized(progress) * Aosp.bounceScale(progress, motionBounce)
+    readonly property real sizeProgress: yProgress * Aosp.bounceScale(progress, motionBounce)
 
     readonly property real pw: iconRect.width + (windowRect.width - iconRect.width) * sizeProgress
     readonly property real ph: iconRect.height + (windowRect.height - iconRect.height) * sizeProgress
@@ -89,8 +102,29 @@ PanelWindow {
     // so a callback from the animation it replaced must not finish the new one.
     property int shownGeneration: 0
 
+    function serviceTargetRect() {
+        if (!SessionService.launchPlaceholderHasTarget)
+            return iconRect;
+        return Qt.rect(
+            SessionService.launchPlaceholderTargetX,
+            SessionService.launchPlaceholderTargetY,
+            Math.max(1, SessionService.launchPlaceholderTargetWidth),
+            Math.max(1, SessionService.launchPlaceholderTargetHeight));
+    }
+
+    function startProgressAnimation(from, duration) {
+        progressAnimation.stop();
+        progressAnimation.from = from;
+        progressAnimation.to = 1;
+        progressAnimation.duration = duration !== undefined
+            ? Math.max(1, Math.round(duration))
+            : Math.max(1, Math.round(motionDuration * (1 - from)));
+        progressAnimation.restart();
+    }
+
     function arm() {
-        targetAnimation.stop();
+        progressAnimation.stop();
+        blendAnimation.stop();
         takeoffAnimation.stop();
         fadeTimer.stop();
         fadeAnimation.stop();
@@ -99,42 +133,85 @@ PanelWindow {
         fading = false;
         takeoff = 0;
         card.opacity = 1;
+        targetBlend = 1;
+        targetFrom = serviceTargetRect();
+        targetTo = targetFrom;
         takeoffAnimation.restart();
-        if (SessionService.launchPlaceholderHasTarget)
-            startTargetAnimation();
+        // The first frame must not depend on a reply from the app.
+        if (!motionDisabled)
+            startProgressAnimation(0);
+    }
+
+    // Swap in a new target rect without restarting the morph. The blend starts
+    // at the rect currently on screen, so position and size stay continuous.
+    function syncTarget() {
+        if (!SessionService.launchPlaceholderActive)
+            return;
+        if (!SessionService.launchPlaceholderHasTarget)
+            return;
+        if (SessionService.launchPlaceholderTargetScreen
+            && SessionService.launchPlaceholderTargetScreen !== SessionService.launchPlaceholderStartScreen) {
+            // Do not fly a card between outputs. niri still opens the real window.
+            SessionService.finishLaunchPlaceholder(shownGeneration);
+            return;
+        }
+        const next = serviceTargetRect();
+        const settled = Math.abs(next.x - targetTo.x) < 0.5 && Math.abs(next.y - targetTo.y) < 0.5
+            && Math.abs(next.width - targetTo.width) < 0.5 && Math.abs(next.height - targetTo.height) < 0.5;
+        if (!settled) {
+            const current = windowRect;
+            targetFrom = current;
+            targetBlend = 0;
+            targetTo = next;
+            fadeTimer.stop();
+            fadeAnimation.stop();
+            fading = false;
+            card.opacity = 1;
+            if (retargetDuration <= 0) {
+                targetBlend = 1;
+            } else {
+                blendAnimation.restart();
+            }
+        }
+        if (motionDisabled)
+            progress = 1;
+        limitHandoff();
+        revealAndFade();
+    }
+
+    // niri stops hiding the real window 1.5 s after it mapped, so the rest of the
+    // morph must finish before that or the window would show behind the card.
+    function limitHandoff() {
+        if (motionDisabled || progress >= 0.999)
+            return;
+        const mappedAt = SessionService.launchPlaceholderMappedAt;
+        if (!(mappedAt > 0))
+            return;
+        const budget = Math.max(80, 1200 - Math.max(0, Date.now() - mappedAt));
+        const remaining = Math.round(progressAnimation.duration * (1 - progress));
+        if (remaining > budget)
+            startProgressAnimation(progress, budget);
     }
 
     function revealAndFade() {
         if (fading || !SessionService.launchPlaceholderActive)
             return;
-        // WindowPending predicts a rectangle before niri can reveal the mapped window.
-        if (!SessionService.launchPlaceholderContentReady || !SessionService.launchPlaceholderHasTarget || progress < 0.999)
+        if (progress < 0.999 || targetBlend < 0.999)
             return;
-        fading = true;
-        // The compositor reveals the real window exactly now; the card may only
-        // start fading after that, never before.
-        SessionService.revealLaunchPlaceholderWindow(shownGeneration);
-        const generation = shownGeneration;
-        Qt.callLater(() => {
-            if (fading && SessionService.launchPlaceholderActive && generation === SessionService.launchPlaceholderGeneration)
-                fadeTimer.restart();
-        });
-    }
-
-    function startTargetAnimation() {
-        if (!SessionService.launchPlaceholderHasTarget)
+        if (!SessionService.launchPlaceholderContentReady)
             return;
-        if (motionDuration <= 0) {
-            progress = 1;
-            revealAndFade();
+        if (!SessionService.launchPlaceholderTargetKnown) {
+            SessionService.dismissLaunchPlaceholder();
             return;
         }
-        const from = Math.max(0.001, Math.min(1, progress));
-        targetAnimation.stop();
-        targetAnimation.from = from;
-        targetAnimation.to = 1;
-        targetAnimation.duration = Math.max(1, Math.round(motionDuration * (1 - from)));
-        targetAnimation.restart();
+        fading = true;
+        SessionService.revealLaunchPlaceholderWindow(shownGeneration);
+        const generation = shownGeneration;
+        if (motionDisabled) {
+            SessionService.finishLaunchPlaceholder(generation);
+            return;
+        }
+        fadeTimer.restart();
     }
 
     // The launch produced no window, or the one it produced is already gone.
@@ -146,7 +223,8 @@ PanelWindow {
             SessionService.finishLaunchPlaceholder(shownGeneration);
             return;
         }
-        targetAnimation.stop();
+        progressAnimation.stop();
+        blendAnimation.stop();
         fadeTimer.stop();
         fading = true;
         fadeAnimation.duration = Math.max(60, Math.min(80, Math.round(motionDuration * 0.4)));
@@ -157,7 +235,8 @@ PanelWindow {
         if (visible) {
             arm();
         } else {
-            targetAnimation.stop();
+            progressAnimation.stop();
+            blendAnimation.stop();
             takeoffAnimation.stop();
             fadeTimer.stop();
             fadeAnimation.stop();
@@ -190,32 +269,25 @@ PanelWindow {
             root.dismiss();
         }
 
-        function onLaunchPlaceholderHasTargetChanged() {
-            if (!root.onLaunchScreen || !SessionService.launchPlaceholderHasTarget)
-                return;
-            if (SessionService.launchPlaceholderTargetScreen
-                && SessionService.launchPlaceholderTargetScreen !== SessionService.launchPlaceholderStartScreen) {
-                // Do not fly a card between outputs. niri still opens the real window.
-                SessionService.finishLaunchPlaceholder(root.shownGeneration);
-                return;
-            }
-            fadeTimer.stop();
-            fadeAnimation.stop();
-            fading = false;
-            card.opacity = 1;
-            startTargetAnimation();
+        function onLaunchPlaceholderTargetRevisionChanged() {
+            if (root.visible && root.onLaunchScreen)
+                root.syncTarget();
         }
 
         function onLaunchPlaceholderContentReadyChanged() {
-            if (root.onLaunchScreen && SessionService.launchPlaceholderContentReady
-                && SessionService.launchPlaceholderActive
-                && SessionService.launchPlaceholderHasTarget)
-                revealAndFade();
+            if (!root.onLaunchScreen || !SessionService.launchPlaceholderContentReady
+                || !SessionService.launchPlaceholderActive)
+                return;
+            if (root.motionDisabled)
+                root.progress = 1;
+            root.limitHandoff();
+            root.revealAndFade();
         }
 
         function onLaunchPlaceholderActiveChanged() {
             if (!SessionService.launchPlaceholderActive) {
-                targetAnimation.stop();
+                progressAnimation.stop();
+                blendAnimation.stop();
                 fadeTimer.stop();
                 fadeAnimation.stop();
             }
@@ -223,25 +295,36 @@ PanelWindow {
     }
 
     NumberAnimation {
-        id: targetAnimation
+        id: progressAnimation
         target: root
         property: "progress"
         from: 0
         to: 1
         duration: 500
         easing.type: Easing.Linear
-        onFinished: revealAndFade()
+        onFinished: root.revealAndFade()
+    }
+
+    NumberAnimation {
+        id: blendAnimation
+        target: root
+        property: "targetBlend"
+        from: 0
+        to: 1
+        duration: root.retargetDuration
+        easing.type: Easing.OutCubic
+        onFinished: root.revealAndFade()
     }
 
     Timer {
         id: fadeTimer
         interval: 16
         onTriggered: {
-            if (motionDisabled || motionDuration <= 0) {
+            if (root.motionDisabled || root.motionDuration <= 0) {
                 SessionService.finishLaunchPlaceholder(root.shownGeneration);
                 return;
             }
-            fadeAnimation.duration = motionDisabled ? 1 : Math.max(60, Math.min(80, Math.round(motionDuration * 0.4)));
+            fadeAnimation.duration = root.motionDisabled ? 1 : Math.max(60, Math.min(80, Math.round(root.motionDuration * 0.4)));
             fadeAnimation.restart();
         }
     }
@@ -260,12 +343,12 @@ PanelWindow {
         anchors.fill: parent
         color: Theme.scrimColor
         opacity: root.scrimOpacity
-        visible: root.onLaunchScreen
+        visible: root.onLaunchScreen && !root.motionDisabled
     }
 
     Item {
         id: card
-        visible: root.onLaunchScreen && root.targetOnLaunchScreen
+        visible: root.targetOnLaunchScreen && !root.motionDisabled
         x: root.px
         y: root.py
         width: root.pw
@@ -288,7 +371,7 @@ PanelWindow {
             width: root.iconSize
             height: root.iconSize
             scale: 0.9 + 0.1 * root.takeoff
-            opacity: 1 - Math.min(1, Math.max(0, (root.progress - 0.2) / 0.55))
+            // A slow client should see its icon inside the expanded splash until handoff.
             source: SessionService.launchPlaceholderIcon
             sourceSize: Qt.size(96, 96)
             asynchronous: false

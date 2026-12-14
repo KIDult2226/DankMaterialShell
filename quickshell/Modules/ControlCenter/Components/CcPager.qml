@@ -6,6 +6,7 @@ import qs.DCommon.Common
 import qs.Modules.ControlCenter
 import "../../../DCommon/Widgets/ScrollConstants.js" as Scroll
 import "../../../DCommon/Common/WheelInput.js" as WheelInput
+import "../utils/swipe.js" as Swipe
 
 Item {
     id: root
@@ -54,44 +55,13 @@ Item {
         return I18n.isRtl ? -value : value;
     }
 
-    function overscrolled(value: real): real {
-        const last = Math.max(0, count - 1);
-        if (value < 0)
-            return value * CcMetrics.pageOverscrollRate;
-        if (value > last)
-            return last + (value - last) * CcMetrics.pageOverscrollRate;
-        return value;
-    }
-
     function follow(base: real, travel: real) {
-        motion.snapTo(overscrolled(base - logical(travel) / Math.max(1, stride)));
+        const page = base - logical(travel) / Math.max(1, stride);
+        motion.snapTo(Swipe.overscrolled(page, Math.max(0, count - 1), CcMetrics.pageOverscrollRate));
     }
 
     function settle(travel: real, distance: real, velocity: real) {
-        const flick = Math.abs(velocity) > CcMetrics.pageSwipeVelocity;
-        const far = Math.abs(travel) > stride * distance;
-        if (!flick && !far) {
-            goTo(currentIndex);
-            return;
-        }
-        goTo(currentIndex - Math.sign(logical(flick ? velocity : travel)));
-    }
-
-    function sampled(samples: var, travel: real): var {
-        const now = Date.now();
-        return samples.filter(sample => now - sample.time < Scroll.velocitySampleWindowMs).concat({
-            "x": travel,
-            "time": now
-        });
-    }
-
-    function velocityOf(samples: var): real {
-        const now = Date.now();
-        const recent = samples.filter(sample => now - sample.time < Scroll.velocitySampleWindowMs);
-        if (recent.length < 2)
-            return 0;
-        const span = recent[recent.length - 1].time - recent[0].time;
-        return span > 0 ? (recent[recent.length - 1].x - recent[0].x) / span * 1000 : 0;
+        goTo(Swipe.settlePage(currentIndex, count, travel, stride, velocity, I18n.isRtl, CcMetrics.pageSwipeVelocity, distance));
     }
 
     function syncPages() {
@@ -112,12 +82,12 @@ Item {
 
     function moveSwipe() {
         dragTravel = swipe.centroid.scenePosition.x - dragStartX;
-        dragSamples = sampled(dragSamples, dragTravel);
         follow(dragBase, dragTravel);
+        Swipe.addSample(dragSamples, dragTravel, Date.now());
     }
 
     function endSwipe() {
-        const velocity = velocityOf(dragSamples);
+        const velocity = Swipe.velocity(dragSamples, Date.now());
         dragSamples = [];
         settle(dragTravel, CcMetrics.pageSwipeDistance, velocity);
     }
@@ -132,8 +102,9 @@ Item {
             event.accepted = false;
             return;
         }
-        const quiet = Date.now() >= wheelQuietUntil;
-        wheelQuietUntil = Date.now() + CcMetrics.pageWheelQuietMs;
+        const now = Date.now();
+        const quiet = now >= wheelQuietUntil;
+        wheelQuietUntil = now + CcMetrics.pageWheelQuietMs;
         if (swipe.active || !quiet)
             return;
         goTo(currentIndex + (WheelInput.dominantDelta(event.angleDelta) > 0 ? -1 : 1) * (I18n.isRtl ? -1 : 1));
@@ -169,8 +140,8 @@ Item {
         }
         // Qt Wayland negates finger deltas; natural scrolling flips them back and reports inverted.
         touchpadTravel += (event.inverted ? event.pixelDelta.x : -event.pixelDelta.x) * Scroll.touchpadSpeed;
-        touchpadSamples = sampled(touchpadSamples, touchpadTravel);
         follow(touchpadBase, touchpadTravel);
+        Swipe.addSample(touchpadSamples, touchpadTravel, Date.now());
         touchpadLost.restart();
     }
 
@@ -180,7 +151,7 @@ Item {
         touchpadAxis = 0;
         if (!paging)
             return;
-        const velocity = velocityOf(touchpadSamples);
+        const velocity = Swipe.velocity(touchpadSamples, Date.now());
         touchpadSamples = [];
         settle(touchpadTravel, CcMetrics.pageWheelDistance, velocity);
     }

@@ -133,6 +133,46 @@ function findExistingLaunchWindow(windows, appId, aliases) {
     return null;
 }
 
+// Targets can arrive out of order (WindowFocusChanged can beat
+// WindowOpenedOrChanged) and a niri rect must never be replaced by the shell's
+// own guess. Source levels: 1 shell guess, 2 WindowPending, 3 mapped window.
+function acceptTargetSource(current, incoming) {
+    return incoming > current;
+}
+
+// niri can't send WindowPending until the app creates a toplevel. Start with
+// its default half-width column, then let the compositor refine the rectangle.
+function predictLaunchRect(screen, windows, workspaces, gap) {
+    if (!screen || !(screen.width > 0) || !(screen.height > 0))
+        return null;
+    const g = Math.max(0, gap);
+    const width = Math.max(1, Math.round((screen.width - g) * 0.5 - g));
+    let x = g;
+    let top = Infinity;
+    let bottom = -Infinity;
+    for (const window of windows) {
+        const ws = workspaces[window.workspace_id];
+        if (!ws?.is_active || ws.output !== screen.name)
+            continue;
+        const layout = window.layout;
+        const pos = layout?.tile_pos_in_workspace_view;
+        const size = layout?.tile_size;
+        if (!layout?.pos_in_scrolling_layout || !pos || !size)
+            continue;
+        // A split column's focused tile alone doesn't span the working area.
+        top = Math.min(top, pos[1]);
+        bottom = Math.max(bottom, pos[1] + size[1]);
+        if (window.is_focused || window.id === ws.active_window_id)
+            x = pos[0] + size[0] + g;
+    }
+    return {
+        "x": Math.round(Math.max(g, Math.min(x, screen.width - width - g))),
+        "y": bottom > top ? top : g,
+        "width": width,
+        "height": bottom > top ? bottom - top : Math.max(1, screen.height - g * 2)
+    };
+}
+
 // niri clears tile_pos_in_workspace_view for tiles outside the workspace view
 // and for minimized windows, so a mapped window may have no rect yet.
 function windowTargetRect(window, workspaces) {
