@@ -24,6 +24,7 @@ Item {
     onDraggedIndexChanged: {
         if (draggedIndex >= 0)
             return;
+        cancelQueuedMixedDrag();
         mixedDropIndex = -1;
         folderDropIndex = -1;
         folderCandidate = -1;
@@ -65,6 +66,32 @@ Item {
             mixedDropIndex = mixedStrip.dropIndex(item, x, y, entry => DockConfig.isPinnedApp(entry.appData ?? {}));
         mixedStrip.draggingIndex = mixedStrip.appSlot(draggedIndex);
         mixedStrip.targetIndex = mixedDropIndex;
+    }
+    // A drag delivers points faster than frames, and this only feeds the preview, so the strip
+    // hit tests run once per frame. The release still calls updateMixedDrag() synchronously.
+    property Item _mixedDragItem: null
+    property real _mixedDragX: 0
+    property real _mixedDragY: 0
+    property bool _mixedDragPending: false
+    function queueMixedDrag(item, x, y) {
+        _mixedDragItem = item;
+        _mixedDragX = x;
+        _mixedDragY = y;
+        _mixedDragPending = true;
+    }
+    function cancelQueuedMixedDrag() {
+        _mixedDragPending = false;
+        _mixedDragItem = null;
+    }
+    FrameAnimation {
+        running: root._mixedDragPending
+        onTriggered: {
+            root._mixedDragPending = false;
+            const item = root._mixedDragItem;
+            root._mixedDragItem = null;
+            if (item)
+                root.updateMixedDrag(item, root._mixedDragX, root._mixedDragY);
+        }
     }
     function finishDrag(from, to) {
         const sourceId = items[from]?.folderDropItem?.id;

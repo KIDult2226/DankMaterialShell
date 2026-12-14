@@ -422,9 +422,9 @@ Item {
             }
         }
         onPositionChanged: mouse => {
-            if (!(pressedButtons & Qt.LeftButton) || !root.appData?.isPinned)
+            if (!(pressedButtons & Qt.LeftButton) || !root.appData?.isPinned || !(mouseDrag || root.longPressing))
                 return;
-            if (!root.dragging && (mouseDrag || root.longPressing) && Math.hypot(mouse.x - root.dragStartPos.x, mouse.y - root.dragStartPos.y) >= drag.threshold)
+            if (!root.dragging && Math.hypot(mouse.x - root.dragStartPos.x, mouse.y - root.dragStartPos.y) >= drag.threshold)
                 startDrag();
             if (root.dragging)
                 updateDrag(Qt.point(mouse.x, mouse.y));
@@ -451,7 +451,7 @@ Item {
             if (!dockApps)
                 return;
             dragAxisOffset = isVertical ? position.y - dragStartPos.y : position.x - dragStartPos.x;
-            dockApps.updateMixedDrag(mouseArea, position.x, position.y);
+            dockApps.queueMixedDrag(mouseArea, position.x, position.y);
 
             const slotOffset = Math.round(dragAxisOffset / (dockApps.targetSize + dockApps.itemSpacing));
             const newTargetIndex = Math.max(0, Math.min(dockApps.pinnedAppCount - 1, originalIndex + slotOffset));

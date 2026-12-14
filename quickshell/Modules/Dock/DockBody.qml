@@ -938,16 +938,19 @@ FocusScope {
         persistent: dock.config.enabled && (dock.hostWindow?.visible ?? false) && !dock.fullscreenOnScreen
     }
 
+    // Repositioned in place: the magnified offset changes every frame, and hiding it first
+    // would drop and re-add the tooltip's nodes on each of those frames.
     function showTooltipForHoveredButton() {
-        if (dock.editMode || !dock.hoveredButton || dock.hoveredButton.showsWindowPreview || !dock.reveal || dock.slideRunning) {
+        const button = dock.hoveredButton;
+        if (dock.editMode || !button || button.showsWindowPreview || !dock.reveal || dock.slideRunning) {
             dockTooltip.hide();
             return;
         }
 
-        const btnW = dock.hoveredButton.width;
-        const btnH = dock.hoveredButton.height;
-        const buttonCenter = dock.hoveredButton.mapToItem(null, btnW / 2, btnH / 2);
-        const tooltipText = dock.hoveredButton.tooltipText || "";
+        const btnW = button.width;
+        const btnH = button.height;
+        const buttonCenter = button.mapToItem(null, btnW / 2, btnH / 2);
+        const tooltipText = button.tooltipText || "";
         if (!tooltipText) {
             dockTooltip.hide();
             return;
@@ -1185,8 +1188,8 @@ FocusScope {
                         return dock.atFarEdge ? Math.max(0, value) : Math.min(0, value);
                     }
 
-                    x: dock.isVertical ? edgeBound(slideXSpring.value) + dock.peekPullOffset : 0
-                    y: !dock.isVertical ? edgeBound(slideYSpring.value) + dock.peekPullOffset : 0
+                    x: dock.isVertical ? edgeBound(slideXSpring.value + dock.peekPullOffset) : 0
+                    y: !dock.isVertical ? edgeBound(slideYSpring.value + dock.peekPullOffset) : 0
 
                     // Snap on target change rather than onOverviewRevealChanged so dock.reveal has already updated target to 0.
                     function applySlideTarget(spring, target) {

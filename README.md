@@ -8,6 +8,8 @@ On the [paired niri build](https://github.com/KIDult2226/desktop-env-forks), rap
 
 With the on-screen keyboard open, the Fcitx5 candidate strip follows the current input mode. Tap a word to insert it or use the arrows to change pages. Hiding the keyboard returns the candidate window to Fcitx5.
 
+On touchscreens, set `DMS_WARM_CONTROL_CENTER=1` in the shell's startup environment to prepare the control center before the first tap. This keeps one hidden panel in memory, not a visible window. Unset it to unload the panel after closing. Dock reordering updates the preview once per frame and uses the final release position for the drop.
+
 <div align="center">
   <a href="https://duxlabs.dev">
     <img src="assets/duxlogo.svg" alt="Dux Modular Shell" width="200">
