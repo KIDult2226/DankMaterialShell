@@ -91,3 +91,30 @@ test('only fresh unlocked text input activation can request the on-screen keyboa
     editor(false);
     assert.deepEqual(requests, [true, false, true, false]);
 });
+
+test('retapping an active editor requests the keyboard without cycling focus or surviving a lock or disconnect', () => {
+    const s = service();
+    const requests = [];
+    s._editorActive = false;
+    s.textInputBlocked = false;
+    s.textInputActiveChanged = active => requests.push(active);
+    s.textInputRetapped = () => requests.push('tap');
+    const tap = () => s.handleNiriEvent({ TextInputRetapped: {} });
+
+    tap();
+    s.updateTextInput(true);
+    tap();
+    s.updateTextInput(true);
+    tap();
+    assert.deepEqual(requests, [true, 'tap', 'tap']);
+
+    s.textInputBlocked = true;
+    tap();
+    s.updateTextInput(false);
+    s.textInputBlocked = false;
+    tap();
+    s.updateTextInput(true);
+    s.updateTextInput(false); // stream lost
+    tap();
+    assert.deepEqual(requests, [true, 'tap', 'tap', false, true, false]);
+});
