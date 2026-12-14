@@ -19,43 +19,31 @@ Item {
     property var parentDockScreen: null
     property bool longPressing: false
     property bool dragging: false
-    // The tap must acknowledge itself immediately; the window is still
-    // starting. Colour only, so the icon keeps its size and hit target.
-    readonly property bool pressFeedback: !!appData && (mouseArea.pressed || touchHandler.pressed) && !dragging
     property real launchKick: 0
     // A finger can lift again before the pressed layer is drawn once, so the
-    // release carries the acknowledgement and springs back on its own. Mouse
-    // presses keep their existing hover and press tint.
+    // release keeps the halo briefly and then hands over to the launch wait.
     property real tapPress: 0
-    // The dip answers the finger and returns at once; the ring is held long
-    // enough to be read after the finger is already gone.
-    property real tapDip: 0
-    readonly property real pressDepth: dragging ? 0 : (touchHandler.pressed ? 1 : tapDip)
     // Hand off from the tap ring to a moving track until the window maps.
     readonly property bool waitVisible: launchWaiting && !dragging && width > 0
     // Keep the track clear of the icon's rounded corners, even on the diagonal.
     readonly property real haloSize: actualIconSize + Theme.spacingM
     readonly property real waitTrackOpacity: Theme.reduceMotion ? 0.85 : 0.35
-    readonly property real acknowledgementOpacity: Math.max(tapPress, waitVisible ? waitTrackOpacity : 0)
+    readonly property real acknowledgementOpacity: Math.max(tapPress, feedback.pressed ? 0.55 : 0, waitVisible ? waitTrackOpacity : 0)
     readonly property real hoverIconScale: root.options?.enlargeOnHover && root.isHovered ? (root.options?.enlargePercentage ?? 125) / 100 : 1
-    // Render-only: a 10% dip and its rebound never reach the dock layout, the
-    // input region, or the launch origin (the centre does not move).
-    readonly property real iconPressScale: Theme.reduceMotion ? 1 : 1 - 0.1 * pressDepth
-    // Stop the busy indication even if niri can still claim a slow launch.
-    property bool launchPending: false
     property string launchPendingAppId: ""
-    readonly property bool launchWaiting: launchPending && !launchWindowMapped
+    readonly property bool launchWaiting: launchWaitTimeout.running && !launchWindowMapped
     readonly property bool launchWindowMapped: {
-        if (!launchPending)
+        if (!launchPendingAppId)
             return false;
         // Another app took this slot: stop waiting regardless of what maps.
         if (!appData || appData.appId !== launchPendingAppId)
             return true;
         return root.hasMappedWindow(launchPendingAppId);
     }
+    // Stop only the timer: writing the app id here would re-enter the binding.
     onLaunchWindowMappedChanged: {
         if (launchWindowMapped)
-            root.endLaunchWait();
+            launchWaitTimeout.stop();
     }
     property point dragStartPos: Qt.point(0, 0)
     property real dragAxisOffset: 0
@@ -139,12 +127,9 @@ Item {
     function acknowledgeTap() {
         tapPress = 1;
         if (Theme.reduceMotion) {
-            tapDip = 0;
             tapHold.restart();
             return;
         }
-        tapDip = 1;
-        dipReturn.restart();
         tapReturn.restart();
     }
 
@@ -179,14 +164,7 @@ Item {
         if (root.hasMappedWindow(appData.appId))
             return;
         launchPendingAppId = appData.appId;
-        launchPending = true;
         launchWaitTimeout.restart();
-    }
-
-    function endLaunchWait() {
-        launchPending = false;
-        launchPendingAppId = "";
-        launchWaitTimeout.stop();
     }
 
     function launchAppInstance() {
@@ -660,16 +638,6 @@ Item {
         }
     }
 
-    NumberAnimation {
-        id: dipReturn
-        target: root
-        property: "tapDip"
-        from: 1
-        to: 0
-        duration: Timing.debounceShort
-        easing.type: Easing.OutCubic
-    }
-
     // Reduced motion keeps the acknowledgement but drops the spring.
     Timer {
         id: tapHold
@@ -682,7 +650,7 @@ Item {
         id: launchWaitTimeout
         interval: Timing.timeout
         repeat: false
-        onTriggered: root.endLaunchWait()
+        onTriggered: root.launchPendingAppId = ""
     }
 
     Item {
@@ -720,20 +688,9 @@ Item {
             z: -1
         }
 
-        Rectangle {
-            anchors.centerIn: parent
-            width: root.actualIconSize + Theme.spacingXS
-            height: width
-            radius: Theme.cornerRadiusS
-            color: Theme.withAlpha(Theme.primary, Theme.stateLayerPressed)
-            visible: root.pressFeedback
-        }
-
-        // Kept past the release: the pressed tint above never lasts long enough
-        // to be drawn for a quick tap, and a finger has no hover to lean on
-        // while a cold start is still running. The tap ring and the wait
-        // acknowledgement are the same rect; while the launch is pending it
-        // becomes the track the chase runs on.
+        // The press halo and the release answer share one rect: it is already
+        // up under the finger, brightens on release, and becomes the track the
+        // chase runs on while a cold start is still pending.
         Rectangle {
             anchors.centerIn: parent
             width: root.haloSize * root.hoverIconScale
@@ -805,8 +762,8 @@ Item {
             transform: Scale {
                 origin.x: iconSlot.width / 2
                 origin.y: iconSlot.height / 2
-                xScale: (1 + 0.07 * root.launchKick) * root.iconPressScale
-                yScale: (1 + 0.07 * root.launchKick) * root.iconPressScale
+                xScale: (1 + 0.07 * root.launchKick) * feedback.pressScale
+                yScale: xScale
             }
 
             Loader {
@@ -937,6 +894,13 @@ Item {
                     opacity: root.isMinimized ? 0.4 : 1
                     smoothTransform: root.iconLoadScale > 1
                 }
+            }
+
+            DockPressFeedback {
+                id: feedback
+                anchors.centerIn: parent
+                iconSize: root.actualIconSize
+                pressed: !!root.appData && !root.dragging && (mouseArea.pressed || (touchHandler.pressed && !touchHandler.moved))
             }
         }
 
