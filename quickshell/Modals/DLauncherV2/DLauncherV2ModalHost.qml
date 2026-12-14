@@ -21,7 +21,17 @@ Item {
     readonly property bool connectedFluidMotion: _fluidMotionActive && frameOwnsConnectedChrome
     readonly property rect fluidTarget: Qt.rect(0, 0, alignedWidth, contentSurfaceHeight)
     readonly property string fluidSide: frameOwnsConnectedChrome ? resolvedConnectedBarSide : ""
-    readonly property rect fluidCollapsedRect: !_fluidMotionActive ? fluidTarget : FluidGeometry.collapsed(fluidTarget, fluidSide, fluidSide === "left" || fluidSide === "right" ? fluidTarget.height / 2 : fluidTarget.width / 2, Theme.barHeight)
+    readonly property rect fluidCollapsedRect: {
+        if (!_fluidMotionActive)
+            return fluidTarget;
+        // A dock click grows out of the button: the same rect morph a window
+        // open uses, just from the icon instead of the bar edge.
+        if (dockOriginActive) {
+            const size = Math.max(1, Math.min(Math.round(_dockOrigin.size || Theme.iconSize), Math.min(fluidTarget.width, fluidTarget.height)));
+            return Qt.rect(Math.round(dockPointX - size / 2), Math.round(dockPointY - size / 2), size, size);
+        }
+        return FluidGeometry.collapsed(fluidTarget, fluidSide, fluidSide === "left" || fluidSide === "right" ? fluidTarget.height / 2 : fluidTarget.width / 2, Theme.barHeight);
+    }
     readonly property rect fluidBody: _fluidMotionActive && !connectedFluidMotion ? FluidGeometry.limitOvershoot(FluidGeometry.interpolate(fluidCollapsedRect, fluidTarget, morph.value), fluidTarget, Theme.fluidOvershootLimit) : fluidTarget
 
     readonly property Item contentContainer: surfaceChrome.item?.contentContainer ?? null
@@ -43,7 +53,7 @@ Item {
 
     SpringMotion {
         id: morph
-        enabled: root.spotlight ? root._fluidMotionActive : (root.animationsEnabled && !root.connectedFluidMotion)
+        enabled: root.spotlight ? (root._fluidMotionActive || root.dockOriginMotion) : (root.animationsEnabled && !root.connectedFluidMotion)
         reducedMotion: root.launcherAnimationDuration <= 0
         positionEpsilon: 0.001
         velocityEpsilon: 0.001
@@ -82,7 +92,8 @@ Item {
     // Frozen for the whole open/close pair; a keyboard or bar launch leaves it
     // null and keeps the old animation.
     property var _dockOrigin: null
-    readonly property bool dockOriginMotion: !!_dockOrigin && !connected && !connectedFluidMotion && !frameOwnsConnectedChrome && !_fluidMotionActive && animationsEnabled && !Theme.reduceMotion
+    readonly property bool dockOriginActive: !!_dockOrigin && !connected && !connectedFluidMotion && !frameOwnsConnectedChrome && !Theme.reduceMotion
+    readonly property bool dockOriginMotion: dockOriginActive && !_fluidMotionActive && animationsEnabled
     readonly property real dockPointX: _dockOrigin ? _dockOrigin.x - _ccX : 0
     readonly property real dockPointY: _dockOrigin ? _dockOrigin.y - _ccY : 0
     // Start at the icon's share of the content, so the first frame is the icon.
@@ -505,7 +516,7 @@ Item {
         // Same output only: a cross-output hint would drag the panel across the desk.
         _dockOrigin = dockOrigin && dockOrigin.screen === (targetScreen?.name ?? "") ? dockOrigin : null;
         if (!spotlightOpen && !isClosing)
-            _fluidMotionActive = Theme.isFluidEffect;
+            _fluidMotionActive = Theme.isFluidEffect || _dockOrigin !== null;
         closeCleanupTimer.stop();
         if (connected) {
             _openConnected(query, mode);

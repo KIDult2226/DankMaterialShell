@@ -843,6 +843,24 @@ Singleton {
         return toggle ? dankIslandRouter.toggleLauncher(query, mode, shared.screen, shared.barId) : dankIslandRouter.openLauncher(query, mode, shared.screen, shared.barId);
     }
 
+    // A dock click owns its own surface. The shared-bar launcher would grow out
+    // of the top bar island instead of the dock button, so this entry skips the
+    // shared routing and carries the button rect for exactly this open/close.
+    function openDankLauncherV2FromDock(origin) {
+        launcherOrigin = origin ?? null;
+        if (dankLauncherV2Modal) {
+            dankLauncherV2Modal.toggle();
+            return true;
+        }
+        if (dankLauncherV2ModalLoader) {
+            _dankLauncherV2WantsToggle = true;
+            _dankLauncherV2WantsOpen = false;
+            dankLauncherV2ModalLoader.active = true;
+            return true;
+        }
+        return false;
+    }
+
     function openDankLauncherV2(triggerUsesOverlayLayer, edgeHoverManaged) {
         launcherOrigin = null;
         if (_routeSharedLauncher("", "", false))
