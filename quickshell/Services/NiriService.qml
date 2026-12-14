@@ -54,6 +54,7 @@ Singleton {
 
     // Editor focus is independent of whether Fcitx5 already has a visible panel.
     signal textInputActiveChanged(bool active)
+    signal textInputRetapped()
     property bool _editorActive: false
     readonly property bool textInputBlocked: IdleService.isShellLocked || SessionService.locked
     onTextInputBlockedChanged: if (textInputBlocked) root.updateTextInput(false)
@@ -535,6 +536,10 @@ signal windowPending(var data)
             break;
         case 'TextInputActiveChanged':
             root.updateTextInput(event.TextInputActiveChanged.active);
+            break;
+        case 'TextInputRetapped':
+            if (root._editorActive && !root.textInputBlocked)
+                root.textInputRetapped();
             break;
         case 'ConfigLoaded':
             handleConfigLoaded(event.ConfigLoaded);
