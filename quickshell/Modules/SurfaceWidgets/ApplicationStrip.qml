@@ -426,7 +426,16 @@ Item {
 
                 function buildBaseItems() {
                     const pinnedApps = [...(root.pinnedApps || [])];
-                    const allToplevels = root.visibleWindows;
+                    const now = Date.now();
+                    const settled = ApplicationModel.settledWindows(root.visibleWindows, identityGrace.deadlines, now, Timing.holdMedium);
+                    identityGrace.deadlines = settled.deadlines;
+                    if (Number.isFinite(settled.next)) {
+                        identityGrace.interval = settled.next - now;
+                        identityGrace.restart();
+                    } else {
+                        identityGrace.stop();
+                    }
+                    const allToplevels = settled.windows;
                     const sortedToplevels = (root.options.isolateDisplays && root.dockScreen) ? allToplevels.filter(t => isOnScreen(t, root.dockScreen.name)) : allToplevels;
 
                     if (root.groupByApp) {
@@ -778,6 +787,11 @@ Item {
     onGroupByAppChanged: modelUpdate.schedule()
     onMaxVisibleAppsChanged: modelUpdate.schedule()
     onMaxVisibleRunningAppsChanged: modelUpdate.schedule()
+    Timer {
+        id: identityGrace
+        property var deadlines: new Map()
+        onTriggered: modelUpdate.schedule()
+    }
     DeferredAction {
         id: modelUpdate
         onTriggered: {
