@@ -2,13 +2,17 @@
 
 ## Desktop fork: touch and pointer input
 
-`integration/desktop` and `dux-local` are the touch-enabled desktop fork. Tap a Dock icon to activate it, hold and release for the menu, or hold and drag a pinned icon to reorder it. Swiping away cancels a tap. Escape dismisses the app and trash menus. Mouse and keyboard remain available throughout.
+`integration/desktop` and `dux-local` are the touch-enabled desktop fork. Tap a Dock icon to activate it. Hold still for a second (longer if your system requires it), then release for the menu or drag a pinned icon to reorder it. The Dock measures finger contact, not how long the shell took to process the tap. Swiping away cancels a tap. Right-click still opens the menu immediately; Escape dismisses the app and trash menus.
 
-On the [paired niri build](https://github.com/KIDult2226/desktop-env-forks), rapid launches replace the previous animation. A launch that creates no window fades away instead of leaving a raised icon. Multi-monitor handoff still needs a physical two-output test.
+Touching the space between icons never starts widget editing. Select **Edit widgets** from an app menu, or enable right-click editing and right-click the Dock background.
+
+On the [paired niri build](https://github.com/KIDult2226/desktop-env-forks), tapping an app expands its icon into a launch card immediately. The card follows the window position reported by niri without restarting. A second launch replaces it, and failed launches fade out. Multi-monitor handoff still needs a physical two-output test.
 
 With the on-screen keyboard open, the Fcitx5 candidate strip follows the current input mode. Tap a word to insert it or use the arrows to change pages. Hiding the keyboard returns the candidate window to Fcitx5.
 
 On touchscreens, set `DMS_WARM_CONTROL_CENTER=1` in the shell's startup environment to prepare the control center before the first tap. This keeps one hidden panel in memory, not a visible window. Unset it to unload the panel after closing. Dock reordering updates the preview once per frame and uses the final release position for the drop.
+
+The app drawer prepares the next half screen of results and follows the finger as soon as the scroll gesture wins. Swiping across apps no longer updates the next launch position on every move. Tapping a bar button leaves no mouse hover behind.
 
 <div align="center">
   <a href="https://duxlabs.dev">

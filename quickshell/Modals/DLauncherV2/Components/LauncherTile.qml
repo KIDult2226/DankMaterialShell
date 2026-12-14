@@ -259,7 +259,6 @@ Rectangle {
             }
             swallowClick = false;
             rippleLayer.trigger(mouse.x, mouse.y);
-            SessionService.rememberLaunchOriginFromItem(root, parentModal);
             const scenePos = mapToItem(null, mouse.x, mouse.y);
             root.dragPressed(scenePos.x, scenePos.y, mouse.source === Qt.MouseEventNotSynthesized);
         }
@@ -278,6 +277,7 @@ Rectangle {
                 root.rightClicked(scenePos.x, scenePos.y);
                 return;
             }
+            SessionService.rememberLaunchOriginFromItem(root, root.parentModal);
             root.clicked();
         }
 

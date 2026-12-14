@@ -878,6 +878,7 @@ FocusScope {
     }
 
     Rectangle {
+        id: editScrim
         anchors.fill: parent
         color: Theme.withAlpha(Theme.backdropColor, Theme.scrimAlpha)
         opacity: dock.editMode ? 1 : 0
@@ -948,7 +949,11 @@ FocusScope {
             y: dock.isVertical ? Math.round((parent.height - height + dock.primaryStartInset - dock.primaryEndInset) / 2) : (dock.config.position === SettingsData.Position.Bottom ? parent.height - height : 0)
             hoverEnabled: true
             acceptedButtons: dock.config.editOnRightClick ? Qt.RightButton : Qt.NoButton
-            onClicked: dock.editMode = !dock.editMode
+            // Qt can synthesize a click on an unclaimed touch even with NoButton.
+            onClicked: mouse => {
+                if (dock.config.editOnRightClick && mouse.button === Qt.RightButton && mouse.source === Qt.MouseEventNotSynthesized)
+                    dock.editMode = !dock.editMode;
+            }
 
             Behavior on height {
                 enabled: !dock._switchingPosition && !dock.isVertical
@@ -1166,7 +1171,7 @@ FocusScope {
         }
     }
 
-    // Stays loaded until the fade-out ends.
+    // Follow the scrim's fade without binding the loader to its own item.
     Loader {
         id: editChromeLoader
 
@@ -1175,7 +1180,6 @@ FocusScope {
         active: dock.editMode || chromeVisible
         sourceComponent: DockEditChrome {
             readonly property real edgeInset: dockGeometry.surfaceThickness + Theme.spacingL
-            property bool shown: false
             title: dock.config.name
             canAdd: dock.addableWidgets.length > 0
             x: Math.round(dock.isVertical ? (dock.config.position === SettingsData.Position.Left ? edgeInset : dock.width - width - edgeInset) : (dock.width - width) / 2)
@@ -1186,15 +1190,6 @@ FocusScope {
             onAddRequested: dock.widgetLibraryOpen = true
             onSettingsRequested: dock.openWidgetSettings()
             onFinished: dock.editMode = false
-            Component.onCompleted: shown = Qt.binding(() => dock.editMode)
-
-            Behavior on opacity {
-                NumberAnimation {
-                    duration: Theme.expressiveDurations.expressiveFastEffects
-                    easing.type: Easing.BezierSpline
-                    easing.bezierCurve: Theme.expressiveCurves.expressiveFastEffects
-                }
-            }
         }
     }
 
