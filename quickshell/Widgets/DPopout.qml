@@ -37,6 +37,7 @@ Item {
     // Reserved up front: a surface that moves under a pressed pointer reports the drag from its old origin.
     property real minimumSurfaceWidth: 0
     property bool suspendShadowWhileResizing: false
+    property bool keepContentWarm: false
     property bool shouldBeVisible: false
     property bool hoverDismissEnabled: false
     property bool hoverDismissSuspended: false
