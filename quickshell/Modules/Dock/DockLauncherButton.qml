@@ -24,7 +24,23 @@ Item {
     readonly property string tooltipText: I18n.tr("Applications")
 
     function activate() {
-        PopoutService.toggleDankLauncherV2();
+        PopoutService.toggleDankLauncherV2(false, launcherOrigin());
+    }
+
+    // Screen-local point and size of the icon this drawer must grow out of.
+    // The modal's content lives in the same space once its own origin is
+    // subtracted, so no other entry has to know about the dock.
+    function launcherOrigin() {
+        const screen = dockApps?.surfaceContext?.screen ?? null;
+        const point = dockApps?.surfaceContext?.screenPoint(iconSlot, iconSlot.width / 2, iconSlot.height / 2);
+        if (!screen || !point)
+            return null;
+        return {
+            "x": point.x - (screen.x ?? 0),
+            "y": point.y - (screen.y ?? 0),
+            "size": actualIconSize * (iconSlot.scale || 1),
+            "screen": screen.name
+        };
     }
 
     function secondaryActivate() {
@@ -41,12 +57,20 @@ Item {
         DockTouchHandler {
             id: touchHandler
             strip: root.dockApps
-            onActivate: held => held ? root.secondaryActivate() : root.activate()
+            onActivate: held => {
+                if (held) {
+                    root.secondaryActivate();
+                    return;
+                }
+                tapHalo.flash();
+                root.activate();
+            }
         }
         onClicked: mouse => {
             if (mouse.button === Qt.RightButton) {
                 root.secondaryActivate();
             } else {
+                tapHalo.flash();
                 root.activate();
             }
         }
@@ -67,12 +91,20 @@ Item {
         id: visualContent
         anchors.fill: parent
 
+        DockTapHalo {
+            id: tapHalo
+            anchors.centerIn: parent
+            iconSize: root.actualIconSize
+        }
+
         transform: Translate {
             x: isVertical ? hoverAnimOffset : 0
             y: isVertical ? 0 : hoverAnimOffset
         }
 
         Item {
+            id: iconSlot
+
             anchors.centerIn: parent
             width: actualIconSize
             height: actualIconSize
@@ -96,7 +128,7 @@ Item {
                 anchors.centerIn: parent
                 iconSize: root.actualIconSize
                 round: true
-                pressed: mouseArea.pressed || (touchHandler.pressed && !touchHandler.moved)
+                pressed: mouseArea.pressed || touchHandler.pressed
             }
         }
     }

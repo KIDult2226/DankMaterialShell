@@ -53,16 +53,19 @@ Item {
             id: touchHandler
             strip: root.dockApps
             onActivate: held => {
-                if (held)
+                if (held) {
                     root.contextMenu?.showForButton(root, root.height, root.parentDockScreen, root.dockApps);
-                else
-                    root.activate();
+                    return;
+                }
+                tapHalo.flash();
+                root.activate();
             }
         }
 
         onClicked: mouse => {
             switch (mouse.button) {
             case Qt.LeftButton:
+                tapHalo.flash();
                 TrashService.openTrash(root.options);
                 break;
             case Qt.RightButton:
@@ -75,6 +78,12 @@ Item {
 
     Item {
         anchors.fill: parent
+
+        DockTapHalo {
+            id: tapHalo
+            anchors.centerIn: parent
+            iconSize: root.actualIconSize - 4
+        }
 
         transform: Translate {
             x: isVertical ? hoverAnimOffset : 0
@@ -117,7 +126,7 @@ Item {
                 anchors.centerIn: parent
                 iconSize: root.actualIconSize - 4
                 round: true
-                pressed: mouseArea.pressed || (touchHandler.pressed && !touchHandler.moved)
+                pressed: mouseArea.pressed || touchHandler.pressed
             }
         }
     }
