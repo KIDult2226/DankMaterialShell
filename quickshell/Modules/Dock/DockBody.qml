@@ -754,17 +754,23 @@ FocusScope {
         persistent: dock.config.enabled && (dock.hostWindow?.visible ?? false) && !dock.fullscreenOnScreen
     }
 
+    // Repositioned in place: the magnified offset changes every frame, and hiding it first
+    // would drop and re-add the tooltip's nodes on each of those frames.
     function showTooltipForHoveredButton() {
-        dockTooltip.hide();
-        if (dock.editMode || !dock.hoveredButton || dock.hoveredButton.showsWindowPreview || !dock.reveal || slideXSpring.running || slideYSpring.running)
+        const button = dock.hoveredButton;
+        if (dock.editMode || !button || button.showsWindowPreview || !dock.reveal || slideXSpring.running || slideYSpring.running) {
+            dockTooltip.hide();
             return;
+        }
 
-        const btnW = dock.hoveredButton.width;
-        const btnH = dock.hoveredButton.height;
-        const buttonCenter = dock.hoveredButton.mapToItem(null, btnW / 2, btnH / 2);
-        const tooltipText = dock.hoveredButton.tooltipText || "";
-        if (!tooltipText)
+        const btnW = button.width;
+        const btnH = button.height;
+        const buttonCenter = button.mapToItem(null, btnW / 2, btnH / 2);
+        const tooltipText = button.tooltipText || "";
+        if (!tooltipText) {
+            dockTooltip.hide();
             return;
+        }
 
         const gap = Theme.spacingS;
         const bgMargin = dockGeometry.bodyEdgeMargin;

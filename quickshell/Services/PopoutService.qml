@@ -11,6 +11,7 @@ Singleton {
 
     property var controlCenterPopout: null
     property var controlCenterLoader: null
+    readonly property bool warmControlCenter: Quickshell.env("DMS_WARM_CONTROL_CENTER") === "1"
     property var notificationCenterPopout: null
     property var notificationCenterLoader: null
     property var appDrawerPopout: null
@@ -226,7 +227,8 @@ Singleton {
     }
 
     function unloadControlCenter() {
-        _scheduleUnload("controlCenter");
+        if (!controlCenterPopout?.keepContentWarm)
+            _scheduleUnload("controlCenter");
     }
 
     function toggleControlCenter(x, y, width, section, screen) {

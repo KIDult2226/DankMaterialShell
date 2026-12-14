@@ -717,8 +717,6 @@ Item {
 
         ControlCenterButton {
             id: controlCenterButton
-            onIsMouseHoveredChanged: if (isMouseHovered)
-                PopoutService.prewarm(PopoutService.controlCenterLoader)
             isActive: PopoutService.controlCenterLoader?.item ? PopoutService.controlCenterLoader?.item.shouldBeVisible : false
             widgetThickness: surfaceContext.widgetThickness
             barThickness: surfaceContext.thickness
@@ -733,6 +731,28 @@ Item {
             Component.onCompleted: {
                 if (surfaceContext.host && "controlCenterButtonRef" in surfaceContext.host)
                     surfaceContext.host.controlCenterButtonRef = this;
+                if (PopoutService.warmControlCenter && !surfaceContext.islandController) {
+                    PopoutService.prewarm(PopoutService.controlCenterLoader);
+                    warmPanel.start();
+                }
+            }
+
+            // A finger has no hover lead time. Prepare one detached panel after startup.
+            Timer {
+                id: warmPanel
+                interval: Timing.settleSlow
+                onTriggered: {
+                    const loader = PopoutService.controlCenterLoader;
+                    if (!loader || !surfaceContext.screen || !controlCenterButton.visible)
+                        return;
+                    loader.active = true;
+                    const panel = loader.item;
+                    if (!panel || panel.keepContentWarm)
+                        return;
+                    panel.keepContentWarm = true;
+                    if (!panel.triggerScreen)
+                        panel.triggerScreen = surfaceContext.screen;
+                }
             }
 
             Component.onDestruction: {
