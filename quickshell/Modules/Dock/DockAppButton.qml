@@ -23,6 +23,32 @@ Item {
     // starting. Colour only, so the icon keeps its size and hit target.
     readonly property bool pressFeedback: !!appData && (mouseArea.pressed || touchHandler.pressed) && !dragging
     property real launchKick: 0
+    // A finger can lift again before the pressed layer is drawn once, so the
+    // release carries the acknowledgement and springs back on its own. Mouse
+    // presses keep their existing hover and press tint.
+    property real tapPress: 0
+    readonly property real pressDepth: dragging ? 0 : (touchHandler.pressed ? 1 : tapPress)
+    readonly property real hoverIconScale: root.options?.enlargeOnHover && root.isHovered ? (root.options?.enlargePercentage ?? 125) / 100 : 1
+    // Render-only: a 10% dip and its rebound never reach the dock layout, the
+    // input region, or the launch origin (the centre does not move).
+    readonly property real iconPressScale: Theme.reduceMotion ? 1 : 1 - 0.1 * pressDepth
+    // Stop the busy indication even if niri can still claim a slow launch.
+    property bool launchPending: false
+    property string launchPendingAppId: ""
+    property real launchWaitPulse: 1
+    readonly property bool launchWaiting: launchPending && !launchWindowMapped
+    readonly property bool launchWindowMapped: {
+        if (!launchPending)
+            return false;
+        // Another app took this slot: stop waiting regardless of what maps.
+        if (!appData || appData.appId !== launchPendingAppId)
+            return true;
+        return root.hasMappedWindow(launchPendingAppId);
+    }
+    onLaunchWindowMappedChanged: {
+        if (launchWindowMapped)
+            root.endLaunchWait();
+    }
     property point dragStartPos: Qt.point(0, 0)
     property real dragAxisOffset: 0
     property int targetIndex: -1
@@ -99,10 +125,64 @@ Item {
         kickAnimation.restart();
     }
 
+    // Touchscreen only: a finger tap can end before the pressed tint is drawn
+    // once, while a mouse press already shows the hover and press state.
+    // Called from the touch activation, never on a hold, drag or cancel.
+    function acknowledgeTap() {
+        tapPress = 1;
+        if (Theme.reduceMotion) {
+            tapHold.restart();
+            return;
+        }
+        tapReturn.restart();
+    }
+
+    // The strip is the only place a mapped window shows up when a dock keeps
+    // pinned and running icons apart, so the delegate's appData alone is not
+    // enough to tell that the launch landed.
+    function hasMappedWindow(appId) {
+        if (!appId)
+            return false;
+        if (appData && appData.appId === appId && (appData.toplevel || (appData.windowCount ?? 0) > 0 || appData.isRunning === true))
+            return true;
+        const items = root.dockApps?.items ?? [];
+        for (let i = 0; i < items.length; i++) {
+            const item = items[i];
+            if (item?.appId !== appId)
+                continue;
+            if (item.toplevel || (item.windowCount ?? 0) > 0 || item.isRunning === true)
+                return true;
+        }
+        return false;
+    }
+
+    function beginLaunchWait() {
+        // Core apps are shell popouts and never map a toplevel.
+        if (!appData?.appId || isFolder || appData.isCoreApp)
+            return;
+        // launchDesktopEntry refuses an entry without a command, so it would
+        // never map either.
+        if (!cachedDesktopEntry?.command)
+            return;
+        // A running app keeps its window: only a cold start has nothing to show.
+        if (root.hasMappedWindow(appData.appId))
+            return;
+        launchPendingAppId = appData.appId;
+        launchPending = true;
+        launchWaitTimeout.restart();
+    }
+
+    function endLaunchWait() {
+        launchPending = false;
+        launchPendingAppId = "";
+        launchWaitTimeout.stop();
+    }
+
     function launchAppInstance() {
         if (!appData?.appId || isFolder)
             return;
         root.playLaunchKick();
+        root.beginLaunchWait();
         dockApps?.launchApp(appData.appId, appData.coreAppData, cachedDesktopEntry);
     }
 
@@ -313,6 +393,7 @@ Item {
                     return;
                 }
                 root.updateLaunchOriginFromIcon();
+                root.acknowledgeTap();
                 mouseArea.handleLeftClick();
             }
             onDragged: (start, position) => {
@@ -396,8 +477,10 @@ Item {
                         "comment": pinnedEntry.comment || ""
                     });
                 }
-                if (pinnedEntry)
+                if (pinnedEntry) {
                     root.playLaunchKick();
+                    root.beginLaunchWait();
+                }
                 SessionService.launchDesktopEntry(pinnedEntry);
                 break;
             case "window":
@@ -426,8 +509,10 @@ Item {
                             "comment": groupedEntry.comment || ""
                         });
                     }
-                    if (groupedEntry)
+                    if (groupedEntry) {
                         root.playLaunchKick();
+                        root.beginLaunchWait();
+                    }
                     SessionService.launchDesktopEntry(groupedEntry);
                 } else if (appData.windowCount === 1) {
                     const groupedToplevel = getToplevelObject();
@@ -547,6 +632,60 @@ Item {
         }
     }
 
+    NumberAnimation {
+        id: tapReturn
+        target: root
+        property: "tapPress"
+        from: 1
+        to: 0
+        duration: Theme.expressiveDurations.expressiveFastSpatial
+        easing.type: Easing.BezierSpline
+        easing.bezierCurve: Theme.expressiveCurves.expressiveFastSpatial
+    }
+
+    // Reduced motion keeps the acknowledgement but drops the spring.
+    Timer {
+        id: tapHold
+        interval: Timing.settleShort
+        repeat: false
+        onTriggered: root.tapPress = 0
+    }
+
+    // A cold start can take seconds. Breathe slowly once the tap answer is
+    // over; no loop for reduced motion, and nothing runs while idle.
+    SequentialAnimation {
+        id: launchWaitBreath
+        running: root.launchWaiting && !root.dragging && root.tapPress <= 0 && !kickAnimation.running && root.width > 0 && !Theme.reduceMotion
+        loops: Animation.Infinite
+        onRunningChanged: {
+            if (!running)
+                root.launchWaitPulse = 1;
+        }
+        NumberAnimation {
+            target: root
+            property: "launchWaitPulse"
+            from: 1
+            to: 0.45
+            duration: Theme.longDuration
+            easing.type: Easing.InOutSine
+        }
+        NumberAnimation {
+            target: root
+            property: "launchWaitPulse"
+            from: 0.45
+            to: 1
+            duration: Theme.longDuration
+            easing.type: Easing.InOutSine
+        }
+    }
+
+    Timer {
+        id: launchWaitTimeout
+        interval: Timing.timeout
+        repeat: false
+        onTriggered: root.endLaunchWait()
+    }
+
     Item {
         id: visualContent
         x: root.options.compact === false && !root.isVertical ? 0 : (parent.width - width) / 2
@@ -591,18 +730,46 @@ Item {
             visible: root.pressFeedback
         }
 
+        // Kept past the release: the pressed tint above never lasts long enough
+        // to be drawn for a quick tap.
+        Rectangle {
+            anchors.centerIn: parent
+            width: (root.actualIconSize + Theme.spacingXS) * root.hoverIconScale
+            height: width
+            radius: Theme.cornerRadius
+            color: Theme.primarySelected
+            border.width: Theme.outlineWidth * 2
+            border.color: Theme.primary
+            visible: root.tapPress > 0
+            opacity: Math.max(0, Math.min(1, root.tapPress))
+        }
+
+        // The only sign a slow launch is still alive: no hover to lean on with
+        // a finger. Takes over from the tap ring once that has faded.
+        Rectangle {
+            anchors.centerIn: parent
+            width: (root.actualIconSize + Theme.spacingXS) * root.hoverIconScale
+            height: width
+            radius: Theme.cornerRadius
+            color: Theme.primarySelected
+            border.width: Theme.outlineWidth * 2
+            border.color: Theme.primary
+            visible: root.launchWaiting && !root.dragging && root.width > 0 && root.tapPress <= 0 && !kickAnimation.running
+            opacity: Theme.reduceMotion ? 0.6 : root.launchWaitPulse
+        }
+
         Item {
             id: iconSlot
 
             anchors.fill: parent
-            scale: root.options?.enlargeOnHover && root.isHovered ? (root.options?.enlargePercentage ?? 125) / 100 : 1
+            scale: root.hoverIconScale
             // Kept off `scale` so the launch origin still reports the real icon
             // size and the pop never enlarges the press target mid-tap.
             transform: Scale {
                 origin.x: iconSlot.width / 2
                 origin.y: iconSlot.height / 2
-                xScale: 1 + 0.07 * root.launchKick
-                yScale: 1 + 0.07 * root.launchKick
+                xScale: (1 + 0.07 * root.launchKick) * root.iconPressScale
+                yScale: (1 + 0.07 * root.launchKick) * root.iconPressScale
             }
 
             Loader {

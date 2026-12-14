@@ -488,8 +488,8 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
         Quickshell.execDetached(["rm", "-f", file]);
     }
 
-    function _trackLaunchHint(hint) {
-        root._pendingLaunchHints = LaunchPlaceholder.trackLaunchHint(root._pendingLaunchHints, hint, Date.now());
+    function _trackLaunchHint(hint, origin) {
+        root._pendingLaunchHints = LaunchPlaceholder.trackLaunchHint(root._pendingLaunchHints, hint, Date.now(), origin);
         root._scheduleLaunchHintExpiry();
     }
 
@@ -699,7 +699,7 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
         const launchHint = _launchHintData(desktopEntry, hintX, hintY, hintIconSize, placeholderStarted);
         if (placeholderStarted)
             root._launchPlaceholderHintFile = launchHint ? launchHint.file : "";
-        root._trackLaunchHint(launchHint);
+        root._trackLaunchHint(launchHint, origin);
         if (envOut) {
             if (placeholderStarted)
                 envOut["DMS_LAUNCH_PLACEHOLDER"] = "1";

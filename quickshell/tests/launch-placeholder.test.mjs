@@ -155,16 +155,19 @@ test("no window and no app drops the hint without a late map", () => {
     assert.equal(plan.file, "/run/user/1000/niri/launch-hints/1700000000000-11.json");
 });
 
-test("a launch hint is tracked only when it was written and is bounded", () => {
-    assert.ok(Launch.HINT_LIFETIME_MS <= 12000, "a hint must expire inside the 12 s regression window");
-    const hint = { "file": "/run/user/1000/niri/launch-hints/1700000000000-1.json" };
-    const tracked = Launch.trackLaunchHint([], hint, 1000);
-    assert.deepEqual(JSON.parse(JSON.stringify(tracked))[0], {
-        "file": hint.file,
-        "expires": 1000 + Launch.HINT_LIFETIME_MS
-    });
-    // A launch that wrote no hint file (no runtime dir) has nothing to expire.
-    assert.equal(Launch.trackLaunchHint(tracked, null, 2000).length, tracked.length);
+test("a cold Dock launch can still map after feedback ends without extending drawer or hover hints", () => {
+    const now = 5000;
+    const dock = Launch.resolveLaunchOrigin(dockRequest(now));
+    const drawer = Launch.resolveLaunchOrigin({ ...dockRequest(now), fromShellPopup: true });
+    const hover = Launch.resolveLaunchOrigin({ now, cursorUpdatedAt: now, cursorX: 50, cursorY: 60 });
+    let pending = Launch.trackLaunchHint([], { file: "dock" }, now, dock);
+    pending = Launch.trackLaunchHint(pending, { file: "drawer" }, now, drawer);
+    pending = Launch.trackLaunchHint(pending, { file: "hover" }, now, hover);
+    assert.equal(Launch.trackLaunchHint(pending, null, now, dock), pending);
+    const slow = Launch.expiredLaunchHints(pending, now + 12000);
+    assert.deepEqual(Array.from(slow.expired, entry => entry.file), ["drawer", "hover"]);
+    assert.deepEqual(Array.from(slow.keep, entry => entry.file), ["dock"]);
+    assert.deepEqual(Array.from(Launch.expiredLaunchHints(slow.keep, now + 30000).expired, entry => entry.file), ["dock"]);
 });
 
 test("expiry keeps a hint a window may still claim and drops the rest", () => {
