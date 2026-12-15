@@ -82,7 +82,8 @@ Item {
 
         DockTapHalo {
             anchors.centerIn: parent
-            iconSize: root.actualIconSize - 4
+            iconSize: root.actualIconSize
+            options: root.options
             hoverScale: root.hoverIconScale
             level: feedback.level
         }

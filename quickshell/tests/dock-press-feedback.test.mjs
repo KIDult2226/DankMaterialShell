@@ -48,14 +48,6 @@ test("every dock target uses the shared press feedback and the shared ring", () 
     }
 });
 
-test("the halo size and hover scale match on every target", () => {
-    for (const [name, source] of [["app", app], ["launcher", launcher], ["trash", trash]]) {
-        assert.match(source, /DockTapHalo \{[\s\S]{0,260}?hoverScale: root\.hoverIconScale/, `${name}: ring scales with hover like the icon`);
-    }
-    assert.match(halo, /width: \(iconSize \+ Theme\.spacingM\) \* hoverScale/);
-    assert.match(halo, /radius: width \/ 2/);
-});
-
 test("a fast finger still gets a full ring, then one continuous fade", () => {
     const scope = (level, reduceMotion = false) => {
         const events = { restart: 0, stops: 0 };

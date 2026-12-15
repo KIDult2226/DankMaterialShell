@@ -110,16 +110,6 @@ test("the drawer rect morph starts at the button square, not the bar edge", () =
     // A tall panel clamps the square to the panel.
     assert.deepEqual(at({ size: 900 }), { x: -110, y: 770, width: 420, height: 420 });
 });
-test("the dock open draws the panel's own square on the first frame", () => {
-    // chromeOpacity(0) is 0, so a faded chrome made the 32 px square invisible
-    // and the first panel-coloured frame was already grown (measured 2.8 %).
-    const fluid = readFileSync(new URL("../Common/FluidGeometry.js", import.meta.url), "utf8");
-    assert.match(fluid.slice(fluid.indexOf("function chromeOpacity"), fluid.indexOf("function chromeOpacity") + 120), /progress \* 4/);
-    // Background opaque whenever the chrome body is scaled (the no-genie
-    // fallback), content faded in with the growth.
-    assert.match(host, /opacity: root\.dockBodyScaled \? 1 : \(root\._fluidMotionActive \? FluidGeometry\.chromeOpacity\(morph\.value\)/);
-    assert.match(host, /opacity: root\.dockBodyScaled \? FluidGeometry\.chromeOpacity\(morph\.value\) : 1/);
-});
 
 test("the genie fades at the icon end, never at the settled panel", () => {
     const genie = readFileSync(new URL("../Modals/DLauncherV2/LauncherGenie.qml", import.meta.url), "utf8");

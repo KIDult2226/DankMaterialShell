@@ -1,5 +1,6 @@
 import QtQuick
 import qs.Common
+import "../../Common/settings/DockConfig.js" as DockConfig
 
 // Selection ring shared by every dock target. Press/release level comes from
 // the button's DockPressFeedback; app icons also hand over the launch wait
@@ -8,6 +9,7 @@ Rectangle {
     id: root
 
     required property real iconSize
+    required property var options
     property real level: 0
     property bool waiting: false
     property real hoverScale: 1
@@ -15,7 +17,7 @@ Rectangle {
     property real trackLevel: waiting ? trackOpacity : 0
     readonly property real shownLevel: Math.max(Math.max(0, Math.min(1, level)), Math.max(0, Math.min(1, trackLevel)))
 
-    width: (iconSize + Theme.spacingM) * hoverScale
+    width: DockConfig.haloDiameter(iconSize, options, Theme.spacingM, border.width) * hoverScale
     height: width
     radius: width / 2
     color: Theme.primarySelected

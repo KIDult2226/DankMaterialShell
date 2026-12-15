@@ -46,7 +46,6 @@ Item {
         sourceItem: root.source
         live: root.live
         hideSource: true
-        recursive: true
         smooth: true
     }
 
@@ -55,7 +54,7 @@ Item {
         y: Math.round(root.bodyRect.y)
         width: Math.max(1, Math.round(root.bodyRect.width))
         height: Math.max(1, Math.round(root.bodyRect.height))
-        fragmentShader: "../../Shaders/qsb/genie.frag.qsb"
+        fragmentShader: Qt.resolvedUrl("../../Shaders/qsb/genie.frag.qsb")
         opacity: root.alpha
 
         property vector4d window_rect: Qt.vector4d(root.windowRect.x, root.windowRect.y, root.windowRect.width, root.windowRect.height)
