@@ -2,6 +2,8 @@
 
 // Inverse-map a sheet flowing through a fixed funnel, with +Y toward the Dock.
 // Ported from niri's render_helpers/shaders/genie.frag.
+// Side-rail Bezier control points follow usagimaru/GenieWarpMesh (MIT); the
+// notice travels with this shader as ../genie.LICENSE.
 layout(location = 0) in vec2 qt_TexCoord0;
 layout(location = 0) out vec4 fragColor;
 

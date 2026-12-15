@@ -20,6 +20,7 @@ Item {
     property bool showTooltip: isHovered
     property real actualIconSize: 40
     readonly property real iconLoadScale: DockConfig.iconLoadScale(dockApps?.surfaceContext?.config, options)
+    readonly property real hoverIconScale: root.options?.enlargeOnHover && root.isHovered ? (root.options?.enlargePercentage ?? 125) / 100 : 1
 
     readonly property string tooltipText: I18n.tr("Applications")
 
@@ -62,7 +63,7 @@ Item {
                     root.secondaryActivate();
                     return;
                 }
-                tapHalo.flash();
+                feedback.flash();
                 root.activate();
             }
         }
@@ -70,7 +71,7 @@ Item {
             if (mouse.button === Qt.RightButton) {
                 root.secondaryActivate();
             } else {
-                tapHalo.flash();
+                feedback.flash();
                 root.activate();
             }
         }
@@ -92,9 +93,10 @@ Item {
         anchors.fill: parent
 
         DockTapHalo {
-            id: tapHalo
             anchors.centerIn: parent
             iconSize: root.actualIconSize
+            hoverScale: root.hoverIconScale
+            level: feedback.level
         }
 
         transform: Translate {
@@ -108,7 +110,15 @@ Item {
             anchors.centerIn: parent
             width: actualIconSize
             height: actualIconSize
-            scale: (root.options?.enlargeOnHover && root.isHovered ? (root.options?.enlargePercentage ?? 125) / 100 : 1) * feedback.pressScale
+            // Hover stays on scale so launcherOrigin() reports the real icon
+            // size; the press dip is a render transform about the same centre.
+            scale: root.hoverIconScale
+            transform: Scale {
+                origin.x: iconSlot.width / 2
+                origin.y: iconSlot.height / 2
+                xScale: feedback.pressScale
+                yScale: xScale
+            }
 
             LauncherLogo {
                 anchors.centerIn: parent
@@ -128,7 +138,7 @@ Item {
                 anchors.centerIn: parent
                 iconSize: root.actualIconSize
                 round: true
-                pressed: mouseArea.pressed || touchHandler.pressed
+                pressed: mouseArea.pressed || (touchHandler.pressed && !touchHandler.moved)
             }
         }
     }

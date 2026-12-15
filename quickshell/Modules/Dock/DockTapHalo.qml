@@ -1,46 +1,36 @@
 import QtQuick
 import qs.Common
 
-// Short-tap answer for a dock target that opens something bigger than a window
-// (the drawer, the trash): the press veil is gone by the time the finger lifts,
-// so the release needs a ring of its own, exactly like the app icons have.
+// Selection ring shared by every dock target. Press/release level comes from
+// the button's DockPressFeedback; app icons also hand over the launch wait
+// track, which fades out instead of dropping when the window arrives.
 Rectangle {
     id: root
 
     required property real iconSize
-    // Drives the ring: 1 on the tap, then a held fade made by flash().
-    property real amount: 0
+    property real level: 0
+    property bool waiting: false
+    property real hoverScale: 1
+    readonly property real trackOpacity: Theme.reduceMotion ? 0.85 : 0.35
+    property real trackLevel: waiting ? trackOpacity : 0
+    readonly property real shownLevel: Math.max(Math.max(0, Math.min(1, level)), Math.max(0, Math.min(1, trackLevel)))
 
-    width: iconSize + Theme.spacingM
+    width: (iconSize + Theme.spacingM) * hoverScale
     height: width
     radius: width / 2
     color: Theme.primarySelected
     border.width: Theme.outlineWidth * 2
     border.color: Theme.primary
-    visible: amount > 0.001
-    opacity: Math.max(0, Math.min(1, amount))
     antialiasing: true
+    opacity: shownLevel
+    visible: shownLevel > 0.001
 
-    // Held long enough for a 30 ms tap to be drawn, then faded. Reduced motion
-    // holds the same ring without the spring.
-    SequentialAnimation {
-        id: flashOut
-
-        PauseAnimation {
-            duration: Timing.debounceShort
-        }
+    Behavior on trackLevel {
+        enabled: !Theme.reduceMotion
         NumberAnimation {
-            target: root
-            property: "amount"
-            from: 1
-            to: 0
-            duration: Theme.reduceMotion ? 0 : Timing.debounceLong
-            easing.type: Easing.OutCubic
+            duration: Theme.expressiveDurations.expressiveEffects
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: Theme.expressiveCurves.expressiveEffects
         }
-    }
-
-    function flash() {
-        amount = 1;
-        flashOut.restart();
     }
 }

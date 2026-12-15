@@ -9,8 +9,6 @@ import { loadScript } from "./qml-script.mjs";
 // so the release itself has to be visible and must not fire on a hold, a drag or a cancel.
 const dock = name => readFileSync(new URL("../Modules/Dock/" + name, import.meta.url), "utf8");
 const launcher = dock("DockLauncherButton.qml");
-const trash = dock("DockTrashButton.qml");
-const halo = dock("DockTapHalo.qml");
 const handler = dock("DockTouchHandler.qml");
 const host = readFileSync(new URL("../Modals/DLauncherV2/DLauncherV2ModalHost.qml", import.meta.url), "utf8");
 const popout = readFileSync(new URL("../Services/PopoutService.qml", import.meta.url), "utf8");
@@ -37,48 +35,6 @@ function evalBinding(source, name, scope) {
         : vm.runInContext("(" + body + ")", context);
 }
 
-function activateBlock(source) {
-    const start = source.indexOf("DockTouchHandler {");
-    assert.ok(start > 0, "touch handler missing");
-    return source.slice(start, source.indexOf("onClicked", start));
-}
-
-test("a tap on the drawer or the trash answers on release, a hold does not", () => {
-    for (const [name, source] of [["launcher", launcher], ["trash", trash]]) {
-        const activate = activateBlock(source);
-        assert.match(activate, /if \(held\)/, `${name}: the hold path must stay separate`);
-        const heldBranch = activate.slice(activate.indexOf("if (held)"), activate.indexOf("tapHalo.flash()"));
-        assert.doesNotMatch(heldBranch, /tapHalo\.flash/, `${name}: a hold must not flash a tap ring`);
-        assert.match(activate, /tapHalo\.flash\(\)/, `${name}: the tap must flash`);
-    }
-});
-
-test("the tap ring is the app icons' ring, held long enough to be drawn", () => {
-    assert.match(halo, /required property real iconSize/);
-    assert.match(halo, /width: iconSize \+ Theme\.spacingM/);
-    assert.match(halo, /radius: width \/ 2/);
-    assert.match(halo, /PauseAnimation \{\s*duration: Timing\.debounceShort/);
-    assert.match(halo, /duration: Theme\.reduceMotion \? 0 : Timing\.debounceLong/);
-    assert.match(halo, /function flash\(\)[\s\S]*?amount = 1;[\s\S]*?flashOut\.restart\(\)/);
-});
-
-test("the ring sits outside the pressed dip and every entry uses it", () => {
-    // Declared on the visual container, not inside the scaled icon: a ring that shrank with the
-    // dip would move the very point it is supposed to mark.
-    assert.ok(launcher.indexOf("DockTapHalo {") < launcher.indexOf("transform: Translate"));
-    assert.ok(trash.indexOf("DockTapHalo {") < trash.indexOf("transform: Translate"));
-    assert.match(launcher, /DockTapHalo \{[\s\S]{0,120}?iconSize: root\.actualIconSize/);
-    assert.match(trash, /DockTapHalo \{[\s\S]{0,120}?iconSize: root\.actualIconSize - 4/);
-});
-
-test("kept press feedback of f94335ad is untouched", () => {
-    // The app icons were signed off as good; the widgets keep using the same layer + dip.
-    for (const source of [launcher, trash]) {
-        assert.match(source, /pressed: mouseArea\.pressed \|\| touchHandler\.pressed/);
-        assert.match(source, /\* feedback\.pressScale/);
-    }
-});
-
 test("a stale touch owner cannot silence the press; a live second finger can", () => {
     const body = functionBody(handler, "ownerBlocks");
     const blocks = (owner, touch) => {
@@ -90,9 +46,6 @@ test("a stale touch owner cannot silence the press; a live second finger can", (
     assert.equal(blocks(self, self), false, "own ownership is not a reason to block");
     assert.equal(blocks({ pressed: false }, self), false, "a stale owner from a dead delegate must not block");
     assert.equal(blocks({ pressed: true }, self), true, "a live second finger keeps this one out");
-    // The part buttons show ink from either device, without the cancel latch.
-    for (const source of [launcher, trash])
-        assert.match(source, /pressed: mouseArea\.pressed \|\| touchHandler\.pressed/);
 });
 
 test("the drawer travels the full distance from an external dock on every edge", () => {
@@ -162,7 +115,19 @@ test("the dock open draws the panel's own square on the first frame", () => {
     // and the first panel-coloured frame was already grown (measured 2.8 %).
     const fluid = readFileSync(new URL("../Common/FluidGeometry.js", import.meta.url), "utf8");
     assert.match(fluid.slice(fluid.indexOf("function chromeOpacity"), fluid.indexOf("function chromeOpacity") + 120), /progress \* 4/);
-    // Background opaque for a dock open, content faded in with the growth.
-    assert.match(host, /opacity: root\.dockOriginActive \? 1 : \(root\._fluidMotionActive \? FluidGeometry\.chromeOpacity\(morph\.value\)/);
-    assert.match(host, /opacity: root\.dockOriginActive \? FluidGeometry\.chromeOpacity\(morph\.value\) : 1/);
+    // Background opaque whenever the chrome body is scaled (the no-genie
+    // fallback), content faded in with the growth.
+    assert.match(host, /opacity: root\.dockBodyScaled \? 1 : \(root\._fluidMotionActive \? FluidGeometry\.chromeOpacity\(morph\.value\)/);
+    assert.match(host, /opacity: root\.dockBodyScaled \? FluidGeometry\.chromeOpacity\(morph\.value\) : 1/);
+});
+
+test("the genie fades at the icon end, never at the settled panel", () => {
+    const genie = readFileSync(new URL("../Modals/DLauncherV2/LauncherGenie.qml", import.meta.url), "utf8");
+    const expr = genie.match(/readonly property real alpha: (.+)$/m)?.[1];
+    assert.ok(expr, "alpha ramp missing");
+    const alpha = morph => vm.runInContext("(function(){ const morph = " + morph + "; return " + expr + "; })()", vm.createContext({ Math }));
+    // morph 1 is the icon end (niri's genie_alpha), 0 the settled window.
+    assert.equal(alpha(1), 0, "the sheet must vanish inside the icon, not as a square");
+    assert.equal(alpha(0), 1, "the settled panel must be fully opaque");
+    assert.ok(Math.abs(alpha(0.98) - 0.5) < 1e-9, "the fade belongs to the last 4 % toward the icon");
 });

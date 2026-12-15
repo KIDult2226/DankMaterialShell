@@ -18,6 +18,7 @@ Item {
     property real actualIconSize: 40
     readonly property real iconLoadScale: DockConfig.iconLoadScale(dockApps?.surfaceContext?.config, options)
     readonly property real hoverAnimOffset: hoverBounce.offset
+    readonly property real hoverIconScale: root.options?.enlargeOnHover && root.isHovered ? (root.options?.enlargePercentage ?? 125) / 100 : 1
 
     DockHoverBounce {
         id: hoverBounce
@@ -57,7 +58,7 @@ Item {
                     root.contextMenu?.showForButton(root, root.height, root.parentDockScreen, root.dockApps);
                     return;
                 }
-                tapHalo.flash();
+                feedback.flash();
                 root.activate();
             }
         }
@@ -65,7 +66,7 @@ Item {
         onClicked: mouse => {
             switch (mouse.button) {
             case Qt.LeftButton:
-                tapHalo.flash();
+                feedback.flash();
                 TrashService.openTrash(root.options);
                 break;
             case Qt.RightButton:
@@ -80,9 +81,10 @@ Item {
         anchors.fill: parent
 
         DockTapHalo {
-            id: tapHalo
             anchors.centerIn: parent
             iconSize: root.actualIconSize - 4
+            hoverScale: root.hoverIconScale
+            level: feedback.level
         }
 
         transform: Translate {
@@ -91,10 +93,17 @@ Item {
         }
 
         Item {
+            id: iconSlot
             anchors.centerIn: parent
             width: actualIconSize - 4
             height: actualIconSize - 4
-            scale: (root.options?.enlargeOnHover && root.isHovered ? (root.options?.enlargePercentage ?? 125) / 100 : 1) * feedback.pressScale
+            scale: root.hoverIconScale
+            transform: Scale {
+                origin.x: iconSlot.width / 2
+                origin.y: iconSlot.height / 2
+                xScale: feedback.pressScale
+                yScale: xScale
+            }
 
             readonly property string iconPath: Paths.resolveIconPath(TrashService.isEmpty ? "user-trash" : "user-trash-full")
 
@@ -126,7 +135,7 @@ Item {
                 anchors.centerIn: parent
                 iconSize: root.actualIconSize - 4
                 round: true
-                pressed: mouseArea.pressed || touchHandler.pressed
+                pressed: mouseArea.pressed || (touchHandler.pressed && !touchHandler.moved)
             }
         }
     }
