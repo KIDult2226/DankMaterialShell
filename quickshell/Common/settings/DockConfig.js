@@ -499,6 +499,13 @@ function iconLoadScale(config, options) {
     return Math.max(1, magnified * enlarged);
 }
 
+// Magnification grows the slot, but not the padding outside the first and last slots.
+function haloDiameter(iconSize, options, maxExtra, clearance) {
+    const room = Math.max(0, Math.min(options.spacing - clearance, options.itemSpacing / 2));
+    const extra = Math.floor(room / iconLoadScale(options, options));
+    return iconSize + Math.min(maxExtra, extra * 2);
+}
+
 // Proximity magnification influence radius per profile curve.
 function magnificationRadius(baseSize, profile) {
     const size = baseSize > 0 ? baseSize : 42;

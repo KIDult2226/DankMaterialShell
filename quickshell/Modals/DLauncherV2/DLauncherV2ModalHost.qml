@@ -8,6 +8,7 @@ import qs.Common
 import qs.Modals.DLauncherV2.Components
 import qs.Services
 import qs.Widgets
+import "../../Common/CompositorAnimations.js" as CompositorAnimations
 import "../../Common/FluidGeometry.js" as FluidGeometry
 
 Item {
@@ -122,9 +123,7 @@ Item {
     }
     readonly property bool dockGenieWanted: dockOriginActive && genieDurationMs > 0
     readonly property bool dockGenieActive: dockGenieWanted && (genieOpening || isClosing) && contentWindow.visible && (surfaceChrome.item?.sheetItem ?? null) !== null
-    // While the sheet is folded the chrome has to render its settled body: the
-    // snapshot is taken from it, and a pre-scaled body would snapshot a square.
-    readonly property bool dockBodyScaled: dockOriginActive && !dockGenieActive
+    readonly property bool dockBodyScaled: dockOriginActive && !dockGenieWanted
     readonly property real genieMorph: Math.max(0, Math.min(1, 1 - genieProgress))
     readonly property real genieIconSize: Math.max(8, _dockOrigin?.size || Theme.iconSize)
     readonly property rect geniePanelRect: Qt.rect(alignedX, alignedY, alignedWidth, alignedHeight)
@@ -487,6 +486,12 @@ Item {
     onFloatingMotionVisibleChanged: {
         if (connected)
             return;
+        if (dockGenieWanted) {
+            // Do not spend the opening animation on an unmapped cold surface.
+            if (floatingMotionVisible && genieOpening)
+                _animateSheet(1);
+            return;
+        }
         morph.retarget(floatingMotionVisible ? 1 : 0);
     }
 
@@ -544,12 +549,21 @@ Item {
         id: genieProgressAnim
         target: root
         property: "genieProgress"
-        duration: Math.max(1, root.genieDurationMs)
+        duration: Math.max(1, Math.round(root.genieDurationMs * Math.abs(to - from)))
         easing.type: Easing.Linear
         onFinished: {
-            if (root.genieProgress >= 1)
+            if (root.isClosing)
+                root._finishClose();
+            else
                 root.genieOpening = false;
         }
+    }
+
+    function _animateSheet(target) {
+        genieProgressAnim.stop();
+        genieProgressAnim.from = genieProgress;
+        genieProgressAnim.to = target;
+        genieProgressAnim.restart();
     }
 
     function _openCommon(query, mode) {
@@ -632,17 +646,13 @@ Item {
     }
 
     function _finishShow(query, mode) {
-        // A reversal on the same mapped surface keeps its position and velocity.
-        if (root.dockOriginActive && !contentWindow.visible)
-            morph.snapTo(0);
-        if (root.dockGenieWanted) {
-            // Re-opening a sheet that is still folding reverses from wherever it
-            // is instead of snapping back to the icon first.
-            root.genieOpening = true;
+        if (dockGenieWanted) {
             genieProgressAnim.stop();
-            genieProgressAnim.from = contentWindow.visible ? root.genieProgress : 0;
-            genieProgressAnim.to = 1;
-            genieProgressAnim.restart();
+            if (!contentWindow.visible)
+                genieProgress = 0;
+            genieOpening = true;
+        } else if (dockBodyScaled && !contentWindow.visible) {
+            morph.snapTo(0);
         }
         spotlightOpen = true;
         isClosing = false;
@@ -676,15 +686,17 @@ Item {
         spotlightContent?.closeTransientUi?.();
         openedFromOverview = false;
         isClosing = true;
-        // A dock click can close a drawer that another entry opened. Then this
-        // click's icon is the real target; with no click origin nothing is
-        // invented and the sheet keeps the plain close.
+        // A drawer opened from the keyboard may close to a newly clicked dock icon.
         if (!_dockOrigin) {
             const closingOrigin = PopoutService.launcherOrigin ?? null;
             const closingScreen = CompositorService.getFocusedScreen() ?? effectiveScreen;
             _dockOrigin = closingOrigin && closingOrigin.screen === (closingScreen?.name ?? "") ? closingOrigin : null;
-            PopoutService.launcherOrigin = null;
+            if (dockGenieWanted) {
+                _fluidMotionActive = false;
+                genieProgress = 1;
+            }
         }
+        PopoutService.launcherOrigin = null;
         if (!connected || !Theme.isDirectionalEffect)
             contentVisible = false;
 
@@ -693,10 +705,7 @@ Item {
         _motionActive = false;
         if (root.dockGenieWanted) {
             root.genieOpening = false;
-            genieProgressAnim.stop();
-            genieProgressAnim.from = root.genieProgress;
-            genieProgressAnim.to = 0;
-            genieProgressAnim.restart();
+            _animateSheet(0);
         }
         _edgeRetractGrace.stop();
         _edgeArmed = false;
@@ -743,7 +752,7 @@ Item {
     function _finishClose() {
         if (!isClosing || spotlightOpen)
             return;
-        if (root.dockGenieActive && root.genieProgress > 0.02) {
+        if (root.dockGenieActive && genieProgressAnim.running) {
             closeCleanupTimer.restart();
             return;
         }
@@ -976,9 +985,6 @@ Item {
             readonly property alias contentContainer: contentContainer
             readonly property alias inputRegion: launcherMask
             readonly property Item contentSlot: contentClip.contentItem
-            // Panel fill + content only: the full-screen scrim must not be
-            // folded into the sheet, it fades with the surface instead.
-            readonly property alias sheetItem: modalContainer
 
             WindowBlur {
                 targetWindow: contentWindow
@@ -1323,18 +1329,16 @@ Item {
                     z: -1
                 }
 
-                property real slideOffset: root._fluidMotionActive ? 0 : (root.floatingMotionVisible ? 0 : -root._animHeadroom)
-                property real publishedScale: root._fluidMotionActive || root.spotlight ? 1 : root._floatingScaleCollapsed + (1 - root._floatingScaleCollapsed) * morph.value
+                property real slideOffset: root._fluidMotionActive || root.dockGenieWanted ? 0 : (root.floatingMotionVisible ? 0 : -root._animHeadroom)
+                property real publishedScale: root._fluidMotionActive || root.dockGenieWanted || root.spotlight ? 1 : root._floatingScaleCollapsed + (1 - root._floatingScaleCollapsed) * morph.value
                 scale: publishedScale
-                // A dock open shows the panel's own background on the first
-                // presented frame (the clip is the button square); only the
-                // content fades in with the growth.
-                opacity: root.dockBodyScaled ? 1 : (root._fluidMotionActive ? FluidGeometry.chromeOpacity(morph.value) : (root.floatingMotionVisible ? 1 : 0))
+                // The shader needs the settled sheet, not a second fading animation.
+                opacity: root.dockOriginActive ? 1 : (root._fluidMotionActive ? FluidGeometry.chromeOpacity(morph.value) : (root.floatingMotionVisible ? 1 : 0))
 
                 transformOrigin: Item.Center
 
                 Behavior on opacity {
-                    enabled: !root._fluidMotionActive
+                    enabled: !root._fluidMotionActive && !root.dockGenieWanted
                     NumberAnimation {
                         easing.type: Easing.BezierSpline
                         duration: root.contentVisible ? chrome.openDuration : chrome.closeDuration
@@ -1345,7 +1349,7 @@ Item {
                 }
 
                 Behavior on slideOffset {
-                    enabled: !root._fluidMotionActive
+                    enabled: !root._fluidMotionActive && !root.dockGenieWanted
                     NumberAnimation {
                         duration: root._motionDuration
                         easing.type: Easing.BezierSpline
