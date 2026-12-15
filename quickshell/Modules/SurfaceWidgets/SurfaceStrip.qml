@@ -364,12 +364,13 @@ FocusScope {
         y: root.vertical ? 0 : -root.crossOverflow
         width: root.width + (root.vertical ? root.crossOverflow * 2 : 0)
         height: root.height + (root.vertical ? 0 : root.crossOverflow * 2)
-        clip: root.contentLength > root.availableSize
+        // The dock grows by the same expansion as the content. Only real overflow clips.
+        clip: root.baseContentLength > root.availableSize
         contentWidth: root.vertical ? width : root.contentLength
         contentHeight: root.vertical ? root.contentLength : height
         flickableDirection: root.vertical ? Flickable.VerticalFlick : Flickable.HorizontalFlick
         boundsBehavior: Flickable.StopAtBounds
-        interactive: !root.dragActive && root.contentLength > root.availableSize
+        interactive: !root.dragActive && clip
 
         HoverHandler {
             id: stripHoverHandler

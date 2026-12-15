@@ -22,8 +22,6 @@ Item {
     property real launchKick: 0
     // Hand off from the tap ring to a moving track until the window maps.
     readonly property bool waitVisible: launchWaiting && !dragging && width > 0
-    // Keep the track clear of the icon's rounded corners, even on the diagonal.
-    readonly property real haloSize: actualIconSize + Theme.spacingM
     readonly property real hoverIconScale: root.options?.enlargeOnHover && root.isHovered ? (root.options?.enlargePercentage ?? 125) / 100 : 1
     property string launchPendingAppId: ""
     readonly property bool launchWaiting: launchWaitTimeout.running && !launchWindowMapped
@@ -648,8 +646,10 @@ Item {
 
         // Press halo, release answer and the wait track are one ring.
         DockTapHalo {
+            id: halo
             anchors.centerIn: parent
             iconSize: root.actualIconSize
+            options: root.options
             hoverScale: root.hoverIconScale
             level: feedback.level
             waiting: root.waitVisible
@@ -661,7 +661,7 @@ Item {
             readonly property var tail: [1, 0.78, 0.58, 0.44, 0.32, 0.24]
 
             anchors.centerIn: parent
-            width: root.haloSize * root.hoverIconScale
+            width: halo.width
             height: width
             opacity: root.waitVisible && !Theme.reduceMotion ? 1 : 0
             visible: opacity > 0.01
@@ -691,7 +691,7 @@ Item {
                     required property int index
 
                     readonly property real angle: -index * 2 * Math.PI / waitChase.tail.length
-                    readonly property real orbitRadius: waitChase.width / 2
+                    readonly property real orbitRadius: (waitChase.width - halo.border.width) / 2
 
                     width: Math.round(root.actualIconSize * 0.125 * (index === 0 ? 1.15 : 1))
                     height: width
