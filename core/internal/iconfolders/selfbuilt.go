@@ -272,7 +272,15 @@ func markGenerated(dir string) error {
 	if err != nil || !bytes.HasPrefix(data, []byte(indexHeader)) {
 		return fmt.Errorf("%s is not an icon theme index", path)
 	}
-	marked := slices.Concat([]byte(indexHeader+"Hidden=true\n"+generatedKey+"\n"), data[len(indexHeader):])
+	// Dux supplies app artwork, not the symbolic controls GTK expects from Adwaita.
+	header := []byte(indexHeader + "Hidden=true\n" + generatedKey + "\n")
+	before, after, found := bytes.Cut(data[len(indexHeader):], []byte("\nInherits=hicolor\n"))
+	var marked []byte
+	if found {
+		marked = slices.Concat(header, before, []byte("\nInherits=Adwaita,hicolor\n"), after)
+	} else {
+		marked = slices.Concat(header, before)
+	}
 	return os.WriteFile(path, marked, 0o644)
 }
 
