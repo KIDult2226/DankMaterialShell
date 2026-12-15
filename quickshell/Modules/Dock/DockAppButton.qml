@@ -20,15 +20,10 @@ Item {
     property bool longPressing: false
     property bool dragging: false
     property real launchKick: 0
-    // A finger can lift again before the pressed layer is drawn once, so the
-    // release keeps the halo briefly and then hands over to the launch wait.
-    property real tapPress: 0
     // Hand off from the tap ring to a moving track until the window maps.
     readonly property bool waitVisible: launchWaiting && !dragging && width > 0
     // Keep the track clear of the icon's rounded corners, even on the diagonal.
     readonly property real haloSize: actualIconSize + Theme.spacingM
-    readonly property real waitTrackOpacity: Theme.reduceMotion ? 0.85 : 0.35
-    readonly property real acknowledgementOpacity: Math.max(tapPress, feedback.pressed ? 0.55 : 0, waitVisible ? waitTrackOpacity : 0)
     readonly property real hoverIconScale: root.options?.enlargeOnHover && root.isHovered ? (root.options?.enlargePercentage ?? 125) / 100 : 1
     property string launchPendingAppId: ""
     readonly property bool launchWaiting: launchWaitTimeout.running && !launchWindowMapped
@@ -119,18 +114,6 @@ Item {
         if (Theme.reduceMotion)
             return;
         kickAnimation.restart();
-    }
-
-    // Touchscreen only: a finger tap can end before the pressed tint is drawn
-    // once, while a mouse press already shows the hover and press state.
-    // Called from the touch activation, never on a hold, drag or cancel.
-    function acknowledgeTap() {
-        tapPress = 1;
-        if (Theme.reduceMotion) {
-            tapHold.restart();
-            return;
-        }
-        tapReturn.restart();
     }
 
     // The strip is the only place a mapped window shows up when a dock keeps
@@ -382,7 +365,6 @@ Item {
                     return;
                 }
                 root.updateLaunchOriginFromIcon();
-                root.acknowledgeTap();
                 mouseArea.handleLeftClick();
             }
             onDragged: (start, position) => {
@@ -443,6 +425,7 @@ Item {
             if (!appData)
                 return;
 
+            feedback.flash();
             if (!root.isFolder)
                 root.contextMenu?.closeFolder();
             switch (appData.type) {
@@ -621,31 +604,6 @@ Item {
         }
     }
 
-    // Held first, then faded: a 30 ms touch gets the same legible ring as a
-    // long press, and the fade starts from a frame that already drew it.
-    SequentialAnimation {
-        id: tapReturn
-        PauseAnimation {
-            duration: Timing.debounceShort
-        }
-        NumberAnimation {
-            target: root
-            property: "tapPress"
-            from: 1
-            to: 0
-            duration: Timing.debounceLong
-            easing.type: Easing.OutCubic
-        }
-    }
-
-    // Reduced motion keeps the acknowledgement but drops the spring.
-    Timer {
-        id: tapHold
-        interval: Timing.settleShort
-        repeat: false
-        onTriggered: root.tapPress = 0
-    }
-
     Timer {
         id: launchWaitTimeout
         interval: Timing.timeout
@@ -688,19 +646,13 @@ Item {
             z: -1
         }
 
-        // The press halo and the release answer share one rect: it is already
-        // up under the finger, brightens on release, and becomes the track the
-        // chase runs on while a cold start is still pending.
-        Rectangle {
+        // Press halo, release answer and the wait track are one ring.
+        DockTapHalo {
             anchors.centerIn: parent
-            width: root.haloSize * root.hoverIconScale
-            height: width
-            radius: width / 2
-            color: Theme.primarySelected
-            border.width: Theme.outlineWidth * 2
-            border.color: Theme.primary
-            visible: root.acknowledgementOpacity > 0
-            opacity: Math.max(0, Math.min(1, root.acknowledgementOpacity))
+            iconSize: root.actualIconSize
+            hoverScale: root.hoverIconScale
+            level: feedback.level
+            waiting: root.waitVisible
         }
 
         Item {
@@ -717,8 +669,9 @@ Item {
             Behavior on opacity {
                 enabled: !Theme.reduceMotion
                 NumberAnimation {
-                    duration: Timing.debounceShort
-                    easing.type: Easing.OutCubic
+                    duration: Theme.expressiveDurations.expressiveEffects
+                    easing.type: Easing.BezierSpline
+                    easing.bezierCurve: Theme.expressiveCurves.expressiveEffects
                 }
             }
 
