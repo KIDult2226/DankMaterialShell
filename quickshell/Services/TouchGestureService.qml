@@ -13,9 +13,29 @@ Singleton {
     readonly property string niriConfigPath: (Quickshell.env("XDG_CONFIG_HOME") || Paths.strip(Paths.home) + "/.config") + "/niri/cfg/gestures.kdl"
     readonly property string generatorPath: Theme.shellDir + "/scripts/niri-gestures-apply"
 
-    // Actions accepted by the niri fork's gesture blocks. Keep in sync with the
-    // wrapper and with the dropdowns in TouchGesturesTab.qml.
-    readonly property var actionNames: ["maximize-column", "toggle-overview", "close-window", "fullscreen-window", "toggle-windowed-fullscreen", "move-column-left", "move-column-right", "move-window-to-workspace-up", "move-window-to-workspace-down", "focus-column-left", "focus-column-right", "focus-workspace-up", "focus-workspace-down", "focus-window-down", "focus-window-up", "consume-window-into-column", "expel-window-from-column"]
+    // Keep the action IDs in sync with scripts/niri-gestures-apply.
+    readonly property var actionLabels: ({
+            "maximize-column": I18n.tr("Maximize column"),
+            "toggle-overview": I18n.tr("Toggle overview"),
+            "close-window": I18n.tr("Close Window"),
+            "fullscreen-window": I18n.tr("Fullscreen window"),
+            "toggle-windowed-fullscreen": I18n.tr("Windowed fullscreen"),
+            "move-column-left": I18n.tr("Move column left"),
+            "move-column-right": I18n.tr("Move column right"),
+            "move-window-to-workspace-up": I18n.tr("Move to workspace above"),
+            "move-window-to-workspace-down": I18n.tr("Move to workspace below"),
+            "focus-column-left": I18n.tr("Focus column left"),
+            "focus-column-right": I18n.tr("Focus column right"),
+            "scroll-column-left": I18n.tr("Scroll one column left without focusing"),
+            "scroll-column-right": I18n.tr("Scroll one column right without focusing"),
+            "focus-workspace-up": I18n.tr("Focus workspace above"),
+            "focus-workspace-down": I18n.tr("Focus workspace below"),
+            "focus-window-up": I18n.tr("Focus window up"),
+            "focus-window-down": I18n.tr("Focus window down"),
+            "consume-window-into-column": I18n.tr("Consume window into column"),
+            "expel-window-from-column": I18n.tr("Expel window from column")
+        })
+    readonly property var actionNames: Object.keys(actionLabels)
 
     property bool enabled: true
     property bool osdEnabled: true
