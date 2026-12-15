@@ -138,3 +138,20 @@ test("dock icons load at the largest scale magnification and hover enlarge draw 
     assert.equal(config.iconLoadScale({ magnification: true, magnificationScale: 400 }, {}), 2);
     assert.equal(config.iconLoadScale(null, { enlargeOnHover: true, enlargePercentage: 80 }), 1);
 });
+
+test("both dock endpoints leave a gap between the press ring and the frame at rest and under zoom", () => {
+    const dock = { iconSize: 32, spacing: 6, itemSpacing: 10, magnification: true };
+    for (const magnificationScale of [105, 130, 160]) {
+        const size = config.haloDiameter(32, { ...dock, magnificationScale }, 12, 2);
+        assert.ok(size >= 36, "the stroke must surround the icon");
+        for (const zoom of [1, magnificationScale / 100]) {
+            const radius = size * zoom / 2;
+            const center = dock.spacing + dock.iconSize * zoom / 2;
+            assert.ok(center - radius >= 2, "the left or top arc runs into the border");
+            const length = 2 * center + dock.itemSpacing;
+            assert.ok(length - center + radius <= length - 2, "the right or bottom arc runs into the border");
+        }
+    }
+    assert.equal(config.haloDiameter(32, { ...dock, spacing: 0 }, 12, 2), 32);
+    assert.equal(config.haloDiameter(32, { ...dock, itemSpacing: 0 }, 12, 2), 32);
+});
