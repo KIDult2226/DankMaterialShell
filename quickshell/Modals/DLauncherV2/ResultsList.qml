@@ -780,6 +780,27 @@ Item {
             selectionTimer.restart();
     }
 
+    // One Component for every grid cell's card container; each cell's Loader supplies cardCell
+    // and cardRow as its context object, so a cell never allocates its own Component.
+    Component {
+        id: gridCardComponent
+
+        // qmllint disable unqualified
+        Rectangle {
+            parent: mainListView.contentItem
+            x: cardCell.x + LauncherMetrics.tileGap / 2
+            y: cardRow.y + LauncherMetrics.tileGap / 2
+            width: cardCell.width - LauncherMetrics.tileGap
+            height: cardRow.height - LauncherMetrics.tileGap
+            z: -1
+            visible: cardRow.visible
+            color: Theme.foregroundColor(Theme.cardSurface, Theme.isFloatingWindow(root))
+            border.width: Theme.layerOutlineWidth
+            border.color: Theme.outlineMedium
+            radius: Theme.cornerRadiusL
+        }
+    }
+
     Item {
         id: listClip
         anchors.fill: parent
@@ -1260,18 +1281,12 @@ Item {
                                 width: cellWidth
                                 height: delegateRoot.height
 
-                                Rectangle {
-                                    parent: mainListView.contentItem
-                                    x: gridCellDelegate.x + LauncherMetrics.tileGap / 2
-                                    y: delegateRoot.y + LauncherMetrics.tileGap / 2
-                                    width: gridCellDelegate.width - LauncherMetrics.tileGap
-                                    height: delegateRoot.height - LauncherMetrics.tileGap
-                                    z: -1
-                                    visible: delegateRoot.visible && !gridCellDelegate.isBare
-                                    color: Theme.foregroundColor(Theme.cardSurface, Theme.isFloatingWindow(root))
-                                    border.width: Theme.layerOutlineWidth
-                                    border.color: Theme.outlineMedium
-                                    radius: Theme.cornerRadiusL
+                                // Card containers only exist for card view modes; the icons mode is bare.
+                                Loader {
+                                    active: !gridCellDelegate.isBare
+                                    property Item cardCell: gridCellDelegate
+                                    property Item cardRow: delegateRoot
+                                    sourceComponent: gridCardComponent
                                 }
 
                                 Loader {

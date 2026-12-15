@@ -109,6 +109,48 @@ Item {
     readonly property real dockPointX: _dockOrigin ? _dockOrigin.x - _ccX : 0
     readonly property real dockPointY: _dockOrigin ? _dockOrigin.y - _ccY : 0
 
+    // A dock launch folds the sheet through the same funnel niri uses for a
+    // window opening at the icon: morph 1 is the icon end, 0 the settled panel.
+    property real genieProgress: 0
+    property bool genieOpening: false
+    readonly property bool genieMotionEnabled: !Theme.motionOff && !Theme.reduceMotion && !SettingsData.reduceMotion
+    readonly property int genieDurationMs: {
+        if (!genieMotionEnabled)
+            return 0;
+        const motion = CompositorAnimations.effective("niri", SettingsData.compositorAnimationPreset, SettingsData.compositorAnimationOverrides).open;
+        return Math.max(1, Math.round((motion?.duration ?? 150) * CompositorAnimations.slowdownOf(SettingsData)));
+    }
+    readonly property bool dockGenieWanted: dockOriginActive && genieDurationMs > 0
+    readonly property bool dockGenieActive: dockGenieWanted && (genieOpening || isClosing) && contentWindow.visible && (surfaceChrome.item?.sheetItem ?? null) !== null
+    // While the sheet is folded the chrome has to render its settled body: the
+    // snapshot is taken from it, and a pre-scaled body would snapshot a square.
+    readonly property bool dockBodyScaled: dockOriginActive && !dockGenieActive
+    readonly property real genieMorph: Math.max(0, Math.min(1, 1 - genieProgress))
+    readonly property real genieIconSize: Math.max(8, _dockOrigin?.size || Theme.iconSize)
+    readonly property rect geniePanelRect: Qt.rect(alignedX, alignedY, alignedWidth, alignedHeight)
+    readonly property rect genieIconRect: _dockOrigin ? Qt.rect(_dockOrigin.x - genieIconSize / 2, _dockOrigin.y - genieIconSize / 2, genieIconSize, genieIconSize) : geniePanelRect
+    readonly property rect genieBodyRect: {
+        const p = geniePanelRect;
+        const i = genieIconRect;
+        const x = Math.min(p.x, i.x);
+        const y = Math.min(p.y, i.y);
+        return Qt.rect(x, y, Math.max(p.x + p.width, i.x + i.width) - x, Math.max(p.y + p.height, i.y + i.height) - y);
+    }
+    // The face the icon is displaced along, exactly like niri's launch_face.
+    readonly property int genieFace: {
+        const p = geniePanelRect;
+        const i = genieIconRect;
+        const cx = i.x + i.width / 2;
+        const cy = i.y + i.height / 2;
+        const bottom = cy - (p.y + p.height);
+        const top = p.y - cy;
+        const left = p.x - cx;
+        const right = cx - (p.x + p.width);
+        if (Math.max(bottom, top) >= Math.max(left, right))
+            return bottom >= top ? 0 : 3;
+        return left >= right ? 1 : 2;
+    }
+
     TransientSurfaceTracker {
         id: transientSurfaces
     }
@@ -496,13 +538,29 @@ Item {
         field.selectAll();
     }
 
+    // Linear time, like niri's morph_progress: the funnel shape carries the
+    // motion, so any easing here would double-curve it.
+    NumberAnimation {
+        id: genieProgressAnim
+        target: root
+        property: "genieProgress"
+        duration: Math.max(1, root.genieDurationMs)
+        easing.type: Easing.Linear
+        onFinished: {
+            if (root.genieProgress >= 1)
+                root.genieOpening = false;
+        }
+    }
+
     function _openCommon(query, mode) {
         const dockOrigin = PopoutService.launcherOrigin ?? null;
         const targetScreen = CompositorService.getFocusedScreen() ?? effectiveScreen;
         // Same output only: a cross-output hint would drag the panel across the desk.
         if (!spotlightOpen && !isClosing) {
             _dockOrigin = dockOrigin && dockOrigin.screen === (targetScreen?.name ?? "") ? dockOrigin : null;
-            _fluidMotionActive = Theme.isFluidEffect || dockOriginActive;
+            // One shot: the next open from the keyboard must not inherit it.
+            PopoutService.launcherOrigin = null;
+            _fluidMotionActive = (Theme.isFluidEffect || dockOriginActive) && !dockGenieWanted;
         }
         closeCleanupTimer.stop();
         if (connected) {
@@ -577,6 +635,15 @@ Item {
         // A reversal on the same mapped surface keeps its position and velocity.
         if (root.dockOriginActive && !contentWindow.visible)
             morph.snapTo(0);
+        if (root.dockGenieWanted) {
+            // Re-opening a sheet that is still folding reverses from wherever it
+            // is instead of snapping back to the icon first.
+            root.genieOpening = true;
+            genieProgressAnim.stop();
+            genieProgressAnim.from = contentWindow.visible ? root.genieProgress : 0;
+            genieProgressAnim.to = 1;
+            genieProgressAnim.restart();
+        }
         spotlightOpen = true;
         isClosing = false;
         contentWindow.visible = true;
@@ -609,12 +676,28 @@ Item {
         spotlightContent?.closeTransientUi?.();
         openedFromOverview = false;
         isClosing = true;
+        // A dock click can close a drawer that another entry opened. Then this
+        // click's icon is the real target; with no click origin nothing is
+        // invented and the sheet keeps the plain close.
+        if (!_dockOrigin) {
+            const closingOrigin = PopoutService.launcherOrigin ?? null;
+            const closingScreen = CompositorService.getFocusedScreen() ?? effectiveScreen;
+            _dockOrigin = closingOrigin && closingOrigin.screen === (closingScreen?.name ?? "") ? closingOrigin : null;
+            PopoutService.launcherOrigin = null;
+        }
         if (!connected || !Theme.isDirectionalEffect)
             contentVisible = false;
 
         keyboardActive = false;
         spotlightOpen = false;
         _motionActive = false;
+        if (root.dockGenieWanted) {
+            root.genieOpening = false;
+            genieProgressAnim.stop();
+            genieProgressAnim.from = root.genieProgress;
+            genieProgressAnim.to = 0;
+            genieProgressAnim.restart();
+        }
         _edgeRetractGrace.stop();
         _edgeArmed = false;
         _edgeBodyHover = false;
@@ -660,10 +743,17 @@ Item {
     function _finishClose() {
         if (!isClosing || spotlightOpen)
             return;
+        if (root.dockGenieActive && root.genieProgress > 0.02) {
+            closeCleanupTimer.restart();
+            return;
+        }
         closeCleanupTimer.stop();
         isClosing = false;
         contentVisible = false;
         contentWindow.visible = false;
+        genieProgressAnim.stop();
+        genieProgress = 0;
+        genieOpening = false;
         _dockOrigin = null;
         _fluidMotionActive = false;
         _renderActive = false;
@@ -679,7 +769,9 @@ Item {
                 return Math.max(Theme.variantCloseInterval(root.launcherAnimationDuration), (root.connectedFluidMotion ? fluidMotion.settleDurationMs * 2 : morph.settleDurationMs) + 32);
             if (root.spotlight)
                 return root._fluidMotionActive ? Math.max(Theme.modalAnimationDuration, morph.settleDurationMs) + 32 : root._motionDuration + 30;
-            return Math.max(Theme.modalAnimationDuration + 50, Math.round(morph.settleDurationMs) + 32);
+            const base = Math.max(Theme.modalAnimationDuration + 50, Math.round(morph.settleDurationMs) + 32);
+            // A folded sheet must reach the icon before the surface goes away.
+            return root.dockGenieActive ? Math.max(base, root.genieDurationMs + 32) : base;
         }
         repeat: false
         onTriggered: root._finishClose()
@@ -809,6 +901,25 @@ Item {
             sourceComponent: root.connected ? connectedChrome : floatingChrome
         }
 
+        // The genie sheet: snapshots the settled panel and folds it into the
+        // dock icon through the shipped funnel shader. Loaded only while the
+        // transition runs, so nothing per-frame stays resident afterwards.
+        Loader {
+            id: launcherGenie
+            anchors.fill: parent
+            active: root.dockGenieActive
+            sourceComponent: LauncherGenie {
+                source: surfaceChrome.item?.sheetItem ?? null
+                windowRect: root.geniePanelRect
+                targetRect: root.genieIconRect
+                bodyRect: root.genieBodyRect
+                morph: root.genieMorph
+                live: root.genieOpening
+                dpr: root.dpr
+                edge: root.genieFace
+            }
+        }
+
         FocusScope {
             parent: surfaceChrome.item ? surfaceChrome.item.contentSlot : contentWindow.contentItem
             anchors.fill: parent
@@ -865,6 +976,9 @@ Item {
             readonly property alias contentContainer: contentContainer
             readonly property alias inputRegion: launcherMask
             readonly property Item contentSlot: contentClip.contentItem
+            // Panel fill + content only: the full-screen scrim must not be
+            // folded into the sheet, it fades with the surface instead.
+            readonly property alias sheetItem: modalContainer
 
             WindowBlur {
                 targetWindow: contentWindow
@@ -1131,18 +1245,24 @@ Item {
 
             readonly property alias inputRegion: launcherMask
             readonly property Item contentSlot: contentClip.contentItem
+            // Panel fill + content only: the full-screen scrim must not be
+            // folded into the sheet, it fades with the surface instead.
+            readonly property alias sheetItem: modalContainer
             readonly property int openDuration: root.spotlight ? root._openDuration : Theme.modalAnimationDuration
             readonly property int closeDuration: root.spotlight ? root._closeDuration : Theme.modalAnimationDuration
 
             WindowBlur {
                 targetWindow: contentWindow
+                // The sheet carries its own fill through the funnel; a surface
+                // blur behind it would be a second, unwarped rectangle.
+                blurEnabled: !root.dockGenieActive
                 surfaceColor: root.backgroundColor
                 readonly property real s: Math.min(1, modalContainer.publishedScale)
                 readonly property real op: Math.max(0, Math.min(1, (modalContainer.opacity - 0.06) * 2))
                 readonly property real visibleScale: s * op
                 blurX: root._fluidMotionActive ? (modalContainer.x + root.fluidBody.x) : (root.spotlight ? modalContainer.x : modalContainer.x + modalContainer.width * (1 - visibleScale) * 0.5)
                 blurY: root._fluidMotionActive ? (modalContainer.y + root.fluidBody.y) : (root.spotlight ? modalContainer.y + modalContainer.slideOffset : modalContainer.y + modalContainer.height * (1 - visibleScale) * 0.5)
-                readonly property bool hasBody: root.contentVisible || (root.dockOriginActive && root.isClosing && morph.value > 0)
+                readonly property bool hasBody: root.contentVisible || root.dockGenieActive || (root.dockOriginActive && root.isClosing && morph.value > 0)
                 blurWidth: !hasBody ? 0 : root._fluidMotionActive ? root.fluidBody.width : modalContainer.width * visibleScale
                 blurHeight: !hasBody ? 0 : root._fluidMotionActive ? root.fluidBody.height : root.spotlight ? root._contentImplicitH * op : modalContainer.height * visibleScale
                 blurRadius: root.cornerRadius
@@ -1190,7 +1310,7 @@ Item {
                 y: root.alignedY
                 width: root.alignedWidth
                 height: root.alignedHeight
-                visible: root._renderActive || (root.dockOriginActive && root.isClosing && morph.value > 0)
+                visible: root._renderActive || root.dockGenieActive || (root.dockOriginActive && root.isClosing && morph.value > 0)
                 z: 0
 
                 MouseArea {
@@ -1209,7 +1329,7 @@ Item {
                 // A dock open shows the panel's own background on the first
                 // presented frame (the clip is the button square); only the
                 // content fades in with the growth.
-                opacity: root.dockOriginActive ? 1 : (root._fluidMotionActive ? FluidGeometry.chromeOpacity(morph.value) : (root.floatingMotionVisible ? 1 : 0))
+                opacity: root.dockBodyScaled ? 1 : (root._fluidMotionActive ? FluidGeometry.chromeOpacity(morph.value) : (root.floatingMotionVisible ? 1 : 0))
 
                 transformOrigin: Item.Center
 
@@ -1253,16 +1373,16 @@ Item {
 
                 Item {
                     id: contentWrapper
-                    x: root.dockOriginActive ? root.fluidBody.x : 0
-                    y: root.dockOriginActive ? root.fluidBody.y : modalContainer.slideOffset
+                    x: root.dockBodyScaled ? root.fluidBody.x : 0
+                    y: root.dockBodyScaled ? root.fluidBody.y : modalContainer.slideOffset
                     width: parent.width
                     height: root.alignedHeight
-                    opacity: root.dockOriginActive ? FluidGeometry.chromeOpacity(morph.value) : 1
+                    opacity: root.dockBodyScaled ? FluidGeometry.chromeOpacity(morph.value) : 1
                     // Keep the grid laid out at its final size. A dock launch moves
                     // that grid with the panel instead of revealing stationary rows.
                     transform: Scale {
-                        xScale: root.dockOriginActive ? root.fluidBody.width / Math.max(1, root.fluidTarget.width) : 1
-                        yScale: root.dockOriginActive ? root.fluidBody.height / Math.max(1, root.fluidTarget.height) : 1
+                        xScale: root.dockBodyScaled ? root.fluidBody.width / Math.max(1, root.fluidTarget.width) : 1
+                        yScale: root.dockBodyScaled ? root.fluidBody.height / Math.max(1, root.fluidTarget.height) : 1
                     }
 
                     MouseArea {
