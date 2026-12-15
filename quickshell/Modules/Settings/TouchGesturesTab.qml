@@ -6,8 +6,8 @@ import qs.Modules.Settings.Widgets
 Item {
     id: root
 
-    readonly property var actionValues: ["", "maximize-column", "toggle-overview", "close-window", "fullscreen-window", "toggle-windowed-fullscreen", "move-column-left", "move-column-right", "move-window-to-workspace-up", "move-window-to-workspace-down", "focus-column-left", "focus-column-right", "focus-workspace-up", "focus-workspace-down", "focus-window-up", "focus-window-down", "consume-window-into-column", "expel-window-from-column"]
-    readonly property var actionLabels: [I18n.tr("None"), I18n.tr("Maximize column"), I18n.tr("Toggle overview"), I18n.tr("Close window"), I18n.tr("Fullscreen window"), I18n.tr("Windowed fullscreen"), I18n.tr("Move column left"), I18n.tr("Move column right"), I18n.tr("Move to workspace above"), I18n.tr("Move to workspace below"), I18n.tr("Focus column left"), I18n.tr("Focus column right"), I18n.tr("Focus workspace above"), I18n.tr("Focus workspace below"), I18n.tr("Focus window up"), I18n.tr("Focus window down"), I18n.tr("Consume window into column"), I18n.tr("Expel window from column")]
+    readonly property var actionValues: [""].concat(TouchGestureService.actionNames)
+    readonly property var actionLabels: actionValues.map(action => action ? TouchGestureService.actionLabels[action] : I18n.tr("None"))
     readonly property int fingers: TouchGestureService.fingers
     readonly property int extraFingers: fingers + 1
 
@@ -188,7 +188,7 @@ Item {
                 enabled: TouchGestureService.enabled
 
                 SettingsDropdownRow {
-                    tags: ["touch", "edge", "left", "focus", "column"]
+                    tags: ["touch", "edge", "left", "focus", "scroll", "column"]
                     text: I18n.tr("Swipe from the left edge")
                     description: I18n.tr("Single-finger swipe from the edge.")
                     options: root.actionLabels
@@ -198,7 +198,7 @@ Item {
                 }
 
                 SettingsDropdownRow {
-                    tags: ["touch", "edge", "right", "focus", "column"]
+                    tags: ["touch", "edge", "right", "focus", "scroll", "column"]
                     text: I18n.tr("Swipe from the right edge")
                     options: root.actionLabels
                     optionValues: root.actionValues

@@ -208,7 +208,7 @@ Item {
         const combo = _normalizedCombo(query);
         if (group.keys.some(entry => _normalizedCombo(entry.key).includes(combo)))
             return true;
-        return group.desc.toLowerCase().includes(query) || group.action.toLowerCase().includes(query);
+        return group.desc.toLowerCase().includes(query) || group.action.toLowerCase().includes(query) || I18n.tr(group.desc).toLowerCase().includes(query);
     }
 
     function _matchesCategory(group) {
@@ -228,7 +228,7 @@ Item {
     function getCategoryLabel(cat) {
         if (cat === "__overrides__")
             return I18n.tr("Overrides", "noun plural, keybind category of user overridden shortcuts");
-        return cat;
+        return I18n.tr(cat);
     }
 
     function scrollToTop() {
