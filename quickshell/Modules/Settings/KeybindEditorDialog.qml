@@ -40,7 +40,7 @@ DDialog {
     readonly property var editingKey: keys[editingKeyIndex] ?? null
     readonly property string originalKey: editingKey?.key ?? ""
     readonly property string actionType: Actions.getActionType(editAction)
-    readonly property string actionLabel: KeybindsService.getActionLabel(editAction) || I18n.tr("Select", "verb, dropdown placeholder or option that opens a picker") + "…"
+    readonly property string actionLabel: I18n.tr(KeybindsService.getActionLabel(editAction)) || I18n.tr("Select", "verb, dropdown placeholder or option that opens a picker") + "…"
     readonly property var configConflict: bindData.conflict || null
     readonly property var conflicts: editKey ? KeyUtils.getConflictingBinds(editKey, bindData.action, KeybindsService.getFlatBinds(), KeybindsService.modKey, KeybindsService.modSymbol) : []
     readonly property string editKeysym: KeyUtils.keyFromToken(editKey)
@@ -683,7 +683,7 @@ DDialog {
     Binding {
         target: dmsActionDropdown
         property: "currentValue"
-        value: root.actionLabel
+        value: dmsActionDropdown.optionValues.includes(root.editAction) ? root.editAction : root.argConfig?.type === "dms" ? root.argConfig.config.base : root.actionLabel
     }
 
     Binding {
@@ -695,7 +695,7 @@ DDialog {
     Binding {
         target: compositorActionDropdown
         property: "currentValue"
-        value: root.actionLabel
+        value: compositorActionDropdown.optionValues.includes(root.editAction) ? root.editAction : root.argConfig?.type === "compositor" ? root.argConfig.base : root.actionLabel
     }
 
     Binding {
@@ -860,9 +860,11 @@ DDialog {
                 width: parent.width
                 compactMode: true
                 enableFuzzySearch: true
-                options: KeybindsService.getDmsActions().map(action => action.label)
+                readonly property var actions: KeybindsService.getDmsActions()
+                options: actions.map(action => I18n.tr(action.label))
+                optionValues: actions.map(action => action.id)
                 onValueChanged: value => {
-                    const action = KeybindsService.getDmsActions().find(entry => entry.label === value);
+                    const action = actions.find(entry => entry.id === value);
                     if (!action)
                         return;
                     root.updateEdit({
@@ -884,7 +886,8 @@ DDialog {
                     id: compositorCategoryDropdown
                     width: Math.round((parent.width - parent.spacing) / 3)
                     compactMode: true
-                    options: KeybindsService.getCompositorCategories().concat([root.customCategory])
+                    optionValues: KeybindsService.getCompositorCategories().concat([root.customCategory])
+                    options: optionValues.map(category => I18n.tr(category))
                     onValueChanged: value => root.selectCompositorCategory(value)
                 }
 
@@ -894,9 +897,11 @@ DDialog {
                     width: parent.width - compositorCategoryDropdown.width - parent.spacing
                     compactMode: true
                     enableFuzzySearch: true
-                    options: KeybindsService.getCompositorActions(compositorCategoryDropdown.currentValue).map(action => action.label)
+                    readonly property var actions: KeybindsService.getCompositorActions(compositorCategoryDropdown.currentValue)
+                    options: actions.map(action => I18n.tr(action.label))
+                    optionValues: actions.map(action => action.id)
                     onValueChanged: value => {
-                        const action = KeybindsService.getCompositorActions(compositorCategoryDropdown.currentValue).find(entry => entry.label === value);
+                        const action = actions.find(entry => entry.id === value);
                         if (!action)
                             return;
                         root.updateEdit({
