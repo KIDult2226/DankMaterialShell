@@ -98,6 +98,7 @@ func TestRealSelfBuiltEngineEndToEnd(t *testing.T) {
 		indexData, err := os.ReadFile(filepath.Join(state.Dir, "index.theme"))
 		require.NoError(t, err, tc.name)
 		assert.Contains(t, string(indexData), generatedKey, tc.name)
+		assert.Contains(t, string(indexData), "\nInherits=Adwaita,hicolor\n", tc.name)
 	}
 
 	// Re-apply color-edge: should reuse existing dir and match firstState.

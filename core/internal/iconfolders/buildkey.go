@@ -16,7 +16,7 @@ import (
 )
 
 // buildKeyVersion changes whenever ownKey's inputs change, so no earlier key can match.
-const buildKeyVersion = 2
+const buildKeyVersion = 3
 
 var fingerprintHex = lazyregexp.New(`^[0-9a-f]{64}$`)
 
