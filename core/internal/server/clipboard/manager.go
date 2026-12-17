@@ -1563,13 +1563,14 @@ func (m *Manager) Close() {
 }
 
 func (m *Manager) clearHistoryInternal() error {
-	defer m.reloadHistory()
+	if m.db == nil {
+		return nil
+	}
 
-	return m.dbUpdate(func(tx *bolt.Tx) error {
-		if err := tx.DeleteBucket(bucketName); err != nil {
-			return err
-		}
-		_, err := tx.CreateBucket(bucketName)
+	// Pinned entries are the user's explicit stash and must survive startup
+	// clearing, matching ClearHistory (manual clear) and auto-clear behavior.
+	return m.writeHistory(func(w *historyWriter) error {
+		_, err := w.deleteWhere(func(e *entryMeta) bool { return !e.pinned })
 		return err
 	})
 }
