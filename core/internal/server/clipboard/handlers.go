@@ -2,6 +2,7 @@ package clipboard
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -68,6 +69,8 @@ func HandleRequest(conn *ipc.ConnWriter, req ipc.Request, m *Manager) {
 		handleSearch(conn, req, m)
 	case "clipboard.store":
 		handleStore(conn, req, m)
+	case "clipboard.storePinned":
+		handleStorePinned(conn, req, m)
 	case "clipboard.pinEntry":
 		handlePinEntry(conn, req, m)
 	case "clipboard.unpinEntry":
@@ -580,6 +583,44 @@ func handleStore(conn *ipc.ConnWriter, req ipc.Request, m *Manager) {
 	}
 
 	conn.Respond(req.ID, models.SuccessResult{Success: true, Message: "stored"})
+}
+
+func handleStorePinned(conn *ipc.ConnWriter, req ipc.Request, m *Manager) {
+	encoded, err := params.String(req.Params, "data")
+	if err != nil {
+		conn.RespondError(req.ID, err.Error())
+		return
+	}
+
+	mimeType, err := params.String(req.Params, "mimeType")
+	if err != nil {
+		conn.RespondError(req.ID, err.Error())
+		return
+	}
+
+	if strings.TrimSpace(mimeType) == "" {
+		conn.RespondError(req.ID, "missing or invalid 'mimeType' parameter")
+		return
+	}
+
+	if encoded == "" || strings.ContainsAny(encoded, "\r\n") {
+		conn.RespondError(req.ID, "invalid 'data' parameter: invalid base64")
+		return
+	}
+
+	data, err := base64.StdEncoding.Strict().DecodeString(encoded)
+	if err != nil {
+		conn.RespondError(req.ID, "invalid 'data' parameter: "+err.Error())
+		return
+	}
+
+	id, err := m.StorePinned(data, mimeType)
+	if err != nil {
+		conn.RespondError(req.ID, err.Error())
+		return
+	}
+
+	conn.Respond(req.ID, map[string]any{"id": id, "pinned": true})
 }
 
 func handlePinEntry(conn *ipc.ConnWriter, req ipc.Request, m *Manager) {

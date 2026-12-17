@@ -1,8 +1,12 @@
 package server
 
 import (
+	"bufio"
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
+	"io"
 	"net"
 	"os"
 	"path/filepath"
@@ -218,4 +222,102 @@ func TestRouteLyricsGetWithoutConsentStaysLocal(t *testing.T) {
 		"artist": "Cynthia Harrell",
 	}})
 	require.Contains(t, string(conn.written), `"found":false`)
+}
+
+func TestStorePinnedThroughServerIPCAt50MiB(t *testing.T) {
+	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+
+	cfg := clipboard.DefaultConfig()
+	cfg.MaxEntrySize = 50 << 20
+	cfg.MaxPinned = 100
+	cfgDir := filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "dms")
+	require.NoError(t, os.MkdirAll(cfgDir, 0o755))
+	cfgJSON, err := json.Marshal(cfg)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(filepath.Join(cfgDir, "clsettings.json"), cfgJSON, 0o600))
+
+	store, err := clipboard.OpenStore()
+	require.NoError(t, err)
+	original := clipboardManager
+	clipboardManager = store
+	t.Cleanup(func() {
+		clipboardManager = original
+		store.CloseStore()
+	})
+
+	s := New()
+	require.NoError(t, s.Listen())
+	ctx, cancel := context.WithCancel(context.Background())
+	served := make(chan error, 1)
+	go func() { served <- s.ipc.Serve(ctx) }()
+	t.Cleanup(func() {
+		cancel()
+		require.NoError(t, <-served)
+	})
+
+	conn, err := net.Dial("unix", s.SocketPath())
+	require.NoError(t, err)
+	defer conn.Close()
+	require.NoError(t, conn.SetDeadline(time.Now().Add(30*time.Second)))
+	decoder := json.NewDecoder(conn)
+	var caps ipc.Capabilities
+	require.NoError(t, decoder.Decode(&caps))
+
+	const payloadSize = 50 << 20
+	pattern := []byte("0123456789abcdef")
+	encodedLen := base64.StdEncoding.EncodedLen(payloadSize)
+	require.Greater(t, encodedLen, 64<<20, "base64 request exceeds the old 64 MiB line limit")
+	require.Less(t, encodedLen, maxIPCLineSize)
+
+	bw := bufio.NewWriterSize(conn, 64<<10)
+	_, err = bw.WriteString(`{"id":1,"method":"clipboard.storePinned","params":{"data":"`)
+	require.NoError(t, err)
+	enc := base64.NewEncoder(base64.StdEncoding, bw)
+	hasher := sha256.New()
+	_, err = io.Copy(enc, io.TeeReader(&repeatingReader{pattern: pattern, left: payloadSize}, hasher))
+	require.NoError(t, err)
+	require.NoError(t, enc.Close())
+	_, err = bw.WriteString(`","mimeType":"application/octet-stream"}}` + "\n")
+	require.NoError(t, err)
+	require.NoError(t, bw.Flush())
+	expectedSum := hasher.Sum(nil)
+
+	var resp ipc.Response[struct {
+		ID     uint64 `json:"id"`
+		Pinned bool   `json:"pinned"`
+	}]
+	require.NoError(t, decoder.Decode(&resp))
+	require.Empty(t, resp.Error)
+	require.NotNil(t, resp.Result)
+	require.Positive(t, resp.Result.ID)
+	require.True(t, resp.Result.Pinned)
+
+	entry, err := store.GetEntry(resp.Result.ID)
+	require.NoError(t, err)
+	require.Equal(t, payloadSize, len(entry.Data))
+	sum := sha256.Sum256(entry.Data)
+	require.Equal(t, expectedSum, sum[:])
+	require.Equal(t, "application/octet-stream", entry.MimeType)
+	require.True(t, entry.Pinned)
+}
+
+type repeatingReader struct {
+	pattern []byte
+	offset  int
+	left    int
+}
+
+func (r *repeatingReader) Read(p []byte) (int, error) {
+	if r.left == 0 {
+		return 0, io.EOF
+	}
+	n := min(len(p), r.left)
+	for i := range n {
+		p[i] = r.pattern[(r.offset+i)%len(r.pattern)]
+	}
+	r.offset = (r.offset + n) % len(r.pattern)
+	r.left -= n
+	return n, nil
 }
