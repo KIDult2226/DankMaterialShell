@@ -1817,6 +1817,97 @@ func (m *Manager) StoreData(data []byte, mimeType string) error {
 	return nil
 }
 
+func (m *Manager) StorePinned(data []byte, mimeType string) (uint64, error) {
+	cfg := m.getConfig()
+	if cfg.Disabled {
+		return 0, errTrackingDisabled
+	}
+	if m.db == nil {
+		return 0, fmt.Errorf("database not available")
+	}
+	if strings.TrimSpace(mimeType) == "" {
+		return 0, errors.New("missing or invalid 'mimeType' parameter")
+	}
+	if len(bytes.TrimSpace(data)) == 0 {
+		return 0, errors.New("empty entry data")
+	}
+	if int64(len(data)) > cfg.MaxEntrySize {
+		return 0, fmt.Errorf("data too large")
+	}
+
+	hash := computeHash(data)
+	var id uint64
+	changed := false
+	promoted := false
+	err := m.writeHistory(func(w *historyWriter) error {
+		if existing := findExactEntry(w, w.h.pinned, hash, mimeType, data); existing != nil {
+			id = existing.id
+			return nil
+		}
+		if len(w.h.pinned) >= cfg.MaxPinned {
+			return fmt.Errorf("maximum pinned entries reached (%d)", cfg.MaxPinned)
+		}
+		if existing := findExactEntry(w, w.h.recent, hash, mimeType, data); existing != nil {
+			existingID := existing.id
+			entry, err := w.get(existingID)
+			if err != nil {
+				return err
+			}
+			entry.Pinned = true
+			entry.Hash = hash
+			if err := w.put(entry); err != nil {
+				return err
+			}
+			id = existingID
+			promoted = true
+			changed = true
+			return nil
+		}
+
+		entry := m.buildEntry(data, mimeType)
+		entry.Hash = hash
+		entry.Pinned = true
+		newID, err := w.b.NextSequence()
+		if err != nil {
+			return err
+		}
+		entry.ID = newID
+		if err := w.put(entry); err != nil {
+			return err
+		}
+		id = newID
+		changed = true
+		return nil
+	})
+	if err != nil {
+		return 0, err
+	}
+
+	if changed {
+		if promoted {
+			removeDragFilesForEntry(dragTempDir(), id)
+		}
+		m.updateState()
+		m.notifySubscribers()
+	}
+	return id, nil
+}
+
+// findExactEntry filters by hash before comparing the raw bytes, since one
+// hash can cover entries with different MIME types.
+func findExactEntry(w *historyWriter, metas []entryMeta, hash uint64, mimeType string, data []byte) *entryMeta {
+	for i := len(metas) - 1; i >= 0; i-- {
+		e := &metas[i]
+		if e.hash != hash || e.mime != mimeType {
+			continue
+		}
+		if bytes.Equal(data, rowData(w.b, e.id)) {
+			return e
+		}
+	}
+	return nil
+}
+
 // Import stores many entries in one transaction. An entry keeps its timestamp
 // and pin when given; a duplicate of a newer unpinned row is skipped.
 func (m *Manager) Import(items []ImportEntry) (int, error) {
