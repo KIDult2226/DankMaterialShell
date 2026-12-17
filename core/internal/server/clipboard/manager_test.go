@@ -272,6 +272,29 @@ func TestDeleteEntries_DeletesRequestedKeepsRest(t *testing.T) {
 	assert.Equal(t, second, history[0].ID)
 }
 
+func TestClearHistoryInternal_PreservesPinnedAtStartup(t *testing.T) {
+	m := newTestManagerWithDB(t)
+
+	unpinnedID := storeTestEntry(t, m, "unpinned")
+	pinnedID := storeTestEntry(t, m, "pinned")
+	require.NoError(t, m.PinEntry(pinnedID))
+
+	// Simulate the fresh-manager startup path: history index is not loaded yet.
+	m.history = historyIndex{}
+
+	require.NoError(t, m.clearHistoryInternal())
+
+	history := m.GetHistory()
+	require.Len(t, history, 1)
+	assert.Equal(t, pinnedID, history[0].ID)
+	assert.True(t, history[0].Pinned)
+	assert.NotEqual(t, unpinnedID, history[0].ID)
+
+	entry, err := m.GetEntry(pinnedID)
+	require.NoError(t, err)
+	assert.Equal(t, []byte("pinned"), entry.Data)
+}
+
 func TestDeleteEntries_SkipsPinnedEntries(t *testing.T) {
 	m := newTestManagerWithDB(t)
 
