@@ -1175,6 +1175,10 @@ func cleanupManagers() {
 	serverDgop.Close()
 }
 
+// Matches the CLI's 96 MiB message limit so a 50 MiB entry fits after base64
+// encoding, while keeping the request line bounded.
+const maxIPCLineSize = 96 * 1024 * 1024
+
 type Server struct {
 	ipc       *ipc.Server
 	readiness *systemd.Readiness
@@ -1186,7 +1190,7 @@ func New() *Server {
 		AppName:          appPaths.Name,
 		APIVersion:       APIVersion,
 		CapabilitiesFunc: func() []string { return getCapabilities().Capabilities },
-		MaxLineSize:      64 * 1024 * 1024, // large clipboard payloads
+		MaxLineSize:      maxIPCLineSize,
 		SubscribeHandler: subscribeHandler,
 	}, routeHandler(newRequestMux(s.readiness)))
 	return s
@@ -1429,6 +1433,7 @@ func (s *Server) Serve(printDocs bool) error {
 		log.Info(" clipboard.deleteMatching              - Delete unpinned entries matching search params")
 		log.Info(" clipboard.getEntries                  - Get full entries by ID (params: ids)")
 		log.Info(" clipboard.import                      - Store entries in one transaction (params: entries [{data base64, mimeType, timestamp?, pinned?}])")
+		log.Info(" clipboard.storePinned                 - Store a pinned entry without changing the clipboard (params: data base64, mimeType)")
 		log.Info(" clipboard.clearHistory                - Clear all clipboard history")
 		log.Info(" clipboard.copy                        - Copy text to clipboard (params: text)")
 		log.Info(" clipboard.paste                       - Get current clipboard text")

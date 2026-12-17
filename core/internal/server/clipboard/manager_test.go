@@ -3,6 +3,7 @@ package clipboard
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
@@ -12,6 +13,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -1324,4 +1326,402 @@ func TestHandleCopyFile_FilePaths(t *testing.T) {
 	history := m.GetHistory()
 	require.Len(t, history, 1)
 	assert.Equal(t, "[[ 2 files ]]", history[0].Preview)
+}
+
+type storePinnedResult struct {
+	ID     uint64 `json:"id"`
+	Pinned bool   `json:"pinned"`
+}
+
+func callStorePinned(t *testing.T, m *Manager, params map[string]any) (storePinnedResult, string) {
+	t.Helper()
+	mc := newClipboardTestConn()
+	HandleRequest(ipc.NewConnWriter(mc), ipc.Request{
+		ID:     77,
+		Method: "clipboard.storePinned",
+		Params: params,
+	}, m)
+
+	var resp ipc.Response[storePinnedResult]
+	require.NoError(t, json.NewDecoder(mc.writeBuf).Decode(&resp))
+	if resp.Result == nil {
+		return storePinnedResult{}, resp.Error
+	}
+	return *resp.Result, resp.Error
+}
+
+func pinnedParams(data []byte, mimeType string) map[string]any {
+	return map[string]any{
+		"data":     base64.StdEncoding.EncodeToString(data),
+		"mimeType": mimeType,
+	}
+}
+
+func TestStorePinned_ConcurrentInsertAndDuplicate(t *testing.T) {
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	m := newTestManagerWithDB(t)
+	m.config.MaxPinned = 64
+
+	const inserts = 24
+	type outcome struct {
+		i  int
+		id uint64
+	}
+	outcomes := make(chan outcome, inserts)
+	insertErrs := make(chan error, inserts)
+	var wg sync.WaitGroup
+	for i := range inserts {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			id, err := m.StorePinned([]byte(fmt.Sprintf("concurrent-%02d", i)), "text/plain;charset=utf-8")
+			if err != nil {
+				insertErrs <- err
+				return
+			}
+			outcomes <- outcome{i: i, id: id}
+		}()
+	}
+	wg.Wait()
+	close(outcomes)
+	close(insertErrs)
+	for err := range insertErrs {
+		require.NoError(t, err)
+	}
+
+	seen := make(map[uint64]int, inserts)
+	for got := range outcomes {
+		require.Positive(t, got.id)
+		_, dup := seen[got.id]
+		require.False(t, dup, "duplicate id %d", got.id)
+		seen[got.id] = got.i
+		entry, err := m.GetEntry(got.id)
+		require.NoError(t, err)
+		require.Equal(t, []byte(fmt.Sprintf("concurrent-%02d", got.i)), entry.Data)
+		require.True(t, entry.Pinned)
+	}
+
+	const duplicates = 12
+	dupIDs := make(chan uint64, duplicates)
+	dupErrs := make(chan error, duplicates)
+	for range duplicates {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			id, err := m.StorePinned([]byte("same concurrent content"), "text/html;charset=utf-8")
+			if err != nil {
+				dupErrs <- err
+				return
+			}
+			dupIDs <- id
+		}()
+	}
+	wg.Wait()
+	close(dupIDs)
+	close(dupErrs)
+	for err := range dupErrs {
+		require.NoError(t, err)
+	}
+	var firstDup uint64
+	for id := range dupIDs {
+		if firstDup == 0 {
+			firstDup = id
+			continue
+		}
+		require.Equal(t, firstDup, id)
+	}
+	require.Positive(t, firstDup)
+
+	require.Equal(t, inserts+1, m.GetPinnedCount())
+	unpinned := false
+	require.Zero(t, m.Search(SearchParams{Pinned: &unpinned, Limit: -1}).Total)
+}
+
+func TestStorePinned_DuplicateAtLimitLeavesOthersUntouched(t *testing.T) {
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	m := newTestManagerWithDB(t)
+	m.config.MaxPinned = 2
+
+	idA, err := m.StorePinned([]byte("alpha"), "text/plain;charset=utf-8")
+	require.NoError(t, err)
+	idB, err := m.StorePinned([]byte("beta"), "text/html")
+	require.NoError(t, err)
+	beforeA, err := m.GetEntry(idA)
+	require.NoError(t, err)
+	beforeB, err := m.GetEntry(idB)
+	require.NoError(t, err)
+
+	sameA, err := m.StorePinned([]byte("alpha"), "text/plain;charset=utf-8")
+	require.NoError(t, err)
+	require.Equal(t, idA, sameA)
+
+	afterA, err := m.GetEntry(idA)
+	require.NoError(t, err)
+	afterB, err := m.GetEntry(idB)
+	require.NoError(t, err)
+	require.Equal(t, beforeA.Timestamp, afterA.Timestamp)
+	require.Equal(t, beforeB.Timestamp, afterB.Timestamp)
+	require.Equal(t, beforeA.Data, afterA.Data)
+	require.Equal(t, beforeB.Data, afterB.Data)
+	require.Equal(t, 2, m.GetPinnedCount())
+
+	_, err = m.StorePinned([]byte("gamma"), "text/plain;charset=utf-8")
+	require.EqualError(t, err, "maximum pinned entries reached (2)")
+	require.Equal(t, 2, m.GetPinnedCount())
+	unpinned := false
+	require.Zero(t, m.Search(SearchParams{Pinned: &unpinned, Limit: -1}).Total)
+}
+
+func TestStorePinned_SameBytesDifferentMimeDistinct(t *testing.T) {
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	m := newTestManagerWithDB(t)
+	m.config.MaxPinned = 2
+	data := []byte("identical bytes across types")
+
+	idText, err := m.StorePinned(data, "text/plain;charset=utf-8")
+	require.NoError(t, err)
+	idHTML, err := m.StorePinned(data, "text/html")
+	require.NoError(t, err)
+	require.NotEqual(t, idText, idHTML)
+
+	for id, mime := range map[uint64]string{idText: "text/plain;charset=utf-8", idHTML: "text/html"} {
+		entry, err := m.GetEntry(id)
+		require.NoError(t, err)
+		require.Equal(t, data, entry.Data)
+		require.Equal(t, mime, entry.MimeType)
+		require.True(t, entry.Pinned)
+	}
+
+	againText, err := m.StorePinned(data, "text/plain;charset=utf-8")
+	require.NoError(t, err)
+	require.Equal(t, idText, againText)
+	againHTML, err := m.StorePinned(data, "text/html")
+	require.NoError(t, err)
+	require.Equal(t, idHTML, againHTML)
+
+	_, err = m.StorePinned(data, "application/octet-stream")
+	require.EqualError(t, err, "maximum pinned entries reached (2)")
+	require.Equal(t, 2, m.GetPinnedCount())
+}
+
+func TestStorePinned_PromotesMatchingOrdinaryEntry(t *testing.T) {
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	m := newTestManagerWithDB(t)
+	data := []byte("promote me exactly")
+	targetMime := "text/plain;charset=utf-8"
+	targetTS := time.Now().Add(-time.Hour).Truncate(time.Second)
+
+	require.NoError(t, m.storeEntry(Entry{
+		Data:      data,
+		MimeType:  targetMime,
+		Preview:   string(data),
+		Size:      len(data),
+		Timestamp: targetTS,
+	}))
+	history := m.GetHistory()
+	require.Len(t, history, 1)
+	targetID := history[0].ID
+
+	// Same bytes and hash, different MIME and a newer id: promotion must not pick it.
+	otherMime := "text/html"
+	otherTS := time.Now().Truncate(time.Second)
+	require.NoError(t, m.db.Update(func(tx *bolt.Tx) error {
+		b := tx.Bucket([]byte("clipboard"))
+		id, err := b.NextSequence()
+		if err != nil {
+			return err
+		}
+		other := Entry{
+			ID:        id,
+			Data:      data,
+			MimeType:  otherMime,
+			Preview:   string(data),
+			Size:      len(data),
+			Timestamp: otherTS,
+			Hash:      computeHash(data),
+		}
+		encoded, err := encodeEntry(other)
+		if err != nil {
+			return err
+		}
+		return b.Put(itob(id), encoded)
+	}))
+	m.reloadHistory()
+
+	var otherID uint64
+	for _, e := range m.GetHistory() {
+		if e.MimeType == otherMime {
+			otherID = e.ID
+		}
+	}
+	require.NotZero(t, otherID)
+	require.NotEqual(t, targetID, otherID)
+
+	gotID, err := m.StorePinned(data, targetMime)
+	require.NoError(t, err)
+	require.Equal(t, targetID, gotID)
+
+	entry, err := m.GetEntry(targetID)
+	require.NoError(t, err)
+	require.True(t, entry.Pinned)
+	require.Equal(t, targetTS, entry.Timestamp)
+
+	other, err := m.GetEntry(otherID)
+	require.NoError(t, err)
+	require.False(t, other.Pinned)
+	require.Equal(t, otherMime, other.MimeType)
+	require.Equal(t, data, other.Data)
+	require.Equal(t, 1, m.GetPinnedCount())
+	unpinned := false
+	require.Equal(t, 1, m.Search(SearchParams{Pinned: &unpinned, Limit: -1}).Total)
+
+	newID, err := m.StorePinned(data, "application/octet-stream")
+	require.NoError(t, err)
+	require.NotEqual(t, targetID, newID)
+	require.NotEqual(t, otherID, newID)
+	other, err = m.GetEntry(otherID)
+	require.NoError(t, err)
+	require.False(t, other.Pinned)
+	require.Equal(t, 2, m.GetPinnedCount())
+}
+
+func TestStorePinned_PreservesURIAndBinaryAndText(t *testing.T) {
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	m := newTestManagerWithDB(t)
+
+	dirA, dirB := t.TempDir(), t.TempDir()
+	pathA := filepath.Join(dirA, "notes.txt")
+	pathB := filepath.Join(dirB, "notes.txt")
+	require.NoError(t, os.WriteFile(pathA, []byte("a"), 0o644))
+	require.NoError(t, os.WriteFile(pathB, []byte("b"), 0o644))
+	uriA := []byte(encodeFileURI(pathA) + "\r\n")
+	uriB := []byte(encodeFileURI(pathB) + "\r\n")
+
+	idA, err := m.StorePinned(uriA, "text/uri-list")
+	require.NoError(t, err)
+	idB, err := m.StorePinned(uriB, "text/uri-list")
+	require.NoError(t, err)
+	require.NotEqual(t, idA, idB)
+	for id, want := range map[uint64][]byte{idA: uriA, idB: uriB} {
+		entry, err := m.GetEntry(id)
+		require.NoError(t, err)
+		require.Equal(t, "text/uri-list", entry.MimeType)
+		require.Equal(t, want, entry.Data)
+	}
+
+	var pngBuf bytes.Buffer
+	require.NoError(t, png.Encode(&pngBuf, image.NewRGBA(image.Rect(0, 0, 2, 2))))
+	pngData := pngBuf.Bytes()
+	imagePath := filepath.Join(t.TempDir(), "shot.png")
+	require.NoError(t, os.WriteFile(imagePath, pngData, 0o644))
+	imageURI := []byte(encodeFileURI(imagePath) + "\r\n")
+
+	idURI, err := m.StorePinned(imageURI, "text/uri-list")
+	require.NoError(t, err)
+	uriEntry, err := m.GetEntry(idURI)
+	require.NoError(t, err)
+	require.Equal(t, "text/uri-list", uriEntry.MimeType)
+	require.Equal(t, imageURI, uriEntry.Data)
+
+	idPNG, err := m.StorePinned(pngData, "image/png")
+	require.NoError(t, err)
+	pngEntry, err := m.GetEntry(idPNG)
+	require.NoError(t, err)
+	require.Equal(t, "image/png", pngEntry.MimeType)
+	require.Equal(t, pngData, pngEntry.Data)
+	require.True(t, pngEntry.IsImage)
+
+	html := []byte("<!doctype html>\r\n<p>你好 🌍</p>\r\n")
+	idHTML, err := m.StorePinned(html, "text/html;charset=utf-8")
+	require.NoError(t, err)
+	htmlEntry, err := m.GetEntry(idHTML)
+	require.NoError(t, err)
+	require.Equal(t, "text/html;charset=utf-8", htmlEntry.MimeType)
+	require.Equal(t, html, htmlEntry.Data)
+}
+
+func TestHandleStorePinned_ValidationAndBoundary(t *testing.T) {
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	m := newTestManagerWithDB(t)
+	m.config.MaxEntrySize = 16
+
+	data := []byte("0123456789abcdef")
+	result, errStr := callStorePinned(t, m, pinnedParams(data, "text/plain;charset=utf-8"))
+	require.Empty(t, errStr)
+	require.True(t, result.Pinned)
+	require.Positive(t, result.ID)
+	entry, err := m.GetEntry(result.ID)
+	require.NoError(t, err)
+	require.Equal(t, data, entry.Data)
+
+	badCases := []struct {
+		name   string
+		params map[string]any
+	}{
+		{"missing data", map[string]any{"mimeType": "text/plain"}},
+		{"data wrong type", map[string]any{"data": float64(1), "mimeType": "text/plain"}},
+		{"invalid base64", map[string]any{"data": "not base64!", "mimeType": "text/plain"}},
+		{"base64 newline", map[string]any{"data": "aGVsbG8=\r\n", "mimeType": "text/plain"}},
+		{"empty base64", map[string]any{"data": "", "mimeType": "text/plain"}},
+		{"blank data", pinnedParams([]byte("   "), "text/plain")},
+		{"missing mime", map[string]any{"data": base64.StdEncoding.EncodeToString([]byte("ok"))}},
+		{"empty mime", pinnedParams([]byte("ok"), "")},
+		{"blank mime", pinnedParams([]byte("ok"), "   ")},
+		{"too large", pinnedParams(bytes.Repeat([]byte("a"), 17), "text/plain")},
+	}
+	for _, tc := range badCases {
+		t.Run(tc.name, func(t *testing.T) {
+			before := m.GetPinnedCount()
+			res, errStr := callStorePinned(t, m, tc.params)
+			require.NotEmpty(t, errStr)
+			require.Zero(t, res.ID)
+			require.False(t, res.Pinned)
+			require.Equal(t, before, m.GetPinnedCount())
+		})
+	}
+
+	m.config.Disabled = true
+	before := m.GetPinnedCount()
+	res, errStr := callStorePinned(t, m, pinnedParams([]byte("disabled"), "text/plain"))
+	require.Equal(t, "clipboard tracking disabled", errStr)
+	require.Zero(t, res.ID)
+	require.Equal(t, before, m.GetPinnedCount())
+}
+
+func TestHandleStorePinned_FullErrorAndDuplicate(t *testing.T) {
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	m := newTestManagerWithDB(t)
+	m.config.MaxPinned = 1
+
+	first, errStr := callStorePinned(t, m, pinnedParams([]byte("first"), "text/plain"))
+	require.Empty(t, errStr)
+	require.True(t, first.Pinned)
+
+	again, errStr := callStorePinned(t, m, pinnedParams([]byte("first"), "text/plain"))
+	require.Empty(t, errStr)
+	require.Equal(t, first.ID, again.ID)
+	require.True(t, again.Pinned)
+
+	_, errStr = callStorePinned(t, m, pinnedParams([]byte("second"), "text/plain"))
+	require.Equal(t, "maximum pinned entries reached (1)", errStr)
+	require.Equal(t, 1, m.GetPinnedCount())
+	unpinned := false
+	require.Zero(t, m.Search(SearchParams{Pinned: &unpinned, Limit: -1}).Total)
+}
+
+func TestStorePinned_MaxEntryBoundary(t *testing.T) {
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	m := newTestManagerWithDB(t)
+	m.config.MaxEntrySize = 1024
+
+	atLimit := bytes.Repeat([]byte("a"), 1024)
+	id, err := m.StorePinned(atLimit, "application/octet-stream")
+	require.NoError(t, err)
+	entry, err := m.GetEntry(id)
+	require.NoError(t, err)
+	require.Len(t, entry.Data, 1024)
+
+	_, err = m.StorePinned(append(atLimit, 'a'), "application/octet-stream")
+	require.EqualError(t, err, "data too large")
+	require.Equal(t, 1, m.GetPinnedCount())
 }
