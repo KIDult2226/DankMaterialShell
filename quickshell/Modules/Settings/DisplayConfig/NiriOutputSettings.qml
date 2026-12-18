@@ -1,3 +1,5 @@
+import QtCore
+import Qt.labs.folderlistmodel
 import QtQuick
 import qs.Common
 import qs.Services
@@ -9,6 +11,7 @@ SettingsCard {
 
     property string outputName: ""
     property var outputData: null
+    property url colorLutFolderUrl: "file://" + colorLutDir
     readonly property bool isDisabled: {
         void (DisplayConfigState.pendingNiriChanges);
         return DisplayConfigState.getNiriSetting(root.outputData, root.outputName, "disabled", false);
@@ -20,6 +23,34 @@ SettingsCard {
     readonly property var hotCornersData: {
         void (DisplayConfigState.pendingNiriChanges);
         return DisplayConfigState.getNiriSetting(root.outputData, root.outputName, "hotCorners", null);
+    }
+    readonly property string colorLutDir: Paths.strip(StandardPaths.writableLocation(StandardPaths.ConfigLocation)) + "/dms/color-luts"
+    property var colorLutProfiles: []
+    readonly property var colorLutOptionData: {
+        const labels = [I18n.tr("Off")];
+        const byLabel = {};
+        for (const file of colorLutProfiles) {
+            const label = file.replace(/\.cube$/i, "");
+            labels.push(label);
+            byLabel[label] = file;
+        }
+        return {
+            "labels": labels,
+            "byLabel": byLabel
+        };
+    }
+
+    function refreshColorLutProfiles() {
+        if (colorLutFolder.status !== FolderListModel.Ready || colorLutFolder.folder != root.colorLutFolderUrl)
+            return;
+        const files = [];
+        for (let i = 0; i < colorLutFolder.count; i++) {
+            const file = colorLutFolder.get(i, "fileName");
+            if (file && /\.cube$/i.test(file))
+                files.push(file);
+        }
+        files.sort((a, b) => a.localeCompare(b));
+        colorLutProfiles = files;
     }
 
     title: I18n.tr("Compositor", "noun, wayland compositor, section title and launcher logo option fallback")
@@ -89,6 +120,46 @@ SettingsCard {
         options: [I18n.tr("Off"), I18n.tr("Auto"), I18n.tr("On", "adjective, enabled state")]
         optionValues: modeValues
         onValueChanged: value => DisplayConfigState.setNiriSetting(root.outputData, root.outputName, "hdrMode", modeValues.includes(value) ? value : null)
+    }
+
+    FolderListModel {
+        id: colorLutFolder
+        folder: root.colorLutFolderUrl
+        showFiles: true
+        showDirs: false
+        showDotAndDotDot: false
+        showHidden: false
+        nameFilters: ["*.cube"]
+        sortField: FolderListModel.Name
+        onStatusChanged: root.refreshColorLutProfiles()
+        onCountChanged: root.refreshColorLutProfiles()
+    }
+
+    SettingsDropdownRow {
+        id: colorLutRow
+        visible: NiriService.supports("color-lut")
+        enabled: !root.isDisabled
+        text: I18n.tr("Panel color calibration")
+        description: I18n.tr("Applies a 3D LUT to the SDR desktop and apps on this output. HDR keeps its separate calibration.")
+        currentValue: {
+            void (DisplayConfigState.pendingNiriChanges);
+            const path = DisplayConfigState.getNiriSetting(root.outputData, root.outputName, "colorLut", null);
+            if (!path)
+                return I18n.tr("Off");
+            const file = String(path).split("/").pop() || "";
+            return file.replace(/\.cube$/i, "");
+        }
+        options: root.colorLutOptionData.labels
+        onValueChanged: value => {
+            if (value === I18n.tr("Off")) {
+                DisplayConfigState.setNiriSetting(root.outputData, root.outputName, "colorLut", null);
+                return;
+            }
+            const file = root.colorLutOptionData.byLabel[value];
+            if (!file)
+                return;
+            DisplayConfigState.setNiriSetting(root.outputData, root.outputName, "colorLut", root.colorLutDir + "/" + file);
+        }
     }
 
     SettingsSliderRow {

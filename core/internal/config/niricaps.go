@@ -46,6 +46,7 @@ var niriFeatureProbes = []niriFeatureProbe{
 	{"niri.ssd-titlebar", "layout", "ssd-titlebar {\n    height 32\n}"},
 	{"niri.output-drm-lease", `output "probe"`, `drm-lease`},
 	{"niri.output-hdr", `output "probe"`, "hdr mode=\"auto\" {\n    reference-luminance 203\n}"},
+	{"niri.color-lut", `output "probe"`, `color-lut "/usr/share/niri/color-luts/probe.cube"`},
 	{"niri.screen-rotation", "animations", `screen-rotation { off; }`},
 	{"niri.focus-follows-mouse-outputs-only", "input", `focus-follows-mouse outputs-only=true`},
 	{"niri.touchpad-pinch-sensitivity", "input", `touchpad { pinch-sensitivity 1.0; }`},
