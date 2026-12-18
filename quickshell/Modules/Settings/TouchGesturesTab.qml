@@ -7,7 +7,7 @@ Item {
     id: root
 
     readonly property var actionValues: ["", "maximize-column", "toggle-overview", "close-window", "fullscreen-window", "toggle-windowed-fullscreen", "move-column-left", "move-column-right", "move-window-to-workspace-up", "move-window-to-workspace-down", "focus-column-left", "focus-column-right", "focus-workspace-up", "focus-workspace-down", "focus-window-up", "focus-window-down", "consume-window-into-column", "expel-window-from-column"]
-    readonly property var actionLabels: [I18n.tr("None"), I18n.tr("Maximize column"), I18n.tr("Toggle overview"), I18n.tr("Close window"), I18n.tr("Fullscreen window"), I18n.tr("Windowed fullscreen"), I18n.tr("Move column left"), I18n.tr("Move column right"), I18n.tr("Move to workspace above"), I18n.tr("Move to workspace below"), I18n.tr("Focus column left"), I18n.tr("Focus column right"), I18n.tr("Focus workspace above"), I18n.tr("Focus workspace below"), I18n.tr("Focus window up"), I18n.tr("Focus window down"), I18n.tr("Consume window into column"), I18n.tr("Expel window from column")]
+    readonly property var actionLabels: [I18n.tr("None"), I18n.tr("Maximize column"), I18n.tr("Toggle overview"), I18n.tr("Close Window"), I18n.tr("Fullscreen window"), I18n.tr("Windowed fullscreen"), I18n.tr("Move column left"), I18n.tr("Move column right"), I18n.tr("Move to workspace above"), I18n.tr("Move to workspace below"), I18n.tr("Focus column left"), I18n.tr("Focus column right"), I18n.tr("Focus workspace above"), I18n.tr("Focus workspace below"), I18n.tr("Focus window up"), I18n.tr("Focus window down"), I18n.tr("Consume window into column"), I18n.tr("Expel window from column")]
     readonly property int fingers: TouchGestureService.fingers
     readonly property int extraFingers: fingers + 1
 
