@@ -89,6 +89,7 @@ Singleton {
     property real launchPlaceholderTargetWidth: 0
     property real launchPlaceholderTargetHeight: 0
     property var _launchPlaceholderBaseline: []
+    property var _niriConnectionsTarget: null
 
     property bool loginctlAvailable: false
     property string sessionId: ""
@@ -937,7 +938,7 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
     }
 
     Connections {
-        target: NiriService
+        target: root._niriConnectionsTarget
         function onWindowsChanged() {
             root._matchLaunchPlaceholderWindow();
         }
@@ -945,6 +946,10 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
         function onWindowPending(data) {
             root._matchLaunchPlaceholderPending(data);
         }
+    }
+
+    Component.onCompleted: {
+        root._niriConnectionsTarget = NiriService;
     }
 
     function launchDesktopEntry(desktopEntry, useNvidia, args, applyOverride = true) {
