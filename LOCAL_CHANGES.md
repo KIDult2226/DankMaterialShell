@@ -1,6 +1,6 @@
 # 本地改动说明（KIDult2226/DankMaterialShell）
 
-上游：`duxlabs-dev/dux-shell`（仓库名保留历史名称 DankMaterialShell）  
+上游：`duxlabs-dev/dux-shell`（仓库名保留历史名称 DankMaterialShell）
 完整汇总：<https://github.com/KIDult2226/desktop-env-forks>
 
 ## 工作分支
