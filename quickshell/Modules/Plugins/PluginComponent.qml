@@ -76,6 +76,7 @@ Item {
     property string ccWidgetSecondaryText: ""
     property bool ccWidgetIsActive: false
     property bool ccWidgetIsToggle: true
+    property bool ccWidgetToggleOnTap: false
     property Component ccExpandedContent: null
     // Unused; kept so older plugins still load.
     property Component ccFooterContent: null
