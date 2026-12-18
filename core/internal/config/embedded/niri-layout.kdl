@@ -7,24 +7,52 @@ layout {
     gaps 4
 
     border {
-        width 2
+        width 1
     }
 
     focus-ring {
-        width 2
+        width 1
+    }
+
+    fullscreen-backdrop-color "transparent"
+
+    ssd-titlebar {
+        height 32
+        padding 10
+        button-size 24
+        button-spacing 2
+        buttons "minimize,maximize,snap,close"
+        title-alignment "left"
+        active-background "#171a1ed1"
+        inactive-background "#0c0e129e"
+        urgent-background "#9f0519d9"
+        active-border "#74757a30"
+        inactive-border "#74757a1a"
+        active-text "#f9f9feff"
+        inactive-text "#aaabafff"
+        active-icon "#f9f9feff"
+        inactive-icon "#aaabafcc"
+        primary "#94c4ffff"
+        danger "#ff716cff"
+        hover "#f9f9fe1a"
+        pressed "#f9f9fe2e"
     }
 }
+
 window-rule {
-    geometry-corner-radius 12
+    geometry-corner-radius 16
     clip-to-geometry true
     tiled-state true
     draw-border-with-background false
 }
 
-layer-rule {
-    exclude namespace="^dms:bar$"
-    exclude namespace="^dms:dankisland$"
-    background-effect {
-        xray false
-    }
+blur {
+    passes 3
+    offset 3.6
 }
+
+layer-rule {
+    match namespace="^dms:notification-popup$"
+    block-out-from "screencast" kind="hide"
+}
+
