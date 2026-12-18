@@ -13,6 +13,33 @@
 
 ---
 
+## 总览 / Overview
+
+![Y900 Dux Shell 桌面](docs/assets/y900/overview.png)
+
+实机：Lenovo Y900 13"（TB522FU / SM8750）· Arch Linux ARM64 · Dux Shell 2.1.0 (`dux-shell-touch 2.1.0.r6171.g9f7d6510-7.17`) · 3840×2560 @120Hz 3× HiDPI。
+
+### 一眼看懂有什么改变 / At a glance
+
+| 方面 | 上游原版 | Y900 / 本 fork |
+| --- | --- | --- |
+| Dock / 托盘 | 鼠标交互为主 | 触屏按压/长按/拖动、Dock 放大与启动动画、托盘滑动、launch placeholder 与 niri 动画衔接 |
+| 控制中心 | 固定布局 | 触屏编辑模式：拖入/点击添加部件、拖动右下角缩放、完成保存并持久化 |
+| 触摸手势设置 | — | Settings → 触摸手势：边缘热区、3 指点击/4 指点击/4 指上滑/Hold 绑定，写入 `~/.config/niri/cfg/gestures.kdl` 并生成手势 OSD |
+| 输入法 / 键盘 | — | 虚拟键盘与 Fcitx5 候选栏；磁吸键盘检测（`keyboard_online`）自动抑制软键盘 |
+| 显示 / 旋转 / 锁屏 | — | `iio-sensor-proxy` 自动旋转、3× HiDPI/120Hz、ICC/每输出色温、背光/侧键音量、Gaze 锁屏集成 |
+| 中文 / 网络 / 中转站 | — | 中文界面、网络弹层进程网速、Transfer Shelf 中转站集成 |
+
+### GIF 演示 / Demos
+
+| 功能 | 演示 |
+| --- | --- |
+| Dock 触摸启动应用 | ![Dock launch](docs/assets/y900/demo-dock-launch.gif) |
+| 控制中心编辑模式（编辑 → 完成 → 关闭；用户/网络等隐私区域已模糊） | ![Control center](docs/assets/y900/demo-control-center.gif) |
+| 触摸手势设置页（滚动查看手势项） | ![Touch gestures settings](docs/assets/y900/demo-touch-gestures.gif) |
+
+---
+
 # DankMaterialShell
 
 <div align="center">
