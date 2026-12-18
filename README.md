@@ -1,3 +1,18 @@
+> [!IMPORTANT]
+> **Y900 / 8E (SM8750) fork modifications** — maintained by [KIDult2226](https://github.com/KIDult2226) · part of the [Y900 / TB522FU Linux porting hub](https://github.com/KIDult2226/y900-porting).
+>
+> **通用 / Universal**
+> - Dux Shell touch work: Dock press/drag/long-press, tray swipe, launch placeholders and niri animation handoff, gesture settings, virtual-keyboard/Fcitx5 candidate bar, lock screen, ICC/per-output color temperature.
+> - Network pop-out per-process speed and transfer shelf integration; reduced-motion and screen-rotation handling; Chinese localization.
+>
+> **Y900 / 8E (SM8750) 专用 / specific**
+> - Auto-rotation via `iio-sensor-proxy` and niri output rotation, Y900 magnetic keyboard detection, 3x HiDPI/120Hz layout, backlight/side-key and Gaze lock-screen integration.
+> - Y900 package `dux-shell-touch-2.1.0.r6171.g9f7d6510-7.17-aarch64`.
+>
+> **Branch**: `integration/desktop` · **Release**: [`y900-20261218`](https://github.com/KIDult2226/DankMaterialShell/releases/tag/y900-20261218) · Repository name is historical; upstream is `duxlabs-dev/dux-shell`.
+
+---
+
 # DankMaterialShell
 
 <div align="center">
