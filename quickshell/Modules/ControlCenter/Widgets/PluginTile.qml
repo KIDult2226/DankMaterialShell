@@ -20,6 +20,7 @@ CcTile {
     active: instance?.ccWidgetIsActive ?? false
     toggle: available && (instance?.ccWidgetIsToggle ?? true)
     showExpand: hasDetail
+    tapToggles: instance?.ccWidgetToggleOnTap ?? false
     opensPage: (!toggle || compact) && hasDetail
     expandedContent: instance?.ccExpandedContent ?? null
     expandedMinimumHeight: instance?.ccExpandedMinimumHeight ?? Theme.listItemHeight
@@ -34,7 +35,7 @@ CcTile {
             PopoutService.openSettingsWithTab(pluginMeta ? (SettingsTabs.pluginPrefix + pluginId) : "plugins");
             return;
         }
-        if ((compact || !toggle) && hasDetail) {
+        if ((compact || !toggle) && hasDetail && !(instance?.ccWidgetToggleOnTap ?? false)) {
             expandClicked();
             return;
         }
