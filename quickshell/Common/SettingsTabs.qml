@@ -336,7 +336,7 @@ Singleton {
             "aliases": ["gestures", "touch"],
             "text": I18n.tr("Touch gestures", "settings page title for touchscreen gestures"),
             "icon": "touch_app",
-            "tabIndex": 92,
+            "tabIndex": 97,
             "hint": I18n.tr("Edge swipes, multi-finger taps", "settings sidebar hint for the touch gestures page")
         },
         {

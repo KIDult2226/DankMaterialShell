@@ -43,7 +43,6 @@ var (
 	vkExported bool
 	vkActive   bool
 	vkState    VKState
-	vkMode     uint32
 )
 
 // VirtualKeyboardAvailable reports whether fcitx5 is running; the panel name is
@@ -201,7 +200,7 @@ func vkActivateLocked() error {
 	// mode; unknown enum values are rejected, so probe and keep the first that
 	// works (Limited is preferred, Full is the fallback).
 	if vkBackendPresentLocked() {
-		vkMode = chooseVKModeLocked()
+		_ = chooseVKModeLocked()
 		_ = vkBackendCallLocked("ProcessVisibilityEvent", true)
 	}
 

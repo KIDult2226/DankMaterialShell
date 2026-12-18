@@ -274,7 +274,7 @@ func (s *Service) Close() {
 	if s.closed {
 		return
 	}
-	s.releaseAllLocked()
+	_ = s.releaseAllLocked()
 	s.closed = true
 	if s.vk != nil {
 		_ = s.vk.Destroy()

@@ -47,7 +47,6 @@ done
 # Defaults mirror the gestures that shipped with the tablet patchset.
 enabled=true
 osd=true
-autoRotate=false
 fingers=3
 tap=maximize-column
 tapMore=toggle-overview
@@ -79,7 +78,7 @@ load_settings() {
     [ -r "$config" ] || return 0
     while IFS='=' read -r key value; do
         case $key in
-        enabled | osd | horizontalSwipe | autoRotate | edgeBottomContinuous)
+        enabled | osd | horizontalSwipe | edgeBottomContinuous)
             case $value in
             true | false)
                 eval "$key=\$value"

@@ -115,4 +115,3 @@ func metaParamsFrom(p map[string]any) gops.MetaParams {
 		NetRateAllInterfaces: params.BoolLoose(p, "netRateAllInterfaces"),
 	}
 }
-
