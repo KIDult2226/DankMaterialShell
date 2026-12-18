@@ -63,6 +63,7 @@ Item {
     }
     property bool showExpand: false
     property bool opensPage: false
+    property bool tapToggles: false
     property color restIconColor: CcMetrics.tileInactiveContent
     property Component tallContent: null
     // The tile's own state. The island disables a face while it fades in, and that must not restyle the tile.
@@ -158,7 +159,7 @@ Item {
     function activate() {
         if (!acceptsInput)
             return;
-        if (showExpand && !compact && !opensPage) {
+        if (showExpand && !compact && !opensPage && !tapToggles) {
             expandClicked();
             return;
         }
