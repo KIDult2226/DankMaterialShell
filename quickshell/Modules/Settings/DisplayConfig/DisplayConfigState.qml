@@ -1160,6 +1160,8 @@ Singleton {
                     config.vrrOnDemand = settings.vrrOnDemand;
                 else if (output.vrr_enabled !== undefined)
                     config.vrr = output.vrr_enabled;
+                if (settings.colorLut && NiriService.supports("color-lut"))
+                    config.colorLut = settings.colorLut;
             }
 
             pending++;
@@ -1540,6 +1542,8 @@ Singleton {
                 changeDescriptions.push(outputId + ": " + I18n.tr("Hot corners") + " → " + I18n.tr("Modified"));
             if (changes.layout !== undefined)
                 changeDescriptions.push(outputId + ": " + I18n.tr("Layout") + " → " + I18n.tr("Modified"));
+            if (changes.colorLut !== undefined)
+                changeDescriptions.push(outputId + ": " + I18n.tr("Panel color calibration") + " → " + (changes.colorLut ? changes.colorLut.split("/").pop().replace(/\.cube$/i, "") : I18n.tr("Off")));
         }
 
         for (const outputId in pendingHyprlandChanges) {

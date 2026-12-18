@@ -1768,6 +1768,13 @@ window-rule {
             commands.push(`niri msg output "${outputName}" transform "${config.transform}"`);
         }
 
+        if (config.colorLut !== undefined) {
+            if (config.colorLut)
+                commands.push(`niri msg output "${outputName}" color-lut "${String(config.colorLut).replace(/"/g, '\\"')}"`);
+            else
+                commands.push(`niri msg output "${outputName}" color-lut`);
+        }
+
         if (commands.length === 0) {
             if (callback)
                 callback(true, "No changes");
@@ -1840,6 +1847,10 @@ window-rule {
         return Math.round(nits * 100) / 100;
     }
 
+    function kdlString(value) {
+        return JSON.stringify(String(value));
+    }
+
     function buildOutputsConfig(outputsData, niriSettings) {
         const data = outputsData || outputs;
         if (!data || Object.keys(data).length === 0)
@@ -1899,6 +1910,10 @@ window-rule {
             if (hdrMode && hdrSupported(outputName)) {
                 const nits = niriHdrReferenceLuminance(outputSettings.hdrReferenceLuminance);
                 kdlContent += nits === undefined ? `    hdr mode="${hdrMode}"\n` : `    hdr mode="${hdrMode}" {\n        reference-luminance ${nits}\n    }\n`;
+            }
+
+            if (outputSettings.colorLut && supports("color-lut")) {
+                kdlContent += `    color-lut ${kdlString(outputSettings.colorLut)}\n`;
             }
 
             if (outputSettings.focusAtStartup) {
