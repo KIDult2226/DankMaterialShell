@@ -949,10 +949,6 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
         }
     }
 
-    Component.onCompleted: {
-        root._niriConnectionsTarget = NiriService;
-    }
-
     function launchDesktopEntry(desktopEntry, useNvidia, args, applyOverride = true) {
         if (!desktopEntry || !desktopEntry.command)
             return;
@@ -1435,7 +1431,12 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
         }
     }
 
-    Component.onCompleted: _restoreIdleInhibit()
+    function _initSessionService() {
+        root._niriConnectionsTarget = NiriService;
+        _restoreIdleInhibit();
+    }
+
+    Component.onCompleted: _initSessionService()
 
     function enableIdleInhibit(durationMinutes) {
         SessionData.setIdleInhibited(true, durationMinutes);
