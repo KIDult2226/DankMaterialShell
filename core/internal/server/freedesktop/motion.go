@@ -17,6 +17,7 @@ import (
 const (
 	motionSettleWindow = 2 * time.Second
 	motionPulseWindow  = 6 * time.Second
+	motionConfirmDelay = 400 * time.Millisecond
 )
 
 type motionPulseState struct {
@@ -101,6 +102,22 @@ func (m *Manager) readSystemMotion() {
 	m.stateMutex.Unlock()
 }
 
+// BeginThemeMotionWindow masks reduced-motion pulses for a whole theme run.
+// Companion theme-sync helpers can pulse the same key before matugen's own
+// pulse, so the window opens when the run starts and the pulse extends it.
+func (m *Manager) BeginThemeMotionWindow() {
+	now := time.Now()
+	m.motionMu.Lock()
+	m.cancelMotionConfirmLocked()
+	if pulse := m.motionPulse; pulse == nil || !now.Before(pulse.until) {
+		m.motionPulseSeq++
+		id := m.motionPulseSeq
+		m.motionPulse = &motionPulseState{id: id, until: now.Add(motionPulseWindow)}
+		time.AfterFunc(motionPulseWindow, func() { m.settleMotionPulse(id) })
+	}
+	m.motionMu.Unlock()
+}
+
 // ExpectReducedMotionPulse marks matugen's reduced-motion round trip as ours.
 // The portal can echo the write seconds later, so the round trip is masked for
 // a full pulse window and reconciled against the system value at the end
@@ -109,6 +126,7 @@ func (m *Manager) ExpectReducedMotionPulse(currentReduce bool) {
 	now := time.Now()
 
 	m.motionMu.Lock()
+	m.cancelMotionConfirmLocked()
 	m.motionPulseSeq++
 	id := m.motionPulseSeq
 	m.motionPulse = &motionPulseState{id: id, until: now.Add(motionPulseWindow)}
@@ -196,6 +214,7 @@ func reducedMotionSource() motionSource {
 func (m *Manager) SetReducedMotion(reduce bool) (ReducedMotionResult, error) {
 	m.motionMu.Lock()
 	defer m.motionMu.Unlock()
+	m.cancelMotionConfirmLocked()
 
 	var failures []error
 	wrote := false
@@ -247,14 +266,48 @@ func (m *Manager) handleMotionChange(source motionSource, variant dbus.Variant) 
 	if settling {
 		known.settlingSignal = &reduce
 		m.motionSeen[source.id()] = known
-	} else {
-		m.motionSeen[source.id()] = motionSourceState{reduce: reduce}
+		m.motionMu.Unlock()
+		return
 	}
 	m.motionMu.Unlock()
 
-	if settling {
+	m.scheduleMotionConfirm(source)
+}
+
+func (m *Manager) cancelMotionConfirmLocked() {
+	if m.motionConfirmTimer != nil {
+		m.motionConfirmTimer.Stop()
+		m.motionConfirmTimer = nil
+	}
+}
+
+func (m *Manager) scheduleMotionConfirm(source motionSource) {
+	m.motionMu.Lock()
+	m.cancelMotionConfirmLocked()
+	m.motionConfirmTimer = time.AfterFunc(motionConfirmDelay, func() { m.confirmMotionChange(source) })
+	m.motionMu.Unlock()
+}
+
+// confirmMotionChange re-reads the setting before treating a portal signal as
+// a real outside change. Companion theme helpers pulse the key and restore it
+// within ~100ms, so a lone flip is ignored even when its portal echo is late.
+func (m *Manager) confirmMotionChange(source motionSource) {
+	variant, err := m.readSetting(dbusPortalDest, source.namespace, source.key)
+	if err != nil {
 		return
 	}
+	reduce, ok := source.reduces(variant)
+	if !ok {
+		return
+	}
+
+	m.motionMu.Lock()
+	if pulse := m.motionPulse; pulse != nil && time.Now().Before(pulse.until) && isReducedMotionSource(source) {
+		m.motionMu.Unlock()
+		return
+	}
+	m.motionSeen[source.id()] = motionSourceState{reduce: reduce}
+	m.motionMu.Unlock()
 	m.followSystemMotion(reduce)
 }
 
