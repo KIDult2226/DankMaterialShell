@@ -10,6 +10,7 @@ import qs.Services
 import qs.Widgets
 import "../../Common/CompositorAnimations.js" as CompositorAnimations
 import "../../Common/FluidGeometry.js" as FluidGeometry
+import "LauncherOrigin.js" as LauncherOrigin
 
 Item {
     id: root
@@ -176,6 +177,11 @@ Item {
     // Frozen for the whole open/close pair; a keyboard or bar launch leaves it
     // null and keeps the old animation.
     property var _dockOrigin: null
+    // Screen for this open/close pair. Resolved from the trigger origin (dock,
+    // bar action, edge hover) so the launcher opens on the clicked display
+    // instead of following keyboard focus. Keyboard/IPC opens leave it to the
+    // focused output. Cleared when the close animation finishes.
+    property var _openTargetScreen: null
     readonly property bool dockOriginActive: !!_dockOrigin && !connected && !connectedFluidMotion && !frameOwnsConnectedChrome && !Theme.reduceMotion
     readonly property real dockPointX: _dockOrigin ? _dockOrigin.x - _ccX : 0
     readonly property real dockPointY: _dockOrigin ? _dockOrigin.y - _ccY : 0
@@ -643,15 +649,28 @@ Item {
         genieProgressAnim.restart();
     }
 
+    function _resolveOpenScreen(origin) {
+        return LauncherOrigin.resolveScreen(origin, Quickshell.screens, CompositorService.getFocusedScreen(), effectiveScreen);
+    }
+
     function _openCommon(query, mode) {
-        const dockOrigin = PopoutService.launcherOrigin ?? null;
-        const targetScreen = CompositorService.getFocusedScreen() ?? effectiveScreen;
-        // Same output only: a cross-output hint would drag the panel across the desk.
-        if (!spotlightOpen && !isClosing) {
-            _dockOrigin = dockOrigin && dockOrigin.screen === (targetScreen?.name ?? "") ? dockOrigin : null;
+        const origin = PopoutService.launcherOrigin ?? null;
+        const targetScreen = _resolveOpenScreen(origin);
+        // The clicked display owns this open; keyboard/IPC opens (no origin)
+        // still start on the focused output. While reversing a close with no
+        // new origin, keep the screen and dock origin of the pair we are
+        // reopening instead of re-resolving from focus.
+        if (!spotlightOpen) {
+            if (!isClosing || origin) {
+                _openTargetScreen = targetScreen;
+                _dockOrigin = LauncherOrigin.matchesDockOrigin(origin, targetScreen) ? origin : null;
+            }
             // One shot: the next open from the keyboard must not inherit it.
             PopoutService.launcherOrigin = null;
             _fluidMotionActive = (Theme.isFluidEffect || dockOriginActive) && !dockGenieWanted;
+        } else if (origin) {
+            // Already open: the origin must not leak into a later keyboard open.
+            PopoutService.launcherOrigin = null;
         }
         closeCleanupTimer.stop();
         if (connected) {
@@ -662,7 +681,11 @@ Item {
     }
 
     function _openConnected(query, mode) {
-        const preserveFluid = _fluidMotionActive && contentWindow.visible;
+        const targetScreen = _openTargetScreen ?? _resolveOpenScreen(null);
+        const screenChanged = !!targetScreen && (contentWindow.screen?.name ?? "") !== (targetScreen.name ?? "");
+        if (targetScreen)
+            contentWindow.screen = targetScreen;
+        const preserveFluid = _fluidMotionActive && contentWindow.visible && !screenChanged;
         isClosing = false;
         openedFromOverview = false;
         _edgeArmed = false;
@@ -671,23 +694,17 @@ Item {
         if (!preserveFluid)
             animationsEnabled = false;
 
-        var focusedScreen = CompositorService.getFocusedScreen();
         if (!contentWindow.visible)
-            _overStackedModal = ModalManager.hasStackedModal((focusedScreen ?? effectiveScreen)?.name ?? "");
+            _overStackedModal = ModalManager.hasStackedModal((targetScreen ?? effectiveScreen)?.name ?? "");
 
         _frozenMotionX = contentContainer ? contentContainer.collapsedMotionX : 0;
         _frozenMotionY = contentContainer ? contentContainer.collapsedMotionY : (Theme.isDirectionalEffect ? Math.max(root.screenHeight - root._ccY + root.shadowPad, Theme.effectAnimOffset * 1.1) : -Theme.effectAnimOffset);
-
-        if (focusedScreen) {
-            contentWindow.screen = focusedScreen;
-        }
 
         if (!preserveFluid) {
             _captureSameEdgeDock();
             if (_dockMorphSnapshot !== null)
                 _fluidMotionActive = true;
         }
-
         if (!preserveFluid)
             _motionActive = false;
 
@@ -716,12 +733,12 @@ Item {
     }
 
     function _openFloating(query, mode) {
-        const focusedScreen = CompositorService.getFocusedScreen();
-        if (focusedScreen && contentWindow.screen !== focusedScreen) {
+        const targetScreen = _openTargetScreen ?? _resolveOpenScreen(null);
+        if (targetScreen && (contentWindow.screen?.name ?? "") !== (targetScreen.name ?? "")) {
             spotlightOpen = false;
             isClosing = false;
             contentWindow.visible = false;
-            contentWindow.screen = focusedScreen;
+            contentWindow.screen = targetScreen;
             Qt.callLater(() => root._finishShow(query, mode));
             return;
         }
@@ -772,8 +789,10 @@ Item {
         // A drawer opened from the keyboard may close to a newly clicked dock icon.
         if (!_dockOrigin) {
             const closingOrigin = PopoutService.launcherOrigin ?? null;
-            const closingScreen = CompositorService.getFocusedScreen() ?? effectiveScreen;
-            _dockOrigin = closingOrigin && closingOrigin.screen === (closingScreen?.name ?? "") ? closingOrigin : null;
+            // Match against the screen the launcher actually opened on, not
+            // the current focus: focus can move to another output while open.
+            const closingScreen = contentWindow.screen ?? _openTargetScreen ?? CompositorService.getFocusedScreen() ?? effectiveScreen;
+            _dockOrigin = LauncherOrigin.matchesDockOrigin(closingOrigin, closingScreen) ? closingOrigin : null;
             if (dockGenieWanted) {
                 _fluidMotionActive = false;
                 genieProgress = 1;
@@ -847,6 +866,7 @@ Item {
         genieProgress = 0;
         genieOpening = false;
         _dockOrigin = null;
+        _openTargetScreen = null;
         _fluidMotionActive = false;
         _dockMorphSnapshot = null;
         _renderActive = false;
