@@ -69,7 +69,7 @@ test("the drawer travels the full distance from an external dock on every edge",
     }
 });
 
-test("the dock hands over one origin per open and nothing else does", () => {
+test("launcher triggers hand over their screen origin and only dock rects drive the genie", () => {
     assert.match(launcher, /PopoutService\.openDankLauncherV2FromDock\(launcherOrigin\(\)\)/);
     assert.match(launcher, /"x": point\.x - \(screen\.x \?\? 0\)/);
     assert.match(launcher, /"size": actualIconSize \* \(iconSlot\.scale \|\| 1\)/);
@@ -78,12 +78,19 @@ test("the dock hands over one origin per open and nothing else does", () => {
     const dockEntry = popout.slice(popout.indexOf("function openDankLauncherV2FromDock"), popout.indexOf("function openDankLauncherV2("));
     assert.doesNotMatch(dockEntry, /_routeSharedLauncher|dankIslandRouter/);
     assert.match(dockEntry, /launcherOrigin = origin \?\? null/);
-    // Keyboard and bar opens still clear it.
-    assert.match(popout, /function openDankLauncherV2\([^)]*\) \{\s*\n        launcherOrigin = null;/);
+    // Bar actions / edge hover pass a screen origin; keyboard/IPC calls omit it
+    // and keep the focused-output fallback. Every entry keeps the origin one-shot.
+    assert.match(popout, /function openDankLauncherV2\(triggerUsesOverlayLayer, edgeHoverManaged, origin = null\) \{\s*\n        launcherOrigin = origin;/);
     assert.match(popout, /function toggleDankLauncherV2\(triggerUsesOverlayLayer, origin = null\) \{\s*\n        launcherOrigin = origin;/);
-    // The host only trusts an origin from its own output and only without reduced motion.
-    assert.match(host, /dockOrigin\.screen === \(targetScreen\?\.name \?\? ""\)/);
+    assert.match(popout, /function _routeSharedLauncher\(query, mode, toggle, origin = null\)/);
+    // The host resolves the target screen once from the origin, pins it for the
+    // open/close pair, and only treats a rect-carrying origin as the genie dock.
+    assert.match(host, /_openTargetScreen = targetScreen;/);
+    assert.match(host, /LauncherOrigin\.matchesDockOrigin\(origin, targetScreen\)/);
     assert.match(host, /dockOriginActive: !!_dockOrigin && !connected .*&& !Theme\.reduceMotion/);
+    const openPair = host.slice(host.indexOf("function _openConnected"), host.indexOf("function _finishShow"));
+    assert.match(openPair, /const targetScreen = _openTargetScreen \?\?/);
+    assert.doesNotMatch(openPair, /getFocusedScreen/);
 });
 
 test("the drawer rect morph starts at the button square, not the bar edge", () => {

@@ -1,9 +1,11 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import Quickshell
 import qs.Common
 import qs.Modals.DLauncherV2.Components
 import qs.Services
+import "LauncherOrigin.js" as LauncherOrigin
 
 Item {
     id: root
@@ -41,9 +43,13 @@ Item {
 
     signal dialogClosed
 
+    function _targetScreen() {
+        return LauncherOrigin.resolveScreen(PopoutService.launcherOrigin, Quickshell.screens, CompositorService.getFocusedScreen());
+    }
+
     // Last-used routing already went through PopoutService, so a standard bar owns the launcher here.
     function _lastUsedOwnsLauncher() {
-        return SettingsData.sharedShortcutsFollowLastUsed(CompositorService.getFocusedScreen());
+        return SettingsData.sharedShortcutsFollowLastUsed(root._targetScreen());
     }
 
     function _openIsland(query, mode) {
@@ -51,9 +57,11 @@ Item {
             usingFallback = true;
             return false;
         }
-        const accepted = router?.openLauncher?.(query || "", mode || "") ?? false;
+        const screen = root._targetScreen();
+        const accepted = router?.openLauncher?.(query || "", mode || "", screen) ?? false;
         if (accepted) {
             usingFallback = false;
+            PopoutService.launcherOrigin = null;
             return true;
         }
         usingFallback = true;
@@ -88,16 +96,25 @@ Item {
             fallback.toggle();
             return;
         }
+        if (router?.launcherOpen ?? false) {
+            const closed = router?.toggleLauncher?.("", "") ?? false;
+            if (closed) {
+                PopoutService.launcherOrigin = null;
+                return;
+            }
+        }
         if (root._lastUsedOwnsLauncher()) {
             usingFallback = true;
             fallback.toggle();
             return;
         }
-        const accepted = router?.toggleLauncher?.("", "") ?? false;
-        if (!accepted) {
-            usingFallback = true;
-            fallback.toggle();
+        const accepted = router?.toggleLauncher?.("", "", root._targetScreen()) ?? false;
+        if (accepted) {
+            PopoutService.launcherOrigin = null;
+            return;
         }
+        usingFallback = true;
+        fallback.toggle();
     }
 
     function toggleWithQuery(query) {

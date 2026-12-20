@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import vm from "node:vm";
+import { loadScript } from "./qml-script.mjs";
 
 function functions(source, indent, context) {
     const pattern = new RegExp(`^${indent}function (\\w+)\\(([^)]*)\\)(?:: \\w+)? \\{([\\s\\S]*?)^${indent}\\}`, "gm");
@@ -411,6 +412,8 @@ test("shared launcher entry points bypass a previously loaded launcher and forwa
     const source = readFileSync(new URL("../Services/PopoutService.qml", import.meta.url), "utf8");
     const service = functions(source, "    ", vm.createContext({
         CompositorService: { getFocusedScreen: () => screen },
+        Quickshell: { screens: [screen] },
+        LauncherOrigin: loadScript(new URL("../Modals/DLauncherV2/LauncherOrigin.js", import.meta.url)),
         SettingsData: { sharedShortcutsOverridden: () => overridden },
         dankIslandRouter: {
             openLauncher: (...args) => { calls.push(["open", ...args]); return true; },

@@ -205,7 +205,9 @@ Item {
             triggerControlCenter();
             return true;
         case "spotlight":
-            PopoutService.toggleDankLauncherV2();
+            PopoutService.toggleDankLauncherV2(false, {
+                screen: screenName
+            });
             return true;
         case "close-window":
             ToplevelManager.activeToplevel?.close();

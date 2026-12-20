@@ -5,6 +5,7 @@ import Quickshell
 import Quickshell.Wayland
 import qs.Common
 import qs.Services
+import "../Modals/DLauncherV2/LauncherOrigin.js" as LauncherOrigin
 
 Singleton {
     id: root
@@ -864,8 +865,8 @@ Singleton {
             dankLauncherV2Modal.edgeHoverManaged = _dankLauncherV2EdgeHoverManaged;
     }
 
-    function _routeSharedLauncher(query, mode, toggle) {
-        const screen = CompositorService.getFocusedScreen();
+    function _routeSharedLauncher(query, mode, toggle, origin = null) {
+        const screen = LauncherOrigin.resolveScreen(origin, Quickshell.screens, CompositorService.getFocusedScreen());
         if (!SettingsData.sharedShortcutsOverridden(screen, "launcher"))
             return false;
         const shared = _sharedTriggerIsland(screen, "launcher");
@@ -902,10 +903,12 @@ Singleton {
         return false;
     }
 
-    function openDankLauncherV2(triggerUsesOverlayLayer, edgeHoverManaged) {
-        launcherOrigin = null;
-        if (_routeSharedLauncher("", "", false))
+    function openDankLauncherV2(triggerUsesOverlayLayer, edgeHoverManaged, origin = null) {
+        launcherOrigin = origin;
+        if (_routeSharedLauncher("", "", false, origin)) {
+            launcherOrigin = null;
             return;
+        }
         _setDankLauncherV2TriggerUsesOverlayLayer(triggerUsesOverlayLayer);
         _setDankLauncherV2EdgeHoverManaged(edgeHoverManaged);
         if (dankLauncherV2Modal) {
@@ -917,10 +920,12 @@ Singleton {
         }
     }
 
-    function openDankLauncherV2WithQuery(query: string, triggerUsesOverlayLayer) {
-        launcherOrigin = null;
-        if (_routeSharedLauncher(query, "", false))
+    function openDankLauncherV2WithQuery(query: string, triggerUsesOverlayLayer, origin = null) {
+        launcherOrigin = origin;
+        if (_routeSharedLauncher(query, "", false, origin)) {
+            launcherOrigin = null;
             return;
+        }
         _setDankLauncherV2TriggerUsesOverlayLayer(triggerUsesOverlayLayer);
         if (dankLauncherV2Modal) {
             dankLauncherV2Modal.showWithQuery(query);
@@ -932,10 +937,12 @@ Singleton {
         }
     }
 
-    function openDankLauncherV2WithMode(mode: string, triggerUsesOverlayLayer) {
-        launcherOrigin = null;
-        if (_routeSharedLauncher("", mode, false))
+    function openDankLauncherV2WithMode(mode: string, triggerUsesOverlayLayer, origin = null) {
+        launcherOrigin = origin;
+        if (_routeSharedLauncher("", mode, false, origin)) {
+            launcherOrigin = null;
             return;
+        }
         _setDankLauncherV2TriggerUsesOverlayLayer(triggerUsesOverlayLayer);
         if (dankLauncherV2Modal) {
             dankLauncherV2Modal.showWithMode(mode);
@@ -965,8 +972,10 @@ Singleton {
 
     function toggleDankLauncherV2(triggerUsesOverlayLayer, origin = null) {
         launcherOrigin = origin;
-        if (_routeSharedLauncher("", "", true))
+        if (_routeSharedLauncher("", "", true, origin)) {
+            launcherOrigin = null;
             return;
+        }
         _setDankLauncherV2TriggerUsesOverlayLayer(triggerUsesOverlayLayer);
         if (dankLauncherV2Modal) {
             dankLauncherV2Modal.toggle();
@@ -977,9 +986,12 @@ Singleton {
         }
     }
 
-    function toggleDankLauncherV2WithMode(mode: string, triggerUsesOverlayLayer) {
-        if (_routeSharedLauncher("", mode, true))
+    function toggleDankLauncherV2WithMode(mode: string, triggerUsesOverlayLayer, origin = null) {
+        launcherOrigin = origin;
+        if (_routeSharedLauncher("", mode, true, origin)) {
+            launcherOrigin = null;
             return;
+        }
         _setDankLauncherV2TriggerUsesOverlayLayer(triggerUsesOverlayLayer);
         if (dankLauncherV2Modal) {
             dankLauncherV2Modal.toggleWithMode(mode);
@@ -991,9 +1003,12 @@ Singleton {
         }
     }
 
-    function toggleDankLauncherV2WithQuery(query: string, triggerUsesOverlayLayer) {
-        if (_routeSharedLauncher(query, "", true))
+    function toggleDankLauncherV2WithQuery(query: string, triggerUsesOverlayLayer, origin = null) {
+        launcherOrigin = origin;
+        if (_routeSharedLauncher(query, "", true, origin)) {
+            launcherOrigin = null;
             return;
+        }
         _setDankLauncherV2TriggerUsesOverlayLayer(triggerUsesOverlayLayer);
         if (dankLauncherV2Modal) {
             dankLauncherV2Modal.toggleWithQuery(query);
