@@ -51,6 +51,10 @@ Singleton {
     signal ssdZonePickerRequested(var payload)
     // Interactive window move progress, so shells can highlight drop zones.
     signal interactiveMove(var payload)
+    // The niri event stream (re)connected. Shell-side niri policies that are
+    // runtime state (not config), such as Dux Zones' native-arrangement
+    // handoff, re-apply on every reconnect after a niri restart.
+    signal eventStreamConnected()
 
     // Editor focus is independent of whether Fcitx5 already has a visible panel.
     signal textInputActiveChanged(bool active)
@@ -346,6 +350,7 @@ signal windowPending(var data)
             if (linkUp) {
                 send('"EventStream"');
                 fetchOutputs();
+                root.eventStreamConnected();
             } else {
                 root.updateTextInput(false);
             }
