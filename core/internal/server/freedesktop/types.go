@@ -94,6 +94,7 @@ type Manager struct {
 	motionSeen                    map[string]motionSourceState
 	motionPulse                   *motionPulseState
 	motionPulseSeq                uint64
+	motionConfirmTimer            *time.Timer
 	// registered on sessionConn by subscribeSettingsChanges; guarded by stateMutex
 	settingsSignals chan *dbus.Signal
 	// unique bus name of the settings portal; owned by the settings watcher

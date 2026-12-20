@@ -356,6 +356,10 @@ func Run(opts Options) error {
 	defer syncBrowsers(&opts)
 	defer releaseMatugenLock(lock)
 
+	if isDMSGTKActive(opts.ConfigDir) {
+		expectMotionWindow()
+	}
+
 	log.Infof("Building theme: %s %s (%s)", opts.Kind, opts.Value, opts.Mode)
 
 	changed, buildErr := buildOnce(&opts)
@@ -1612,6 +1616,20 @@ func SetMotionPulseHook(hook func(currentReduce bool)) {
 func expectMotionPulse(currentReduce bool) {
 	if motionPulseHook != nil {
 		motionPulseHook(currentReduce)
+	}
+}
+
+// Companion theme helpers can pulse the same key during a theme run, before
+// matugen's own pulse; opening the window at run start covers them too.
+var motionWindowHook func()
+
+func SetMotionWindowHook(hook func()) {
+	motionWindowHook = hook
+}
+
+func expectMotionWindow() {
+	if motionWindowHook != nil {
+		motionWindowHook()
 	}
 }
 
