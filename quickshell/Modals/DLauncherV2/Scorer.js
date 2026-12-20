@@ -1,5 +1,6 @@
 .pragma library
 .import "../../Common/SearchMatch.js" as SearchMatch
+.import "../../Common/Pinyin.js" as Pinyin
 
 const Weights = {
     genericPrefix: 800,
@@ -127,8 +128,11 @@ function scoreItems(items, query, getFrecencyFn) {
 const appLetterOrder = "ABCDEFGHIJKLMNOPQRSTUVWXYZ#";
 
 function appLetterKey(name) {
-    var first = String(name || "").trim().charAt(0).toUpperCase();
-    return first >= "A" && first <= "Z" ? first : "#";
+    return Pinyin.letterKey(name);
+}
+
+function compareAppNames(a, b) {
+    return Pinyin.compareNames(a.name || "", b.name || "");
 }
 
 // Splits the empty-query applications into per-initial sections, ordered A-Z with "#" last.
@@ -161,9 +165,7 @@ function appLetterSections(items, baseSection, sortAlphabetically) {
         if (!groups[letter])
             continue;
         if (sortAlphabetically) {
-            groups[letter].items.sort(function (a, b) {
-                return (a.name || "").localeCompare(b.name || "");
-            });
+            groups[letter].items.sort(compareAppNames);
         }
         result.push(groups[letter]);
     }
@@ -204,9 +206,7 @@ function groupBySection(scoredItems, sectionOrder, sortAlphabetically, maxPerSec
         var section = sections[sectionOrder[i].id];
         if (section && section.items.length > 0) {
             if (sortAlphabetically && section.id === "apps") {
-                section.items.sort(function (a, b) {
-                    return (a.name || "").localeCompare(b.name || "");
-                });
+                section.items.sort(compareAppNames);
             }
             result.push(section);
         }
