@@ -1,0 +1,84 @@
+#!/bin/bash
+# Refresh Chromium/Thorium GTK theming when DMS regenerates its palette.
+# DMS writes gtk-3.0/dank-colors.css, then patches adw-gtk3 / adw-gtk3-dark.
+# Switching to a fresh uniquely named theme copy forces running Chromium to
+# re-read the patched theme CSS. DMS's GTK role split (headerbar vs window) is
+# preserved so the selected vertical tab stays distinct from the tab strip.
+
+home="$HOME"
+state="$home/.local/state/dms/dms-colors.json"
+dank="$home/.config/gtk-3.0/dank-colors.css"
+[ -f "$dank" ] || exit 0
+mkdir -p "$home/.local/state/dms"
+
+exec 9>"$home/.local/state/dms/gtk-refresh.lock"
+flock 9
+
+base=""
+base_dir=""
+target_css=""
+dank_content=""
+cur_override=""
+mode=""
+for _ in $(seq 1 100); do
+  mode=$(jq -r '.mode // "dark"' "$state" 2>/dev/null)
+  case "$mode" in
+    light) base="adw-gtk3" ;;
+    *)     base="adw-gtk3-dark" ;;
+  esac
+  base_dir="$home/.local/share/themes/$base"
+  target_css="$base_dir/gtk-3.0/gtk.css"
+  [ -d "$base_dir" ] || exit 0
+  dank_content=$(cat "$dank" 2>/dev/null)
+  cur_override=$(sed -n '/\/\* BEGIN DMS OVERRIDE \*\//,/\/\* END DMS OVERRIDE \*\//p' "$target_css" 2>/dev/null)
+  if [ -n "$dank_content" ] && [ "$cur_override" = "$dank_content" ]; then
+    break
+  fi
+  sleep 0.1
+done
+if [ -z "$dank_content" ] || [ "$cur_override" != "$dank_content" ]; then
+  echo "thorium-gtk-refresh: DMS theme patch did not match current palette"
+  exit 0
+fi
+
+# DMS's gtk-3.0/gtk.css import shadows theme colours and stays cached in
+# running GTK/Chromium processes; remove it so the fresh theme copy is used.
+gtk3_css="$home/.config/gtk-3.0/gtk.css"
+if [ -f "$gtk3_css" ] && grep -q 'dank-colors.css' "$gtk3_css" 2>/dev/null; then
+  rm -f "$gtk3_css"
+fi
+
+# Let DMS's own refreshGtkTheme callback finish first.
+sleep 0.2
+
+name="adw-gtk3-dms-$(date +%s%N)-$([ "$mode" = light ] && echo light || echo dark)"
+dst="$home/.local/share/themes/$name"
+rm -rf "$dst"
+cp -a "$base_dir" "$dst"
+# Preserve DMS's GTK role separation (PR #4739): headerbar_bg_color is
+# surface_container_highest for the Chromium frame/tab strip, while
+# window_bg_color is surface_container for the active tab/toolbar. This keeps
+# the selected vertical tab distinguishable from the tab strip.
+gsettings set org.gnome.desktop.interface gtk-theme "$name"
+find "$home/.local/share/themes" -maxdepth 1 -mindepth 1 -name 'adw-gtk3-dms-*' ! -name "$name" -exec rm -rf {} + 2>/dev/null
+
+# DMS's own refreshGtkTheme callback can run right after the patch and may
+# reset gtk-theme to adw-gtk3/adw-gtk3-dark; keep our fresh theme until DMS
+# finishes, and drop any recreated user gtk.css import.
+for _ in $(seq 1 40); do
+  if [ -f "$gtk3_css" ] && grep -q 'dank-colors.css' "$gtk3_css" 2>/dev/null; then
+    rm -f "$gtk3_css"
+  fi
+  cur=$(gsettings get org.gnome.desktop.interface gtk-theme 2>/dev/null | tr -d "'")
+  if [ "$cur" != "$name" ]; then
+    gsettings set org.gnome.desktop.interface gtk-theme "$name" 2>/dev/null
+  fi
+  cur_mode=$(jq -r '.mode // "dark"' "$state" 2>/dev/null)
+  cur_dank=$(cat "$dank" 2>/dev/null)
+  if [ "$cur_mode" != "$mode" ] || [ "$cur_dank" != "$dank_content" ]; then
+    break
+  fi
+  sleep 0.1
+done
+echo "thorium-gtk-refresh: mode=$mode theme=$name"
+exit 0
