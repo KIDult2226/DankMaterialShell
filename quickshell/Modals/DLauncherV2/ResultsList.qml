@@ -140,6 +140,17 @@ Item {
             _resetDrag();
             return;
         }
+        // A held finger opens the context menu (the drawer has Uninstall there);
+        // only a held mouse button lifts a tile for drag reordering.
+        if (!_mouseDrag) {
+            const index = _pressMemberIndex >= 0 ? -1 : _pressIndex;
+            const item = tile.item;
+            const sceneX = _pressScene.x;
+            const sceneY = _pressScene.y;
+            _resetDrag();
+            itemRightClicked(index, item, sceneX, sceneY);
+            return;
+        }
         const origin = tile.mapToItem(root, 0, 0);
         _dragItem = tile.item;
         _dragImageTile = tile.imageTile;
@@ -943,6 +954,7 @@ Item {
                         isSelected: (delegateRoot.rowData?.flatIndex ?? -1) === root.controller?.selectedFlatIndex
                         controller: root.controller
                         flatIndex: delegateRoot.rowData?.flatIndex ?? -1
+                        longPressEnabled: true
 
                         onClicked: {
                             SessionService.rememberLaunchOriginFromItem(resultRow, root.parentModal);
@@ -1249,6 +1261,7 @@ Item {
                                             externalHighlight: true
                                             item: card.cardItem
                                             isSelected: card.selected
+                                            longPressEnabled: true
                                             topLeftRadius: Theme.cornerRadiusXL
                                             bottomLeftRadius: Theme.cornerRadiusXL
                                             onClicked: card.activate()

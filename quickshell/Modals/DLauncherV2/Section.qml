@@ -73,6 +73,7 @@ Item {
                         isSelected: (root.startIndex + index) === root.controller?.selectedFlatIndex
                         controller: root.controller
                         flatIndex: root.startIndex + index
+                        longPressEnabled: true
 
                         onClicked: {
                             SessionService.rememberLaunchOriginFromItem(sectionRow);

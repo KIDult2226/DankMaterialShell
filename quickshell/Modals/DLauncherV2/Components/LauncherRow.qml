@@ -38,12 +38,31 @@ DListItem {
     property int flatIndex: -1
 
     signal rightClicked(real mouseX, real mouseY)
+    /// Hold (touch) or long-press opens the same context menu as a right click.
+    property bool longPressEnabled: false
 
     Accessible.name: item?.name ?? ""
     Accessible.description: item?.subtitle ?? ""
     onContextMenuRequested: (mouseX, mouseY) => {
         const pos = mapToItem(null, mouseX, mouseY);
         rightClicked(pos.x, pos.y);
+    }
+    onPressedChanged: {
+        if (pressed && longPressEnabled)
+            longPressTimer.restart();
+        else
+            longPressTimer.stop();
+    }
+    Timer {
+        id: longPressTimer
+        interval: Timing.longPress
+        repeat: false
+        onTriggered: {
+            if (root.pressed && root.longPressEnabled) {
+                const pos = root.mapToItem(null, root.width / 2, root.height / 2);
+                root.rightClicked(pos.x, pos.y);
+            }
+        }
     }
     onPointerMoved: {
         if (controller)

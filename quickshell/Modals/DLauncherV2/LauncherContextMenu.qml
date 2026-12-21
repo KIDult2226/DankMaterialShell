@@ -1,4 +1,5 @@
 import QtQuick
+import Quickshell
 import qs.Common
 import qs.Services
 import qs.Widgets
@@ -27,6 +28,8 @@ DContextMenu {
     readonly property bool isRegularApp: item?.type === "app" && !item.isCore && desktopEntry
     readonly property bool isFlatpakApp: isRegularApp && (item?.source === "flatpak" || !!item?.flatpakId || Utils.classifyAppSource(desktopEntry) === "flatpak")
     readonly property string flatpakAppId: item?.flatpakId || (isFlatpakApp ? Utils.extractFlatpakAppId(desktopEntry) : "")
+    // The package manager owns uninstalling repository, .deb, local, AppImage and Android apps.
+    readonly property bool packageManagerAvailable: DesktopEntries.heuristicLookup("cachyos-pi") !== null || DesktopEntries.heuristicLookup("cachyos-pi.desktop") !== null
     readonly property bool isPluginItem: item?.type === "plugin"
     readonly property bool isFolderItem: item?.type === "folder"
 
@@ -117,7 +120,7 @@ DContextMenu {
             text: I18n.tr("Launch", "verb, start an application"),
             action: launchApp
         });
-        if (isFlatpakApp && flatpakAppId)
+        if (isFlatpakApp && flatpakAppId) {
             items.push({
                 type: "separator"
             }, {
@@ -127,6 +130,17 @@ DContextMenu {
                 isDestructive: true,
                 action: uninstallCurrentApp
             });
+        } else if (isRegularApp && packageManagerAvailable) {
+            items.push({
+                type: "separator"
+            }, {
+                type: "item",
+                icon: "delete",
+                text: I18n.tr("Uninstall", "context menu action to uninstall app") + "…",
+                isDestructive: true,
+                action: uninstallWithPackageManager
+            });
+        }
         return items;
     }
 
@@ -359,6 +373,15 @@ DContextMenu {
             return;
         editAppRequested(desktopEntry);
         hide();
+    }
+
+    function uninstallWithPackageManager() {
+        if (!isRegularApp || !appId)
+            return;
+        const targetId = appId;
+        hide();
+        controller?.itemExecuted();
+        Quickshell.execDetached(["cachyos-pi", "--uninstall-app", targetId]);
     }
 
     function uninstallCurrentApp() {
