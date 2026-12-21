@@ -26,7 +26,21 @@ jobs:
     name: Port flagged commits
     runs-on: ubuntu-latest
     steps:
+      - name: Check GitHub App credentials
+        id: app_creds
+        env:
+          APP_ID: ${{ secrets.APP_ID }}
+          APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
+        run: |
+          if [[ -n "$APP_ID" && -n "$APP_PRIVATE_KEY" ]]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::GitHub App credentials are not configured; skipping release-branch porting."
+          fi
+
       - name: Create GitHub App token
+        if: steps.app_creds.outputs.available == 'true'
         id: app_token
         uses: actions/create-github-app-token@v3
         with:
@@ -35,6 +49,7 @@ jobs:
 
       # Base-repo code only; PR head code is never checked out or executed.
       - name: Checkout
+        if: steps.app_creds.outputs.available == 'true'
         uses: actions/checkout@v6
         with:
           ref: master
@@ -42,7 +57,7 @@ jobs:
           token: ${{ steps.app_token.outputs.token }}
 
       - name: Port trailer-flagged commits
-        if: github.event_name == 'push'
+        if: steps.app_creds.outputs.available == 'true' && github.event_name == 'push'
         env:
           GH_TOKEN: ${{ steps.app_token.outputs.token }}
           COMMITS: ${{ toJSON(github.event.commits) }}
@@ -75,6 +90,7 @@ jobs:
 
       - name: Port label-flagged PR
         if: >
+          steps.app_creds.outputs.available == 'true' &&
           github.event_name == 'pull_request_target' &&
           github.event.pull_request.merged == true &&
           (github.event.action == 'closed' ||
