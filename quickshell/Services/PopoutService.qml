@@ -70,6 +70,8 @@ Singleton {
     property var wifiPasswordModalLoader: null
     property var wifiQRCodeModal: null
     property var wifiQRCodeModalLoader: null
+    property var wifiQRScannerModal: null
+    property var wifiQRScannerModalLoader: null
     property var qrGeneratorModal: null
     property var qrGeneratorModalLoader: null
     property var polkitAuthModal: null
@@ -1363,6 +1365,16 @@ Singleton {
             wifiQRCodeModalLoader.active = true;
         if (wifiQRCodeModal)
             wifiQRCodeModal.show(ssid);
+    }
+
+    function showWifiQRScannerModal() {
+        if (wifiQRScannerModalLoader)
+            wifiQRScannerModalLoader.active = true;
+        if (wifiQRScannerModal) {
+            wifiQRScannerModal.show();
+        } else {
+            Qt.callLater(() => wifiQRScannerModal?.show());
+        }
     }
 
     function showQRGeneratorModal(initialText) {

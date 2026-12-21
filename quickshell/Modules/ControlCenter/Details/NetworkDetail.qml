@@ -87,6 +87,25 @@ Item {
     readonly property Item headerActions: Row {
         spacing: Theme.spacingS
 
+        DActionButton {
+            Accessible.name: I18n.tr("Scan Wi-Fi QR code")
+            tooltipText: I18n.tr("Scan Wi-Fi QR code")
+            anchors.verticalCenter: parent.verticalCenter
+            buttonSize: CcMetrics.headerActionSize
+            iconSize: CcMetrics.headerActionIconSize
+            iconColor: Theme.surfaceText
+            iconName: "qr_code_scanner"
+            visible: root.wifiMode && NetworkService.wifiEnabled && !NetworkService.wifiToggling
+            onClicked: {
+                MultimediaService.ensureProbed();
+                if (!MultimediaService.available) {
+                    ToastService.showError(I18n.tr("QR code scanner"), I18n.tr("QtMultimedia is not available"));
+                    return;
+                }
+                PopoutService.showWifiQRScannerModal();
+            }
+        }
+
         DRefreshButton {
             Accessible.name: I18n.tr("Scan")
             anchors.verticalCenter: parent.verticalCenter

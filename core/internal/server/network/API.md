@@ -244,6 +244,29 @@ Parse an eduroam `.eap-config` file (for example from cat.eduroam.org) into a pr
 
 Errors (missing, oversized or malformed file) are returned as the error string.
 
+### network.qrcode.decode (API v48+)
+
+Decode a QR code from a camera scan frame saved by the shell. The image must be a `scan-*` JPG/PNG in the private runtime QR directory and at most 8 MiB; the file is removed after reading.
+
+**Request:**
+```json
+{
+  "method": "network.qrcode.decode",
+  "params": {
+    "path": "/run/user/1000/dms/qrcode/scan-1234.jpg"
+  }
+}
+```
+
+**Response:**
+```json
+{
+  "text": "WIFI:T:WPA;S:home;P:secret;;"
+}
+```
+
+`text` is empty when the image contains no readable QR code.
+
 ### network.credentials.submit
 
 Submit credentials in response to a prompt.

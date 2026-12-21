@@ -49,7 +49,7 @@ import (
 	"github.com/spf13/afero"
 )
 
-const APIVersion = 47
+const APIVersion = 48
 
 var CLIVersion = "dev"
 
@@ -1262,6 +1262,7 @@ func (s *Server) Serve(printDocs bool) error {
 		log.Info(" network.wifi.enable         - Enable WiFi")
 		log.Info(" network.wifi.disable        - Disable WiFi")
 		log.Info(" network.wifi.setAutoconnect - Set network autoconnect (params: ssid, autoconnect)")
+		log.Info(" network.qrcode.decode       - Decode a QR code from a scan frame (params: path)")
 		log.Info(" network.ethernet.connect    - Connect Ethernet")
 		log.Info(" network.ethernet.connect.config - Connect Ethernet to a specific configuration")
 		log.Info(" network.ethernet.disconnect - Disconnect Ethernet")

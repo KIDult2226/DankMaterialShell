@@ -1199,6 +1199,9 @@ var LOCAL_SPEC = {
     networkPreference: {
         def: "auto"
     },
+    wifiQRCamera: {
+        def: "auto"
+    },
     iconThemeDark: {
         def: "System Default",
         onChange: "applyStoredIconTheme"

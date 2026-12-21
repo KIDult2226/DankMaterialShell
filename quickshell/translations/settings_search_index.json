@@ -16173,6 +16173,33 @@
     "conditionKey": "wifiDeviceAvailable"
   },
   {
+    "section": "networkWifiQRScanner",
+    "label": "Wi-Fi QR code scanner",
+    "tabIndex": 40,
+    "category": "Wi-Fi",
+    "keywords": [
+      "camera",
+      "code",
+      "connection",
+      "connectivity",
+      "ethernet",
+      "front",
+      "internet",
+      "network",
+      "online",
+      "qr",
+      "rear",
+      "scan",
+      "scanner",
+      "wi-fi",
+      "wifi",
+      "wireless"
+    ],
+    "parentLabel": "Network",
+    "icon": "qr_code_scanner",
+    "conditionKey": "wifiDeviceAvailable"
+  },
+  {
     "section": "networkVpn",
     "label": "VPN",
     "tabIndex": 41,

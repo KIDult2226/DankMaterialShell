@@ -698,6 +698,7 @@ Singleton {
     }
 
     property string networkPreference: Spec.SPEC.networkPreference.def
+    property string wifiQRCamera: Spec.SPEC.wifiQRCamera.def
 
     property string iconThemeDark: Spec.SPEC.iconThemeDark.def
     property string iconThemeLight: Spec.SPEC.iconThemeLight.def

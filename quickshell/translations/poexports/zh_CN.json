@@ -8937,6 +8937,84 @@
   "Scale the displayed battery level to the configured charge limit": {
     "Scale the displayed battery level to the configured charge limit": "将显示的电量按配置的充电上限缩放"
   },
+  "Scan Wi-Fi QR code": {
+    "Scan Wi-Fi QR code": "扫码连接 Wi-Fi"
+  },
+  "QR code scanner": {
+    "QR code scanner": "二维码扫描"
+  },
+  "Point the camera at a Wi-Fi QR code": {
+    "Point the camera at a Wi-Fi QR code": "将摄像头对准 Wi-Fi 二维码"
+  },
+  "Point the camera at a Wi-Fi QR code to connect": {
+    "Point the camera at a Wi-Fi QR code to connect": "将摄像头对准 Wi-Fi 二维码以连接"
+  },
+  "Front camera": {
+    "Front camera": "前置摄像头"
+  },
+  "Rear camera": {
+    "Rear camera": "后置摄像头"
+  },
+  "No camera": {
+    "No camera": "无摄像头"
+  },
+  "No camera found": {
+    "No camera found": "未找到摄像头"
+  },
+  "Network service is unavailable": {
+    "Network service is unavailable": "网络服务不可用"
+  },
+  "Wi-Fi is disabled": {
+    "Wi-Fi is disabled": "Wi-Fi 已关闭"
+  },
+  "Camera capture failed": {
+    "Camera capture failed": "摄像头拍摄失败"
+  },
+  "Camera capture failed: %1": {
+    "Camera capture failed: %1": "摄像头拍摄失败：%1"
+  },
+  "Camera unavailable: %1": {
+    "Camera unavailable: %1": "摄像头不可用：%1"
+  },
+  "unknown error": {
+    "unknown error": "未知错误"
+  },
+  "Scanned QR code is not a Wi-Fi network": {
+    "Scanned QR code is not a Wi-Fi network": "扫描到的二维码不是 Wi-Fi 网络"
+  },
+  "WEP networks are not supported": {
+    "WEP networks are not supported": "不支持 WEP 网络"
+  },
+  "Enterprise Wi-Fi QR codes need manual setup": {
+    "Enterprise Wi-Fi QR codes need manual setup": "企业级 Wi-Fi 二维码需手动配置"
+  },
+  "Unsupported Wi-Fi QR code": {
+    "Unsupported Wi-Fi QR code": "不支持的 Wi-Fi 二维码"
+  },
+  "Already connected to %1": {
+    "Already connected to %1": "已连接到 %1"
+  },
+  "A Wi-Fi connection is already in progress": {
+    "A Wi-Fi connection is already in progress": "已有 Wi-Fi 连接正在进行中"
+  },
+  "Connecting to %1": {
+    "Connecting to %1": "正在连接 %1"
+  },
+  "Could not prepare the scanner folder": {
+    "Could not prepare the scanner folder": "无法准备扫描器目录"
+  },
+  "Switch camera": {
+    "Switch camera": "切换摄像头"
+  },
+  "Cancel": {
+    "Cancel": "取消"
+  },
+  "Wi-Fi QR code scanner": {
+    "Wi-Fi QR code scanner": "Wi-Fi 二维码扫描"
+  },
+  "Scanner camera": {
+    "Scanner camera": "扫描摄像头"
+  },
   "Scan": {
     "Scan": "扫描"
   },
