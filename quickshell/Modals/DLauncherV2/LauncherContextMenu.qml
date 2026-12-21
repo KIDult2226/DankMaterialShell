@@ -29,7 +29,21 @@ DContextMenu {
     readonly property bool isFlatpakApp: isRegularApp && (item?.source === "flatpak" || !!item?.flatpakId || Utils.classifyAppSource(desktopEntry) === "flatpak")
     readonly property string flatpakAppId: item?.flatpakId || (isFlatpakApp ? Utils.extractFlatpakAppId(desktopEntry) : "")
     // The package manager owns uninstalling repository, .deb, local, AppImage and Android apps.
-    readonly property bool packageManagerAvailable: DesktopEntries.heuristicLookup("cachyos-pi") !== null || DesktopEntries.heuristicLookup("cachyos-pi.desktop") !== null
+    // Desktop entries are scanned asynchronously after DMS starts, so keep this fresh.
+    property bool packageManagerAvailable: false
+
+    function refreshPackageManagerAvailable() {
+        packageManagerAvailable = DesktopEntries.heuristicLookup("cachyos-pi") !== null || DesktopEntries.heuristicLookup("cachyos-pi.desktop") !== null;
+    }
+
+    Connections {
+        target: DesktopEntries
+        function onApplicationsChanged() {
+            root.refreshPackageManagerAvailable();
+        }
+    }
+
+    Component.onCompleted: refreshPackageManagerAvailable()
     readonly property bool isPluginItem: item?.type === "plugin"
     readonly property bool isFolderItem: item?.type === "folder"
 
@@ -267,6 +281,7 @@ DContextMenu {
     function show(x, y, spotlightItem, fromKeyboard) {
         if (!spotlightItem?.data)
             return;
+        refreshPackageManagerAvailable();
         item = spotlightItem;
         if (!menuItems.length)
             return;
