@@ -505,6 +505,21 @@ Item {
     }
 
     LazyLoader {
+        id: wifiQRScannerModalLoader
+        active: false
+        source: "Modals/WifiQRScannerModal.qml"
+
+        Component.onCompleted: {
+            PopoutService.wifiQRScannerModalLoader = wifiQRScannerModalLoader;
+        }
+        onItemChanged: {
+            if (!item)
+                return;
+            PopoutService.wifiQRScannerModal = item;
+        }
+    }
+
+    LazyLoader {
         id: qrGeneratorModalLoader
         active: false
         source: "Modals/QRGeneratorModal.qml"

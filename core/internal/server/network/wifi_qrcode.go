@@ -32,7 +32,13 @@ func qrCodePaths(ssid string) (themed, normal string) {
 
 func isValidQRCodePath(path string) bool {
 	clean := filepath.Clean(path)
-	return filepath.Dir(clean) == qrCodeDir() && strings.HasSuffix(clean, ".png")
+	if filepath.Dir(clean) != qrCodeDir() {
+		return false
+	}
+	if isValidScanImagePath(clean) {
+		return true
+	}
+	return strings.HasSuffix(clean, ".png")
 }
 
 var safePathChar = lazyregexp.New(`[^a-zA-Z0-9_-]`)

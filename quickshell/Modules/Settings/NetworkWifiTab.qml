@@ -233,6 +233,83 @@ Item {
             }
         }
 
+        SettingsCard {
+            id: wifiQRScannerCard
+
+            width: parent.width
+            title: I18n.tr("Wi-Fi QR code scanner")
+            iconName: "qr_code_scanner"
+            settingKey: "networkWifiQRScanner"
+            tags: ["wifi", "wi-fi", "wireless", "network", "qr", "scan", "camera", "front", "rear"]
+
+            readonly property var cameraProbe: wifiQRCameraProbeLoader.item
+            readonly property var cameras: cameraProbe?.cameras ?? []
+            readonly property var cameraOptions: cameraProbe?.cameraOptions ?? [I18n.tr("Auto")]
+            readonly property var cameraOptionValues: cameraProbe?.cameraOptionValues ?? ["auto"]
+            readonly property string currentCameraValue: cameraOptionValues.indexOf(SettingsData.wifiQRCamera) >= 0 ? SettingsData.wifiQRCamera : "auto"
+
+            function openScanner() {
+                MultimediaService.ensureProbed();
+                if (!MultimediaService.available) {
+                    ToastService.showError(I18n.tr("QR code scanner"), I18n.tr("QtMultimedia is not available"));
+                    return;
+                }
+                PopoutService.showWifiQRScannerModal();
+            }
+
+            headerActions: [
+                DActionButton {
+                    iconName: "qr_code_scanner"
+                    tooltipText: I18n.tr("Scan Wi-Fi QR code")
+                    buttonSize: Theme.buttonHeightXS
+                    visible: NetworkService.networkAvailable && NetworkService.wifiEnabled && !NetworkService.wifiToggling
+                    onClicked: wifiQRScannerCard.openScanner()
+                }
+            ]
+
+            SettingsRow {
+                title: I18n.tr("Scan Wi-Fi QR code")
+                subtitle: {
+                    if (!NetworkService.networkAvailable)
+                        return I18n.tr("Network service is unavailable");
+                    if (!NetworkService.wifiEnabled)
+                        return I18n.tr("Wi-Fi is disabled");
+                    return I18n.tr("Point the camera at a Wi-Fi QR code to connect");
+                }
+                clickable: NetworkService.networkAvailable && NetworkService.wifiEnabled && !NetworkService.wifiToggling
+                showChevron: true
+                onClicked: wifiQRScannerCard.openScanner()
+            }
+
+            SettingsDropdownRow {
+                text: I18n.tr("Scanner camera")
+                description: {
+                    if (wifiQRScannerCard.cameras.length === 0)
+                        return I18n.tr("No camera found");
+                    return wifiQRScannerCard.cameraProbe?.activeCamera?.description ?? "";
+                }
+                enabled: wifiQRScannerCard.cameras.length > 0
+                dropdownWidth: 220
+                popupWidth: 300
+                currentValue: wifiQRScannerCard.currentCameraValue
+                options: wifiQRScannerCard.cameraOptions
+                optionValues: wifiQRScannerCard.cameraOptionValues
+                onValueChanged: value => {
+                    if (value !== SettingsData.wifiQRCamera)
+                        SettingsData.set("wifiQRCamera", value);
+                }
+            }
+
+            Loader {
+                id: wifiQRCameraProbeLoader
+                width: 0
+                height: 0
+                visible: false
+                active: true
+                source: "../Network/WifiQRCameraProbe.qml"
+            }
+        }
+
         SettingsDeferred {
             when: NetworkService.wifiEnabled && !NetworkService.wifiToggling
 
