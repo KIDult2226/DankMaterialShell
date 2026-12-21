@@ -34,6 +34,7 @@
 - 启动器按字母分组并显示常用应用；托盘菜单按实时屏幕几何定位。
 - 网络弹层逐进程网速与合计；锁屏 Gaze 人脸认证通道。
 - ICC：`core/internal/icc` 解析（TRC、LUT8/16、parametric、vcgt）、每输出 gamma ramp、每输出色温到 10000K、`dms icc set-temp` / `dms icc status`，以及三轮 review 的解析器越界/溢出、gamma 恢复、设置 UI 绑定等修复。
+- Chromium/Thorium GTK 主题刷新：`scripts/thorium-gtk-refresh` 在 DMS 更新 `dank-colors.css` 并 patch `adw-gtk3` 后复制独立命名的主题副本、切换 `gtk-theme`，让运行中的 Chromium 重读主题；保留 `window_bg_color` / `headerbar_bg_color` 角色分离（PR #4739），并用 `00-sync-types.json` 阻止受同步的 `browser.theme.user_color` 覆盖 GTK 主题。
 - 弹窗/托盘/启动占位收尾（`c4c27b236`）：`DPopoutHost` 非 `resizeMotion` 弹窗直接 `_snapBody()` 消除开窗宽度抖动；`SystemTrayBar` 恢复悬停/触摸整块放大（`1.06`）并修复右键被长按/拖拽状态吞掉的问题；重新启用 `LaunchPlaceholder` 即时占位卡片（由 `NiriService` 驱动，无单例环）。
 
 ## 验证

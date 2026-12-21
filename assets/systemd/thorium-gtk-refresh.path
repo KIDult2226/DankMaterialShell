@@ -1,0 +1,9 @@
+[Unit]
+Description=Watch DMS GTK palette for Chromium theme refresh
+
+[Path]
+PathChanged=%h/.config/gtk-3.0/dank-colors.css
+Unit=thorium-gtk-refresh.service
+
+[Install]
+WantedBy=default.target

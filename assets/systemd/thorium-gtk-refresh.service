@@ -1,0 +1,8 @@
+[Unit]
+Description=Refresh Chromium GTK theme after DMS palette update
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/thorium-gtk-refresh
+TimeoutStartSec=15
