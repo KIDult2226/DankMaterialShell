@@ -5,6 +5,7 @@ import qs.Common
 import qs.Modules.DBar
 import qs.Modules.Plugins
 import qs.Services
+import qs.DCommon.Common as DCommon
 import qs.DCommon.Widgets
 import qs.Widgets
 import "../OverflowLayout.js" as OverflowLayout
@@ -527,8 +528,27 @@ BasePill {
     }
 
     function _measureTrayMenuHeight() {
-        const count = (trayMenuMeasure.children?.values?.length ?? 0) + 1;
-        const wanted = count * BarMetrics.menuRowHeight + BarMetrics.menuPadding * 2;
+        const entries = trayMenuMeasure.children?.values ?? [];
+        // TrayMenuContent renders a header row, a fixed divider, then one row
+        // per D-Bus entry. DMenuRows collapses leading/trailing/repeated
+        // separators and draws valid separators at menuDividerHeight, not at
+        // full row height. Measure the same geometry here so the premeasured
+        // popup never clips the last row.
+        let rows = 1;
+        let dividers = 0;
+        let pendingDivider = entries.length > 0;
+        for (const entry of entries) {
+            if (entry?.isSeparator) {
+                pendingDivider = true;
+                continue;
+            }
+            if (pendingDivider)
+                dividers += 1;
+            pendingDivider = false;
+            rows += 1;
+        }
+        const contentHeight = rows * BarMetrics.menuRowHeight + dividers * DCommon.Style.menuDividerHeight;
+        const wanted = contentHeight + BarMetrics.menuPadding * 2;
         return Math.min(Math.max(BarMetrics.menuRowHeight, wanted), Math.max(BarMetrics.menuRowHeight, (root.parentScreen?.height || Theme.launcherHeightDefault) - Theme.spacingXL));
     }
 
