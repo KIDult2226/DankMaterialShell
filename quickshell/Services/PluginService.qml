@@ -1138,6 +1138,30 @@ Singleton {
         return true;
     }
 
+    function invokeCapability(capability, method) {
+        if (!capability || !method)
+            return false;
+        const args = Array.prototype.slice.call(arguments, 2);
+        for (const pluginId in loadedPlugins) {
+            const plugin = availablePlugins[pluginId];
+            if (!plugin || !isPluginLoaded(pluginId))
+                continue;
+            const caps = plugin.capabilities || [];
+            if (!caps.includes(capability))
+                continue;
+            const instance = pluginDaemonInstances[pluginId];
+            if (!instance || typeof instance[method] !== "function")
+                continue;
+            try {
+                instance[method](...args);
+                return true;
+            } catch (e) {
+                log.warn("Plugin capability failed:", pluginId, method, e);
+            }
+        }
+        return false;
+    }
+
     function savePluginData(pluginId, key, value) {
         SettingsData.setPluginSetting(pluginId, key, value);
         pluginDataChanged(pluginId);

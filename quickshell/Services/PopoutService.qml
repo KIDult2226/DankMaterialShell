@@ -1368,6 +1368,8 @@ Singleton {
     }
 
     function showWifiQRScannerModal() {
+        if (PluginService.invokeCapability("wifi-qr-scanner", "showScanner"))
+            return;
         if (wifiQRScannerModalLoader)
             wifiQRScannerModalLoader.active = true;
         if (wifiQRScannerModal) {
