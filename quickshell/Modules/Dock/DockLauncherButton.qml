@@ -36,9 +36,13 @@ Item {
         const point = dockApps?.surfaceContext?.screenPoint(iconSlot, iconSlot.width / 2, iconSlot.height / 2);
         if (!screen || !point)
             return null;
+        // screenPoint() is already in screen-local coordinates (LayoutResolver
+        // surfaceOrigin is relative to the output); subtracting screen.x/y moves
+        // the genie origin offscreen by the output's layout offset on a
+        // multi-monitor desk, making the drawer fly in from another display.
         return {
-            "x": point.x - (screen.x ?? 0),
-            "y": point.y - (screen.y ?? 0),
+            "x": point.x,
+            "y": point.y,
             "size": actualIconSize * (iconSlot.scale || 1),
             "screen": screen.name
         };

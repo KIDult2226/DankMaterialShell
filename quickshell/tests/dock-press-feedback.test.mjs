@@ -173,7 +173,9 @@ test("the launcher origin keeps the icon size while the press dips the artwork",
         }
     };
     const origin = runFunction(launcher, "launcherOrigin", scope);
-    assert.deepEqual(JSON.parse(JSON.stringify(origin.call())), { x: 100, y: 200, size: 40, screen: "eDP-1" });
+    // screenPoint() is screen-local; the output's global layout offset must not
+    // be subtracted or the genie originates from another monitor.
+    assert.deepEqual(JSON.parse(JSON.stringify(origin.call())), { x: 110, y: 220, size: 40, screen: "eDP-1" });
 
     // The press dip lives in a render transform, so iconSlot.scale stays the
     // hover factor and launcherOrigin() never sees the press.
