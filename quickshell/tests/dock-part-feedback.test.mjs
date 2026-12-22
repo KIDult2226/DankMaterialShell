@@ -71,7 +71,10 @@ test("the drawer travels the full distance from an external dock on every edge",
 
 test("launcher triggers hand over their screen origin and only dock rects drive the genie", () => {
     assert.match(launcher, /PopoutService\.openDankLauncherV2FromDock\(launcherOrigin\(\)\)/);
-    assert.match(launcher, /"x": point\.x - \(screen\.x \?\? 0\)/);
+    assert.match(launcher, /"x": point\.x,/);
+    assert.match(launcher, /"y": point\.y,/);
+    assert.doesNotMatch(launcher, /point\.x - \(screen\.x/);
+    assert.doesNotMatch(launcher, /point\.y - \(screen\.y/);
     assert.match(launcher, /"size": actualIconSize \* \(iconSlot\.scale \|\| 1\)/);
     // The dock must not be sent to the shared bar island: that is what made the
     // panel fly in from the top bar instead of the button.
