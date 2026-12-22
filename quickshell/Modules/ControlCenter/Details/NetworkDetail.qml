@@ -97,6 +97,8 @@ Item {
             iconName: "qr_code_scanner"
             visible: root.wifiMode && NetworkService.wifiEnabled && !NetworkService.wifiToggling
             onClicked: {
+                if (PluginService.invokeCapability("wifi-qr-scanner", "showScanner"))
+                    return;
                 MultimediaService.ensureProbed();
                 if (!MultimediaService.available) {
                     ToastService.showError(I18n.tr("QR code scanner"), I18n.tr("QtMultimedia is not available"));

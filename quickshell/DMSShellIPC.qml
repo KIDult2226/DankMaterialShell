@@ -1465,6 +1465,12 @@ Item {
             return restored.length > 0 ? `PLUGINS_RESTORE_REQUESTED: ${restored.length}` : "NO_PLUGINS_TO_RESTORE";
         }
 
+        function invoke(capability: string, method: string): string {
+            if (!capability || !method)
+                return "ERROR: capability and method are required";
+            return PluginService.invokeCapability(capability, method) ? "PLUGIN_INVOCATION_SUCCESS" : "PLUGIN_INVOCATION_FAILED";
+        }
+
         target: "plugins"
     }
 
