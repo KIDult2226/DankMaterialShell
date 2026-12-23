@@ -311,6 +311,70 @@ Item {
         target: "control-center"
     }
 
+    // Top-edge fullscreen gesture bridge (niri left-half top swipe).
+    property bool _pendingNotificationCenterToggle: false
+
+    function _toggleNotificationCenterNow(): string {
+        const screen = CompositorService.getFocusedScreen() ?? Quickshell.screens[0] ?? null;
+        if (!screen)
+            return "NOTIFICATION_CENTER_FAILED";
+        if (PopoutService.routeToIsland("notificationcenter", screen, true, ""))
+            return "NOTIFICATION_CENTER_TOGGLE_SUCCESS";
+        const popout = PopoutService.notificationCenterPopout ?? PopoutService.notificationCenterLoader?.item ?? null;
+        if (!popout)
+            return "NOTIFICATION_CENTER_WAITING";
+        PopoutService.setPosition(popout, screen.width / 2, 0, 0, "", screen);
+        popout.toggle();
+        return "NOTIFICATION_CENTER_TOGGLE_SUCCESS";
+    }
+
+    Connections {
+        target: PopoutService.notificationCenterLoader
+        enabled: target !== null
+        function onItemChanged() {
+            if (!root._pendingNotificationCenterToggle || !target?.item)
+                return;
+            const result = root._toggleNotificationCenterNow();
+            if (result === "NOTIFICATION_CENTER_TOGGLE_SUCCESS")
+                root._pendingNotificationCenterToggle = false;
+        }
+    }
+
+    IpcHandler {
+        function toggle(): string {
+            const screen = CompositorService.getFocusedScreen() ?? Quickshell.screens[0] ?? null;
+            if (!screen)
+                return "NOTIFICATION_CENTER_FAILED";
+            if (PopoutService.routeToIsland("notificationcenter", screen, true, ""))
+                return "NOTIFICATION_CENTER_TOGGLE_SUCCESS";
+            if (PopoutService.notificationCenterPopout)
+                return root._toggleNotificationCenterNow();
+            const loader = PopoutService.notificationCenterLoader;
+            if (!loader)
+                return "NOTIFICATION_CENTER_FAILED";
+            root._pendingNotificationCenterToggle = true;
+            loader.active = true;
+            return "NOTIFICATION_CENTER_OPENING";
+        }
+
+        function open(): string {
+            return toggle();
+        }
+
+        function close(): string {
+            root._pendingNotificationCenterToggle = false;
+            PopoutService.closeNotificationCenter();
+            return "NOTIFICATION_CENTER_CLOSED";
+        }
+
+        function status(): string {
+            const popout = PopoutService.notificationCenterPopout;
+            return popout?.shouldBeVisible ? "visible" : "hidden";
+        }
+
+        target: "notification-center"
+    }
+
     IpcHandler {
         // Screenshot region-select handshake
         function begin(): string {

@@ -6,10 +6,74 @@ import qs.Modules.Settings.Widgets
 Item {
     id: root
 
-    readonly property var actionValues: [""].concat(TouchGestureService.actionNames)
-    readonly property var actionLabels: actionValues.map(action => action ? TouchGestureService.actionLabels[action] : I18n.tr("None"))
-    readonly property int fingers: TouchGestureService.fingers
-    readonly property int extraFingers: fingers + 1
+    readonly property var guides: [
+        {
+            "kind": "columns",
+            "fingers": 3,
+            "title": "三指左右滑动 · 列队列滚动",
+            "description": "左右滑动整个列队列，列会跟手移动并在松手时自然吸附到最近一列。"
+        },
+        {
+            "kind": "workspaces",
+            "fingers": 3,
+            "title": "三指上下滑动 · 工作区滚动",
+            "description": "上下滑动切换工作区，整个桌面跟手滚动；反方向滑回可以取消。"
+        },
+        {
+            "kind": "resize",
+            "fingers": 4,
+            "title": "四指左右滑动 · 调整窗口宽度",
+            "description": "在任意平铺或浮动窗口上左右滑动，实时调整窗口/列宽，松手保留宽度。"
+        },
+        {
+            "kind": "fullscreen",
+            "fingers": 4,
+            "title": "四指上滑 · 进入全屏",
+            "description": "在正常窗口上四指上滑一次，进入全屏；浮动窗口同样适用。"
+        },
+        {
+            "kind": "close",
+            "fingers": 4,
+            "title": "四指下滑 · 退出全屏 / 关闭窗口",
+            "description": "全屏窗口四指下滑退出全屏；普通窗口四指下滑关闭窗口。下滑过程会实时预览进度，松手前可反向滑回取消。"
+        },
+        {
+            "kind": "tap",
+            "fingers": 4,
+            "title": "四指轻点 · 最大化 / 恢复宽度",
+            "description": "四指在窗口上轻点，在最大化与最大化之前的列宽之间切换。"
+        },
+        {
+            "kind": "doubletap",
+            "fingers": 4,
+            "title": "四指双击 · 浮动 / 退出浮动",
+            "description": "四指快速双击窗口，在浮动窗口与平铺窗口之间切换。"
+        },
+        {
+            "kind": "pinch",
+            "fingers": 4,
+            "title": "四指 / 五指向内收拢、向外扩张",
+            "description": "收拢等同于下滑：全屏时退出全屏，普通窗口关闭；向外扩张进入全屏。全程实时预览，可中途反向滑回取消。"
+        },
+        {
+            "kind": "edge",
+            "fingers": 1,
+            "title": "左右边缘单指滑动 · 列队列滚动",
+            "description": "从左右屏幕边缘向内滑动，列队列跟手滚动；到最边缘时窗口只轻微跟随并回弹，快速滑动则快速移动并回弹，不再交换左右窗口。"
+        },
+        {
+            "kind": "overview",
+            "fingers": 1,
+            "title": "底部边缘上滑 · 连续呼出概览",
+            "description": "从底边向上滑动，概览随手指连续展开、可反向拖回；Dock 小白条热区保留给 Dock，不会误触。"
+        },
+        {
+            "kind": "top",
+            "fingers": 1,
+            "title": "顶部边缘下滑 · 仅全屏时生效",
+            "description": "仅当窗口全屏时激活：屏幕左半向下滑呼出通知部件，屏幕右半向下滑呼出磁贴/快捷控制部件。"
+        }
+    ]
 
     SettingsPage {
         id: settingsColumn
@@ -18,14 +82,14 @@ Item {
             width: parent.width
             paintBackground: false
             visible: !CompositorService.isNiri
-            text: I18n.tr("Touch gestures need niri with touchscreen gesture support. The settings are still saved.", "touch gesture settings note when the compositor is not niri")
+            text: "触摸手势需要带触摸屏手势支持的 niri。设置仍会保存，但当前合成器不会执行固定手势。"
         }
 
         SettingsDeferred {
             SettingsCard {
                 tab: "touch_gestures"
-                tags: ["touch", "gesture", "touchscreen", "enable", "osd", "feedback"]
-                title: I18n.tr("Touch gestures", "settings card title for touchscreen gestures")
+                tags: ["touch", "gesture", "touchscreen", "enable", "osd", "feedback", "fixed"]
+                title: "触摸手势"
                 settingKey: "touchGesturesGeneral"
                 iconName: "touch_app"
 
@@ -33,8 +97,8 @@ Item {
                     tags: ["touch", "gesture", "touchscreen", "enable", "disable"]
                     settingKey: "touchGesturesEnabled"
                     resetKeys: []
-                    text: I18n.tr("Enable touch gestures", "toggle that turns touchscreen gestures on")
-                    description: I18n.tr("Edge swipes and multi-finger gestures on the touchscreen")
+                    text: "启用触摸手势"
+                    description: "边缘滑动、三指/四指手势与手指示意"
                     checked: TouchGestureService.enabled
                     onToggled: checked => TouchGestureService.setEnabled(checked)
                 }
@@ -43,17 +107,16 @@ Item {
                     tags: ["touch", "gesture", "osd", "feedback", "label", "announce"]
                     settingKey: "touchGesturesOsd"
                     resetKeys: []
-                    text: I18n.tr("Show gesture feedback", "toggle that shows an on-screen label for touch gestures")
-                    description: I18n.tr("Announce the gesture and its action in a short on-screen display")
+                    text: "显示手势提示"
+                    description: "在手势执行时短暂显示动作提示（OSD）"
                     checked: TouchGestureService.osdEnabled
                     onToggled: checked => TouchGestureService.setOsdEnabled(checked)
                 }
 
-
                 SettingsRow {
                     tags: ["touch", "gesture", "apply", "niri", "config", "reload"]
-                    title: I18n.tr("Apply to niri")
-                    subtitle: I18n.tr("Changes are applied automatically. Writes %1").arg(Paths.shortenHome(TouchGestureService.niriConfigPath))
+                    title: "应用到 niri"
+                    subtitle: "更改会自动应用；固定手势也会同步写入兼容配置。%1".arg(Paths.shortenHome(TouchGestureService.niriConfigPath))
                     clickable: true
                     showChevron: true
                     onClicked: TouchGestureService.apply()
@@ -64,225 +127,52 @@ Item {
         SettingsDeferred {
             SettingsCard {
                 tab: "touch_gestures"
-                tags: ["touch", "gesture", "fingers", "tap", "swipe", "three", "finger", "maximize", "overview", "close", "fullscreen", "resize"]
-                title: I18n.tr("Multi-finger gestures", "settings card title for three-finger touchscreen gestures")
-                settingKey: "touchGesturesFingers"
-                iconName: "back_hand"
-                enabled: TouchGestureService.enabled
+                tags: ["touch", "gesture", "guide", "demo", "fixed", "touchscreen"]
+                title: "固定手势说明与演示"
+                settingKey: "touchGesturesFixedGuide"
+                iconName: "gesture"
 
-                SettingsDropdownRow {
-                    tags: ["touch", "gesture", "fingers", "count", "three", "four"]
-                    text: I18n.tr("Finger count")
-                    description: I18n.tr("Base count for taps and swipes; extra-finger actions use one more.")
-                    options: ["3", "4"]
-                    optionValues: ["3", "4"]
-                    currentValue: "" + TouchGestureService.fingers
-                    onValueChanged: value => TouchGestureService.setFingers(Number(value))
-                }
+                Column {
+                    id: guideColumn
 
-                SettingsDropdownRow {
-                    tags: ["touch", "tap", "finger", "maximize"]
-                    text: I18n.tr("%1-finger tap").arg(root.fingers)
-                    options: root.actionLabels
-                    optionValues: root.actionValues
-                    currentValue: TouchGestureService.tap
-                    onValueChanged: value => TouchGestureService.setAction("tap", value)
-                }
+                    width: parent ? parent.width : 0
+                    spacing: Theme.spacingS
 
-                SettingsDropdownRow {
-                    tags: ["touch", "tap", "finger", "overview", "more", "extra"]
-                    text: I18n.tr("%1-finger tap (extra finger)").arg(root.extraFingers)
-                    description: I18n.tr("Runs for a tap with one finger more than the base count.")
-                    options: root.actionLabels
-                    optionValues: root.actionValues
-                    currentValue: TouchGestureService.tapMore
-                    onValueChanged: value => TouchGestureService.setAction("tapMore", value)
-                }
+                    Repeater {
+                        model: root.guides
 
-                SettingsDropdownRow {
-                    tags: ["touch", "swipe", "up", "finger", "fullscreen", "extra"]
-                    text: I18n.tr("%1-finger swipe up").arg(root.extraFingers)
-                    description: I18n.tr("The base %1-finger vertical swipe moves between workspaces.").arg(root.fingers)
-                    options: root.actionLabels
-                    optionValues: root.actionValues
-                    currentValue: TouchGestureService.swipeMoreUp
-                    onValueChanged: value => TouchGestureService.setAction("swipeMoreUp", value)
-                }
+                        delegate: SettingsRow {
+                            id: guideRow
 
-                SettingsDropdownRow {
-                    tags: ["touch", "swipe", "down", "finger", "close", "extra"]
-                    text: I18n.tr("%1-finger swipe down").arg(root.extraFingers)
-                    options: root.actionLabels
-                    optionValues: root.actionValues
-                    currentValue: TouchGestureService.swipeMoreDown
-                    onValueChanged: value => TouchGestureService.setAction("swipeMoreDown", value)
-                }
+                            required property var modelData
+                            required property int index
 
-                SettingsToggleRow {
-                    tags: ["touch", "horizontal", "swipe", "resize", "column", "drag"]
-                    settingKey: "touchGesturesHorizontalSwipe"
-                    resetKeys: []
-                    text: I18n.tr("Horizontal swipe resizes columns")
-                    description: I18n.tr("Extra-finger horizontal swipes always resize; enable this to make the base %1-finger horizontal swipe resize too.").arg(root.fingers)
-                    checked: TouchGestureService.horizontalSwipe
-                    onToggled: checked => TouchGestureService.setHorizontalSwipe(checked)
+                            width: guideColumn.width
+                            clickable: true
+                            showChevron: false
+                            title: modelData.title
+                            subtitle: modelData.description
+
+                            body: TouchGestureDemo {
+                                id: demo
+
+                                width: parent ? parent.width : 282
+                                height: 156
+                                kind: guideRow.modelData.kind
+                                fingerCount: guideRow.modelData.fingers
+                            }
+
+                            onClicked: demo.replay()
+                        }
+                    }
                 }
             }
         }
 
-        SettingsDeferred {
-            SettingsCard {
-                tab: "touch_gestures"
-                tags: ["touch", "gesture", "hold", "drag", "move", "column", "workspace", "left", "right", "up", "down"]
-                title: I18n.tr("Hold and drag", "settings card title for held touchscreen gestures")
-                settingKey: "touchGesturesHold"
-                iconName: "swipe"
-                enabled: TouchGestureService.enabled
-
-                SettingsDropdownRow {
-                    tags: ["touch", "hold", "left", "column", "move"]
-                    text: I18n.tr("Hold left")
-                    description: I18n.tr("%1-finger hold, then drag; the direction picks the action.").arg(root.fingers)
-                    options: root.actionLabels
-                    optionValues: root.actionValues
-                    currentValue: TouchGestureService.holdLeft
-                    onValueChanged: value => TouchGestureService.setAction("holdLeft", value)
-                }
-
-                SettingsDropdownRow {
-                    tags: ["touch", "hold", "right", "column", "move"]
-                    text: I18n.tr("Hold right")
-                    options: root.actionLabels
-                    optionValues: root.actionValues
-                    currentValue: TouchGestureService.holdRight
-                    onValueChanged: value => TouchGestureService.setAction("holdRight", value)
-                }
-
-                SettingsDropdownRow {
-                    tags: ["touch", "hold", "up", "workspace", "move"]
-                    text: I18n.tr("Hold up")
-                    options: root.actionLabels
-                    optionValues: root.actionValues
-                    currentValue: TouchGestureService.holdUp
-                    onValueChanged: value => TouchGestureService.setAction("holdUp", value)
-                }
-
-                SettingsDropdownRow {
-                    tags: ["touch", "hold", "down", "workspace", "move"]
-                    text: I18n.tr("Hold down")
-                    options: root.actionLabels
-                    optionValues: root.actionValues
-                    currentValue: TouchGestureService.holdDown
-                    onValueChanged: value => TouchGestureService.setAction("holdDown", value)
-                }
-            }
-        }
-
-        SettingsDeferred {
-            SettingsCard {
-                tab: "touch_gestures"
-                tags: ["touch", "gesture", "edge", "swipe", "left", "right", "top", "bottom", "focus", "column", "workspace"]
-                title: I18n.tr("Screen edges", "settings card title for touchscreen edge swipes")
-                settingKey: "touchGesturesEdges"
-                iconName: "border_style"
-                enabled: TouchGestureService.enabled
-
-                SettingsDropdownRow {
-                    tags: ["touch", "edge", "left", "focus", "scroll", "column"]
-                    text: I18n.tr("Swipe from the left edge")
-                    description: I18n.tr("Single-finger swipe from the edge.")
-                    options: root.actionLabels
-                    optionValues: root.actionValues
-                    currentValue: TouchGestureService.edgeLeft
-                    onValueChanged: value => TouchGestureService.setAction("edgeLeft", value)
-                }
-
-                SettingsDropdownRow {
-                    tags: ["touch", "edge", "right", "focus", "scroll", "column"]
-                    text: I18n.tr("Swipe from the right edge")
-                    options: root.actionLabels
-                    optionValues: root.actionValues
-                    currentValue: TouchGestureService.edgeRight
-                    onValueChanged: value => TouchGestureService.setAction("edgeRight", value)
-                }
-
-                SettingsDropdownRow {
-                    tags: ["touch", "edge", "top", "workspace"]
-                    text: I18n.tr("Swipe from the top edge")
-                    options: root.actionLabels
-                    optionValues: root.actionValues
-                    currentValue: TouchGestureService.edgeTop
-                    onValueChanged: value => TouchGestureService.setAction("edgeTop", value)
-                }
-
-                SettingsDropdownRow {
-                    tags: ["touch", "edge", "bottom", "workspace"]
-                    text: I18n.tr("Swipe from the bottom edge")
-                    description: I18n.tr("Ignored while the continuous Overview gesture is on and nothing else is bound.", "touchscreen bottom edge action, ignored when continuous overview drives it")
-                    options: root.actionLabels
-                    optionValues: root.actionValues
-                    currentValue: TouchGestureService.edgeBottom
-                    onValueChanged: value => TouchGestureService.setAction("edgeBottom", value)
-                }
-
-                SettingsToggleRow {
-                    tags: ["touch", "edge", "bottom", "overview", "continuous", "gesture"]
-                    text: I18n.tr("Pull the Overview out of the bottom edge", "settings toggle for the continuous bottom-edge overview gesture")
-                    description: I18n.tr("A swipe from the bottom edge drags the Overview open with the finger and lets you drag it back. Only binds to anything else when the swipe above is set to a different action.")
-                    settingKey: "touchGesturesContinuousBottomOverview"
-                    resetKeys: []
-                    checked: TouchGestureService.edgeBottomContinuous
-                    onToggled: checked => TouchGestureService.setEdgeBottomContinuous(checked)
-                }
-            }
-        }
-
-        SettingsDeferred {
-            SettingsCard {
-                tab: "touch_gestures"
-                tags: ["touch", "gesture", "corner", "diagonal", "swipe", "top", "bottom", "left", "right"]
-                title: I18n.tr("Screen corners", "settings card title for touchscreen corner diagonal swipes")
-                settingKey: "touchGesturesCorners"
-                iconName: "rounded_corner"
-                enabled: TouchGestureService.enabled
-
-                SettingsDropdownRow {
-                    tags: ["touch", "corner", "top", "left"]
-                    text: I18n.tr("Swipe from the top-left corner")
-                    description: I18n.tr("Single-finger diagonal swipe inward from a corner.")
-                    options: root.actionLabels
-                    optionValues: root.actionValues
-                    currentValue: TouchGestureService.cornerTopLeft
-                    onValueChanged: value => TouchGestureService.setAction("cornerTopLeft", value)
-                }
-
-                SettingsDropdownRow {
-                    tags: ["touch", "corner", "top", "right"]
-                    text: I18n.tr("Swipe from the top-right corner")
-                    options: root.actionLabels
-                    optionValues: root.actionValues
-                    currentValue: TouchGestureService.cornerTopRight
-                    onValueChanged: value => TouchGestureService.setAction("cornerTopRight", value)
-                }
-
-                SettingsDropdownRow {
-                    tags: ["touch", "corner", "bottom", "left"]
-                    text: I18n.tr("Swipe from the bottom-left corner")
-                    options: root.actionLabels
-                    optionValues: root.actionValues
-                    currentValue: TouchGestureService.cornerBottomLeft
-                    onValueChanged: value => TouchGestureService.setAction("cornerBottomLeft", value)
-                }
-
-                SettingsDropdownRow {
-                    tags: ["touch", "corner", "bottom", "right"]
-                    text: I18n.tr("Swipe from the bottom-right corner")
-                    options: root.actionLabels
-                    optionValues: root.actionValues
-                    currentValue: TouchGestureService.cornerBottomRight
-                    onValueChanged: value => TouchGestureService.setAction("cornerBottomRight", value)
-                }
-            }
+        SettingsNoteRow {
+            width: parent.width
+            paintBackground: false
+            text: "以上手势为固定行为，不再提供自定义动作或开关覆盖；点击任意手势示意可重播动画。"
         }
     }
 }
