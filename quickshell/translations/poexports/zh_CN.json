@@ -9018,6 +9018,9 @@
   "Scan": {
     "Scan": "扫描"
   },
+  "Scanning your face...": {
+    "Scanning your face...": "正在扫描人脸…"
+  },
   "Scanning...": {
     "Scanning...": "正在扫描…"
   },
@@ -12801,6 +12804,9 @@
   },
   "Face not recognized - use password": {
     "Face not recognized - use password": "未识别人脸 - 请使用密码"
+  },
+  "Face unlock": {
+    "Face unlock": "人脸解锁"
   },
   "Face verified. Press Enter to unlock.": {
     "Face verified. Press Enter to unlock.": "人脸已验证。按 Enter 解锁。"

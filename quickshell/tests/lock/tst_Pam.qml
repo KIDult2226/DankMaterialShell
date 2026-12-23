@@ -504,4 +504,15 @@ TestCase {
         compare(pam.face.lastResponse, "yes");
         verify(!pam.faceConfirming);
     }
+
+    function test_faceRetryAfterFailureStartsNewScan() {
+        const pam = faceLockedPam();
+        pam.face.finish(PamResult.Failed);
+        compare(pam.faceState, "fail");
+        compare(pam.face.starts, 1);
+        pam.retryFace();
+        tryCompare(pam.face, "active", true);
+        compare(pam.face.starts, 2);
+        compare(pam.faceState, "scanning");
+    }
 }

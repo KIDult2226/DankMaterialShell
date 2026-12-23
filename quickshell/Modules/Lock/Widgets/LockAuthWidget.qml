@@ -137,6 +137,17 @@ Item {
         pam.u2f.startForAlternativeAuth();
     }
 
+    function canUseFaceUnlock() {
+        return !demoMode && pam && (pam.faceAvailable ?? false) && !pam.authBusy && !pam.u2fPending && !unlocking;
+    }
+
+    function triggerFaceUnlock() {
+        if (!canUseFaceUnlock() || (pam.faceAuthenticating ?? false))
+            return;
+        passwordField.clear();
+        pam.retryFace();
+    }
+
     function securityKeyShortcutMatches(event) {
         return SettingsData.lockScreenSecurityKeyShortcutEnabled && KeyUtils.eventMatchesCombo(event, SettingsData.lockScreenSecurityKeyShortcut);
     }
@@ -716,6 +727,8 @@ Item {
                             margin += enterButton.width + Theme.spacingXXS;
                         if (securityKeyButton.visible)
                             margin += securityKeyButton.width;
+                        if (faceButton.visible)
+                            margin += faceButton.width;
                         if (virtualKeyboardButton.visible)
                             margin += virtualKeyboardButton.width;
                         if (revealButton.visible)
@@ -920,7 +933,7 @@ Item {
 
                     anchors.left: lockIconContainer.right
                     anchors.leftMargin: root.minimal ? 0 : Theme.spacingM
-                    anchors.right: (revealButton.visible ? revealButton.left : (virtualKeyboardButton.visible ? virtualKeyboardButton.left : (securityKeyButton.visible ? securityKeyButton.left : (enterButton.visible ? enterButton.left : (loadingSpinner.visible ? loadingSpinner.left : parent.right)))))
+                    anchors.right: (revealButton.visible ? revealButton.left : (virtualKeyboardButton.visible ? virtualKeyboardButton.left : (securityKeyButton.visible ? securityKeyButton.left : (faceButton.visible ? faceButton.left : (enterButton.visible ? enterButton.left : (loadingSpinner.visible ? loadingSpinner.left : parent.right))))))
                     anchors.rightMargin: Theme.spacingXXS
                     anchors.verticalCenter: parent.verticalCenter
                     visible: !root.dots && !root.ring
@@ -987,7 +1000,7 @@ Item {
 
                     anchors.left: lockIconContainer.right
                     anchors.leftMargin: root.minimal ? 0 : Theme.spacingM
-                    anchors.right: (revealButton.visible ? revealButton.left : (virtualKeyboardButton.visible ? virtualKeyboardButton.left : (securityKeyButton.visible ? securityKeyButton.left : (enterButton.visible ? enterButton.left : (loadingSpinner.visible ? loadingSpinner.left : parent.right)))))
+                    anchors.right: (revealButton.visible ? revealButton.left : (virtualKeyboardButton.visible ? virtualKeyboardButton.left : (securityKeyButton.visible ? securityKeyButton.left : (faceButton.visible ? faceButton.left : (enterButton.visible ? enterButton.left : (loadingSpinner.visible ? loadingSpinner.left : parent.right))))))
                     anchors.rightMargin: Theme.spacingXXS
                     anchors.top: parent.top
                     anchors.bottom: parent.bottom
@@ -1079,7 +1092,7 @@ Item {
                     focusPolicy: Qt.NoFocus
                     Accessible.name: parent.showPassword ? I18n.tr("Hide password") : I18n.tr("Show password")
 
-                    anchors.right: virtualKeyboardButton.visible ? virtualKeyboardButton.left : (securityKeyButton.visible ? securityKeyButton.left : (enterButton.visible ? enterButton.left : (loadingSpinner.visible ? loadingSpinner.left : parent.right)))
+                    anchors.right: virtualKeyboardButton.visible ? virtualKeyboardButton.left : (securityKeyButton.visible ? securityKeyButton.left : (faceButton.visible ? faceButton.left : (enterButton.visible ? enterButton.left : (loadingSpinner.visible ? loadingSpinner.left : parent.right))))
                     anchors.rightMargin: 0
                     anchors.verticalCenter: parent.verticalCenter
                     iconName: parent.showPassword ? "visibility_off" : "visibility"
@@ -1094,7 +1107,7 @@ Item {
 
                     focusPolicy: Qt.NoFocus
 
-                    anchors.right: enterButton.visible ? enterButton.left : (loadingSpinner.visible ? loadingSpinner.left : parent.right)
+                    anchors.right: faceButton.visible ? faceButton.left : (enterButton.visible ? enterButton.left : (loadingSpinner.visible ? loadingSpinner.left : parent.right))
                     anchors.rightMargin: 0
                     anchors.verticalCenter: parent.verticalCenter
                     iconName: "passkey"
@@ -1103,6 +1116,23 @@ Item {
                     enabled: visible && root.showPasswordField
                     tooltipText: SettingsData.lockScreenSecurityKeyShortcutEnabled ? I18n.tr("Security key (%1)", "lock screen security key button tooltip with shortcut").arg(SettingsData.lockScreenSecurityKeyShortcut) : I18n.tr("Security key", "lock screen security key button tooltip")
                     onClicked: root.triggerSecurityKeyUnlock()
+                }
+
+                LockActionButton {
+                    id: faceButton
+
+                    focusPolicy: Qt.NoFocus
+                    Accessible.name: I18n.tr("Face unlock")
+
+                    anchors.right: enterButton.visible ? enterButton.left : (loadingSpinner.visible ? loadingSpinner.left : parent.right)
+                    anchors.rightMargin: 0
+                    anchors.verticalCenter: parent.verticalCenter
+                    iconName: "face"
+                    buttonSize: Theme.buttonHeightXS
+                    visible: root.canUseFaceUnlock() && !root.ring && !root.minimal
+                    enabled: visible && !(root.pam?.faceAuthenticating ?? false) && root.showPasswordField
+                    tooltipText: (root.pam?.faceAuthenticating ?? false) ? I18n.tr("Scanning your face...") : I18n.tr("Face unlock")
+                    onClicked: root.triggerFaceUnlock()
                 }
 
                 LockActionButton {
@@ -1118,7 +1148,7 @@ Item {
                     KeyNavigation.backtab: passwordField
                     Accessible.name: I18n.tr("On-screen keyboard")
 
-                    anchors.right: securityKeyButton.visible ? securityKeyButton.left : (enterButton.visible ? enterButton.left : (loadingSpinner.visible ? loadingSpinner.left : parent.right))
+                    anchors.right: securityKeyButton.visible ? securityKeyButton.left : (faceButton.visible ? faceButton.left : (enterButton.visible ? enterButton.left : (loadingSpinner.visible ? loadingSpinner.left : parent.right)))
                     anchors.rightMargin: securityKeyButton.visible || enterButton.visible ? 0 : Theme.spacingS
                     anchors.verticalCenter: parent.verticalCenter
                     iconName: "keyboard"
