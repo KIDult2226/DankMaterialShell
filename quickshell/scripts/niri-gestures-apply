@@ -191,53 +191,31 @@ action_line() {
 }
 
 build_gestures() {
+    # Touch gestures are fixed by the compositor policy. This file only carries
+    # the master enable state; all action bindings below are static fallbacks
+    # for older niri builds (new niri implements the fixed table natively).
     if [ "$enabled" != true ]; then
+        printf 'gestures {\n'
+        printf '    touchscreen-swipe {\n'
+        printf '        off\n'
+        printf '    }\n'
+        printf '}\n'
         return
     fi
     printf 'gestures {\n'
     printf '    show-touch-points "gestures"\n'
     printf '    touchscreen-swipe {\n'
-    printf '        fingers %s\n' "$fingers"
-    if [ "$horizontalSwipe" = true ]; then
-        printf '        horizontal-swipe "resize-column"\n'
-    fi
-    action_line '        ' tap "$tap"
-    action_line '        ' tap-more "$tapMore"
-    action_line '        ' swipe-more-down "$swipeMoreDown"
-    action_line '        ' swipe-more-up "$swipeMoreUp"
-    if [ -n "$holdLeft$holdRight$holdUp$holdDown" ]; then
-        printf '        hold {\n'
-        action_line '            ' left "$holdLeft"
-        action_line '            ' right "$holdRight"
-        action_line '            ' up "$holdUp"
-        action_line '            ' down "$holdDown"
-        printf '        }\n'
-    fi
+    printf '        fingers 3\n'
+    action_line '        ' tap maximize-column
+    action_line '        ' tap-more maximize-column
+    action_line '        ' swipe-more-up fullscreen-window
+    action_line '        ' swipe-more-down close-window
     printf '    }\n'
-    if [ -n "$edgeLeft$edgeRight$edgeTop$edgeBottom" ] || [ "$edgeBottomContinuous" = true ]; then
-        printf '    touchscreen-edge-swipe {\n'
-        # Only emit the explicit flag when it differs from niri's default (true).
-        if [ "$edgeBottomContinuous" != true ]; then
-            printf '        continuous-overview false\n'
-        fi
-        action_line '        ' left "$edgeLeft"
-        action_line '        ' right "$edgeRight"
-        action_line '        ' top "$edgeTop"
-        # With the continuous Overview on, an unbound or toggle-overview bottom edge is
-        # driven by niri itself; any other action stays a discrete one-shot trigger.
-        if [ "$edgeBottomContinuous" != true ] || { [ "$edgeBottom" != "" ] && [ "$edgeBottom" != toggle-overview ]; }; then
-            action_line '        ' bottom "$edgeBottom"
-        fi
-        printf '    }\n'
-    fi
-    if [ -n "$cornerTopLeft$cornerTopRight$cornerBottomLeft$cornerBottomRight" ]; then
-        printf '    touchscreen-corner-swipe {\n'
-        action_line '        ' top-left "$cornerTopLeft"
-        action_line '        ' top-right "$cornerTopRight"
-        action_line '        ' bottom-left "$cornerBottomLeft"
-        action_line '        ' bottom-right "$cornerBottomRight"
-        printf '    }\n'
-    fi
+    printf '    touchscreen-edge-swipe {\n'
+    printf '        continuous-overview true\n'
+    action_line '        ' left focus-column-left
+    action_line '        ' right focus-column-right
+    printf '    }\n'
     printf '}\n'
 }
 
