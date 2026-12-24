@@ -55,4 +55,3 @@ layer-rule {
     match namespace="^dms:notification-popup$"
     block-out-from "screencast" kind="hide"
 }
-
