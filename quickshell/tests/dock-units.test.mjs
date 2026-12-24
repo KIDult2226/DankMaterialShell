@@ -159,4 +159,3 @@ test("both dock endpoints leave a gap between the press ring and the frame at re
     assert.equal(config.haloDiameter(32, { ...dock, spacing: 0 }, 12, 2), 32);
     assert.equal(config.haloDiameter(32, { ...dock, itemSpacing: 0 }, 12, 2), 32);
 });
-
