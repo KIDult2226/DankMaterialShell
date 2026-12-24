@@ -19,12 +19,12 @@ The app drawer prepares the next half screen of results and follows the finger a
 >
 > **通用 / Universal**
 > - Dux Shell 2.x touch desktop: Dock press/drag/long-press, tray swipe, launch cards and immediate activation with niri Genie/OpenMorph handoff; app-drawer touch scroll; per-frame Dock reorder previews; touch gesture settings and niri 3/4-finger integration.
-> - Control Center quick settings for auto brightness and gaze keep-awake; lock screen (touch unlock, optional Gaze, portrait clock); ICC colour profiles, per-output colour temperature and 3D LUT; virtual-keyboard Fcitx5 candidate strip/paging; Network pop-out with per-process speed and Wi-Fi QR plugin capability; pinyin app-drawer sorting; Chinese localization.
+> - Control Center quick settings: touch selection and corner/edge resizing of tiles in edit mode, auto brightness and gaze keep-awake; lock screen (touch unlock, optional Gaze, portrait clock); ICC colour profiles, per-output colour temperature and 3D LUT; virtual-keyboard Fcitx5 candidate strip/paging; Network pop-out with per-process speed and Wi-Fi QR plugin capability; pinyin app-drawer sorting; Chinese localization.
 >
 > **Y900 / 8E (SM8750) 专用 / specific**
 > - Auto-rotation via `iio-sensor-proxy` and niri output rotation; Y900 magnetic keyboard/cover detection; 3x HiDPI 3840x2560@120Hz layout; backlight/side-key and Gaze lock-screen integration; validated on the Y900 Dux/niri stack.
 >
-> **Branch**: `main` (`c9266aa43`; latest release pin `433abc6a`). **Release**: [`desktop-2026.12.23.1`](https://github.com/KIDult2226/desktop-env-forks/releases/tag/desktop-2026.12.23.1), package `dux-shell-touch-2.2.0.r6395.g433abc6a-1` (aarch64/x86_64). Repository name is historical; upstream is `duxlabs-dev/dux-shell`.
+> **Branch**: `main` (`3ad61dc62`; latest release pin `433abc6a`). **Release**: [`desktop-2026.12.23.1`](https://github.com/KIDult2226/desktop-env-forks/releases/tag/desktop-2026.12.23.1), package `dux-shell-touch-2.2.0.r6395.g433abc6a-1` (aarch64/x86_64). Repository name is historical; upstream is `duxlabs-dev/dux-shell`.
 
 ---
 
