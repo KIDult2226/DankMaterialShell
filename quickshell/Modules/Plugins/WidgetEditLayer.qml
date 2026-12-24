@@ -21,6 +21,69 @@ FocusScope {
     property var shownTypes: []
     property string selectedInstanceId: ""
     property int _itemRevision: 0
+    property int layoutRevision: 0
+    function notifyLayoutChanged() {
+        layoutRevision++;
+    }
+
+    // A synced lock clock saved in landscape can land on the centered auth box
+    // in portrait. Keep that saved spot when it is free, otherwise fall back to
+    // the nearest free stock candidate.
+    function portraitClockPosition(item, x, y, width, height) {
+        if (!lockScreen || editMode || width <= 0 || height <= 0 || root.width <= 0 || root.height <= 0 || root.width >= root.height)
+            return null;
+        const gap = Theme.spacingL;
+        const rect = {
+            x,
+            y,
+            width,
+            height
+        };
+        const obstacles = [];
+        let overlaps = false;
+        for (let i = 0; i < repeater.count; i++) {
+            const other = repeater.itemAt(i);
+            if (!other || other === item || !other.visible || other.width <= 0 || other.height <= 0)
+                continue;
+            const obstacle = {
+                x: other.x - gap,
+                y: other.y - gap,
+                width: other.width + gap * 2,
+                height: other.height + gap * 2
+            };
+            if (Placement.intersects(rect, obstacle))
+                overlaps = true;
+            obstacles.push(obstacle);
+        }
+        if (!overlaps)
+            return null;
+        // Keep the horizontal middle (the landscape vertical middle rotates to
+        // portrait horizontal middle), moving down only past top-edge widgets.
+        const centerX = Math.max(0, (root.width - width) / 2);
+        const maxY = root.height - edgeInset - height;
+        let candidateY = edgeInset;
+        while (candidateY <= maxY) {
+            const candidate = {
+                x: centerX,
+                y: candidateY,
+                width,
+                height
+            };
+            let hit = null;
+            for (const obstacle of obstacles) {
+                if (Placement.intersects(candidate, obstacle)) {
+                    hit = obstacle;
+                    break;
+                }
+            }
+            if (!hit)
+                return Qt.point(centerX, candidateY);
+            if (hit.y + hit.height <= candidateY)
+                break;
+            candidateY = hit.y + hit.height;
+        }
+        return null;
+    }
     function shows(type) {
         return shownTypes.length === 0 || shownTypes.indexOf(type) >= 0;
     }
@@ -175,6 +238,7 @@ FocusScope {
     }
 
     function refreshPlacement() {
+        notifyLayoutChanged();
         if (!lockScreen || !completed || editMode || preview || width <= 0 || height <= 0)
             return;
         lockedPositions = currentPlacement();

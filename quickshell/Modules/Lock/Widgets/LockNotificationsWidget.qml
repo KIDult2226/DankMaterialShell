@@ -57,6 +57,15 @@ Item {
     implicitHeight: hasNotifications || editPlaceholder ? contentLoader.implicitHeight : 0
     clip: true
 
+    // The layout reserves a slot even when the last notification has gone.
+    function coversLockPoint(point) {
+        const target = contentLoader.item?.tapTarget;
+        if (!target?.visible)
+            return false;
+        const p = target.mapFromItem(root, point);
+        return chips ? target.childAt(p.x, p.y) !== null : target.contains(p);
+    }
+
     Loader {
         id: contentLoader
         anchors.fill: parent
@@ -92,6 +101,8 @@ Item {
 
         Item {
             id: chipHost
+
+            readonly property alias tapTarget: chipRow
 
             property int fitCount: root.visibleGroups.length
             // One width for every app chip keeps the row symmetric about the centre whatever the label lengths.
@@ -229,6 +240,7 @@ Item {
         id: countOnlyComponent
 
         Item {
+            readonly property alias tapTarget: countPill
             implicitWidth: countPill.width
             implicitHeight: countPill.height
 
@@ -273,10 +285,12 @@ Item {
         id: notificationListComponent
 
         Item {
+            readonly property alias tapTarget: cardViewport
             implicitWidth: LockMetrics.notificationCardWidth
             implicitHeight: Math.min(notificationColumn.implicitHeight, LockMetrics.notificationMaxHeight)
 
             ClippingRectangle {
+                id: cardViewport
                 anchors.centerIn: parent
                 width: parent.width
                 height: Math.min(notificationColumn.implicitHeight, parent.height)

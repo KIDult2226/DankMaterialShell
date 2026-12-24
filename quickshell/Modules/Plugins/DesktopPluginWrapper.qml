@@ -35,7 +35,19 @@ Item {
         DesktopWidgetRegistry.pendingRestores = Math.max(0, DesktopWidgetRegistry.pendingRestores - 1);
     }
 
-    Component.onDestruction: settlePendingFrame()
+    Component.onCompleted: DesktopWidgetRegistry.desktopSurfaces.add(root)
+    Component.onDestruction: {
+        DesktopWidgetRegistry.desktopSurfaces.delete(root);
+        settlePendingFrame();
+    }
+
+    function coversPoint(x, y) {
+        if (!widgetWindow.visible)
+            return false;
+        const left = widgetWindow.WlrLayershell.margins.left;
+        const top = widgetWindow.WlrLayershell.margins.top;
+        return x >= left && y >= top && x < left + widgetWindow.width && y < top + widgetWindow.height;
+    }
 
     onContentShowingChanged: {
         if (contentShowing) {

@@ -12,6 +12,8 @@ Singleton {
 
     property var registeredWidgets: ({})
     property var registeredWidgetsList: []
+    // Read on tap, not on every layout frame. Includes click-through widgets.
+    readonly property var desktopSurfaces: new Set()
     property bool editing: false
     property bool restoring: false
     property int pendingRestores: 0

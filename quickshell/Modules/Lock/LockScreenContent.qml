@@ -6,6 +6,7 @@ import qs.Common
 import qs.Modals
 import qs.Modules.Plugins
 import qs.Services
+import qs.Widgets
 import qs.DCommon.Session
 
 FocusScope {
@@ -32,6 +33,22 @@ FocusScope {
     readonly property Item backgroundItem: background
     readonly property bool backgroundReady: background.ready
     readonly property string backgroundKey: background.renderKey
+    readonly property bool blankTapReady: !demoMode && !greeterPreview && !unlocking && !powerMenu.isVisible && !switchUserPicker.shouldBeVisible && sessionLock?.secure === true && IdleService.isShellLocked && IdleService.canTapToSleep && visible && enabled && opacity > 0
+
+    function pointOnLockWidget(x, y) {
+        const children = widgetLayer.children;
+        for (let i = 0; i < children.length; ++i) {
+            const child = children[i];
+            if (!child || typeof child.instanceId !== "string" || child.instanceId === "" || !child.visible)
+                continue;
+            const p = child.mapFromItem(root, x, y);
+            if (child.contains(p) && (child.widgetContent?.coversLockPoint?.(p) ?? true))
+                return true;
+        }
+        if (authWidget && authWidget.pointOnLockTransient(x, y))
+            return true;
+        return false;
+    }
 
     signal unlockRequested
     signal passwordEdited(string text)
@@ -141,6 +158,12 @@ FocusScope {
         id: background
         anchors.fill: parent
         screenName: root.screenName
+    }
+
+    BlankDoubleTap {
+        enabled: root.blankTapReady
+        acceptPoint: (x, y) => !root.pointOnLockWidget(x, y)
+        onDoubleTap: (nx, ny) => IdleService.lockComponent.sleepAt(root.screenName, nx, ny)
     }
 
     Keys.onPressed: event => {
