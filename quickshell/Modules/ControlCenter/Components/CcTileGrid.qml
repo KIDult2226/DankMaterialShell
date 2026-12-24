@@ -63,6 +63,8 @@ DEditableGrid {
     signal accountsRequested
     signal closeRequested
     property bool tapToClose: false
+    property int selectedIndex: -1
+    property string selectedKey: ""
     property var runningToplevels: []
     // A member drag inside a quick-tiles group never reaches the grid's own interaction state.
     property bool memberDragging: false
@@ -108,8 +110,27 @@ DEditableGrid {
 
     commitHandler: items => model.setLayout(withHidden(items))
     onEditModeChanged: {
-        if (!editMode)
-            memberDragging = false;
+        if (editMode)
+            return;
+        memberDragging = false;
+        selectedIndex = -1;
+        selectedKey = "";
+    }
+    onSourceItemsChanged: {
+        if (selectedIndex >= 0 && tileKey(sourceItems[selectedIndex]) !== selectedKey) {
+            selectedIndex = -1;
+            selectedKey = "";
+        }
+    }
+
+    function tileKey(item) {
+        return item ? JSON.stringify([item.id || "", item.instanceId || ""]) : "";
+    }
+
+    function select(index) {
+        const item = sourceItems[index] ?? null;
+        selectedIndex = item ? index : -1;
+        selectedKey = tileKey(item);
     }
 
     // A grouped member expands under its group's tile.
