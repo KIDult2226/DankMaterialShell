@@ -33,6 +33,7 @@
 - 触摸与手势：Dock/托盘长按菜单、共享 500ms 按压时序、托盘下滑展开、手势 OSD 与设置页、niri 包装配置、i18n、指数量选择、返回按钮覆盖层不吞触摸。
 - 启动器按字母分组并显示常用应用；托盘菜单按实时屏幕几何定位。
 - 网络弹层逐进程网速与合计；锁屏 Gaze 人脸认证通道。
+- Y900 Control Center 亮度详情：恢复自动亮度开关/暂停/写入间隔（1/5/10 秒）/标准·柔和曲线（`AmbientBrightness` 读取 `tb522fu-ambient.sock`），并在同一快速设置面板新增注视不息屏开关、移开视线释放延迟（1/2/3/5/10 秒）与实时状态（`AttentionKeepAwake`，与 `lenovoExtras` 插件设置双向共用数据并调用 `lenovo-extras-ctl`）。
 - ICC：`core/internal/icc` 解析（TRC、LUT8/16、parametric、vcgt）、每输出 gamma ramp、每输出色温到 10000K、`dms icc set-temp` / `dms icc status`，以及三轮 review 的解析器越界/溢出、gamma 恢复、设置 UI 绑定等修复。
 - Chromium/Thorium GTK 主题刷新：`scripts/thorium-gtk-refresh` 在 DMS 更新 `dank-colors.css` 并 patch `adw-gtk3` 后复制独立命名的主题副本、切换 `gtk-theme`，让运行中的 Chromium 重读主题；保留 `window_bg_color` / `headerbar_bg_color` 角色分离（PR #4739），并用 `00-sync-types.json` 阻止受同步的 `browser.theme.user_color` 覆盖 GTK 主题。
 - 弹窗/托盘/启动占位收尾（`c4c27b236`）：`DPopoutHost` 非 `resizeMotion` 弹窗直接 `_snapBody()` 消除开窗宽度抖动；`SystemTrayBar` 恢复悬停/触摸整块放大（`1.06`）并修复右键被长按/拖拽状态吞掉的问题；重新启用 `LaunchPlaceholder` 即时占位卡片（由 `NiriService` 驱动，无单例环）。

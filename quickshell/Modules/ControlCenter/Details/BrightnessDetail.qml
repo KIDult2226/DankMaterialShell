@@ -102,6 +102,14 @@ Item {
                 title: BrightnessService.brightnessAvailable ? I18n.tr("No brightness devices available") : I18n.tr("Brightness control not available")
             }
 
+            AmbientBrightness {
+                visible: root.devices.some(device => device.name === "backlight:ktz8866-backlight")
+            }
+
+            AttentionKeepAwake {
+                visible: root.devices.some(device => device.name === "backlight:ktz8866-backlight")
+            }
+
             CcGroup {
                 id: deviceGroup
 
