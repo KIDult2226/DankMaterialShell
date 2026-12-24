@@ -219,28 +219,113 @@ Item {
     readonly property real gripInset: handleOverhang - Theme.spacingS / 2
 
     component ResizeBand: MouseArea {
+        id: band
+
         property int signX: 1
         property real startX: 0
         property real startY: 0
+        property bool touchActive: false
+        property bool mouseActive: false
+        property int touchId: -1
+
+        function beginTouch(local, id) {
+            const p = mapToItem(root, local.x, local.y);
+            startX = p.x - root.contentInset;
+            startY = p.y - root.contentInset;
+            touchActive = true;
+            touchId = id;
+            root.resizeStarted(startX, startY, signX);
+        }
+        function moveTouch(local) {
+            const p = mapToItem(root, local.x, local.y);
+            root.resizeMoved(p.x - root.contentInset, p.y - root.contentInset, 0);
+        }
+        function endTouch(commit) {
+            if (!touchActive)
+                return;
+            touchActive = false;
+            touchId = -1;
+            if (commit)
+                root.resizeEnded();
+            else
+                root.resizeCanceled();
+        }
 
         enabled: visible && !root.dragging
         hoverEnabled: true
         preventStealing: true
 
         onPressed: mouse => {
+            // Touch owns its own TapHandler; a Qt-synthesized mouse from a canceled touch must not restart a resize.
+            if (mouse.source === Qt.MouseEventSynthesizedByQt)
+                return;
             const p = mapToItem(root, mouse.x, mouse.y);
             startX = p.x - root.contentInset;
             startY = p.y - root.contentInset;
+            mouseActive = true;
             root.resizeStarted(startX, startY, signX);
         }
         onPositionChanged: mouse => {
-            if (!pressed)
+            if (!pressed || !mouseActive)
                 return;
             const p = mapToItem(root, mouse.x, mouse.y);
             root.resizeMoved(p.x - root.contentInset, p.y - root.contentInset, mouse.modifiers);
         }
-        onReleased: root.resizeEnded()
-        onCanceled: root.resizeCanceled()
+        onReleased: mouse => {
+            if (!mouseActive)
+                return;
+            mouseActive = false;
+            root.resizeEnded();
+        }
+        onCanceled: {
+            if (!mouseActive)
+                return;
+            mouseActive = false;
+            root.resizeCanceled();
+        }
+
+        // Touch owns selection and resizing in edit mode. A second finger hands the
+        // gesture to the shell instead of jumping the resize to another point.
+        TapHandler {
+            enabled: band.enabled
+            acceptedDevices: PointerDevice.TouchScreen
+            gesturePolicy: TapHandler.ReleaseWithinBounds
+            longPressThreshold: 0
+
+            onPressedChanged: {
+                if (pressed)
+                    band.beginTouch(point.position, point.id);
+            }
+            onPointChanged: {
+                if (!pressed || !band.touchActive)
+                    return;
+                if (point.id !== band.touchId) {
+                    band.endTouch(false);
+                    return;
+                }
+                band.moveTouch(point.position);
+            }
+            onTapped: point => {
+                if (!band.touchActive || point.id !== band.touchId)
+                    return;
+                band.moveTouch(point.position);
+                band.endTouch(true);
+            }
+            onGrabChanged: (transition, point) => {
+                if (!band.touchActive || transition === PointerDevice.GrabExclusive)
+                    return;
+                if (point.id !== band.touchId) {
+                    band.endTouch(false);
+                    return;
+                }
+                if (transition === PointerDevice.UngrabExclusive && point.state === EventPoint.Released) {
+                    band.moveTouch(point.position);
+                    band.endTouch(true);
+                    return;
+                }
+                band.endTouch(false);
+            }
+        }
     }
 
     component Handle: Item {

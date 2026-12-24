@@ -105,7 +105,8 @@ DEditableGridSlot {
     hoverMargin: CcMetrics.gridGap / 2
     readonly property bool editing: grid.editMode
     readonly property bool configOpen: grid.configIndex >= 0 && grid.savedIndex(index) === grid.configIndex
-    readonly property bool chromeShown: configOpen || chromeActive
+    readonly property bool selected: grid.selectedIndex === index
+    readonly property bool chromeShown: configOpen || selected || chromeActive
 
     activeFocusOnTab: editing
     onEditingChanged: {
@@ -124,8 +125,12 @@ DEditableGridSlot {
     }
 
     onClicked: {
-        if (widgetData.id === WidgetUtils.EDIT_ID)
+        if (widgetData.id === WidgetUtils.EDIT_ID) {
             root.grid.editRequested();
+            return;
+        }
+        root.grid.select(index);
+        root.forceActiveFocus();
     }
 
     onPressAndHold: {
@@ -159,13 +164,6 @@ DEditableGridSlot {
         if (small !== (widgetData.small === true))
             changes.small = small;
         grid.previewSize(index, changes);
-    }
-
-    // Touch never hovers, so a tap focuses the tile to show its chrome.
-    TapHandler {
-        enabled: root.editing
-        acceptedDevices: PointerDevice.TouchScreen
-        onTapped: root.forceActiveFocus()
     }
 
     readonly property var hoveredGroup: (dragging && grid.hoverGroup !== "") ? grid.groupAt(grid.dragScenePoint, index) : null
@@ -253,6 +251,7 @@ DEditableGridSlot {
             id: chrome
             visible: root.editing && !root.inGroupHover && (root.chromeShown || chrome.keyboardFocused)
             enabled: root.interactionEnabled
+            selected: root.selected
             widgetData: root.widgetData
             passthrough: root.passthrough
             dragging: root.dragging
@@ -260,6 +259,7 @@ DEditableGridSlot {
             cornerRadius: root.small ? CcMetrics.pillRadius(root.width, root.height - root.bodyInset * 2) : (root.tileItem?.bodyRadius ?? CcMetrics.pillRadius(root.width, root.height))
             sizeText: root.cols + "×" + (root.small ? CcMetrics.smallRowFraction : root.rows)
             onResizeStarted: (px, py) => {
+                root.grid.select(root.index);
                 root.biasH = root.small ? CcMetrics.smallRowFraction * root.grid.cellWidth - CcMetrics.gridGap - root.height : 0;
                 root.beginResize(px, py);
             }
