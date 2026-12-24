@@ -24,7 +24,7 @@ The app drawer prepares the next half screen of results and follows the finger a
 > **Y900 / 8E (SM8750) 专用 / specific**
 > - Auto-rotation via `iio-sensor-proxy` and niri output rotation; Y900 magnetic keyboard/cover detection; 3x HiDPI 3840x2560@120Hz layout; backlight/side-key and Gaze lock-screen integration; validated on the Y900 Dux/niri stack.
 >
-> **Branch**: `main` (`cae001ca7`). **Release**: [`desktop-2026.12.24.1`](https://github.com/KIDult2226/desktop-env-forks/releases/tag/desktop-2026.12.24.1), package `dux-shell-touch-2.2.0.r6404.gcae001ca-1` (aarch64/x86_64, GitHub-hosted build). Releases are built on GitHub-hosted runners or on the maintainer workstation; Y900 only installs prebuilt packages and never compiles.
+> **Branch**: `main` (`cae001ca7`). **Release**: [`desktop-2026.12.25.1`](https://github.com/KIDult2226/desktop-env-forks/releases/tag/desktop-2026.12.25.1), package `dux-shell-touch-2.2.0.r6404.gcae001ca-1` (aarch64/x86_64, GitHub-hosted build). Releases are built on GitHub-hosted runners or on the maintainer workstation; Y900 only installs prebuilt packages and never compiles.
 
 ---
 
