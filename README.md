@@ -2,7 +2,7 @@
 
 ## Desktop fork: touch and pointer input
 
-`integration/desktop` and `dux-local` are the touch-enabled desktop fork. Tap a Dock icon to activate it. Hold still for a second (longer if your system requires it), then release for the menu or drag a pinned icon to reorder it. The Dock measures finger contact, not how long the shell took to process the tap. Swiping away cancels a tap. Right-click still opens the menu immediately; Escape dismisses the app and trash menus.
+`main` is the touch-enabled desktop fork; `integration/desktop` and `dux-local` are historical branches. Tap a Dock icon to activate it. Hold still for a second (longer if your system requires it), then release for the menu or drag a pinned icon to reorder it. The Dock measures finger contact, not how long the shell took to process the tap. Swiping away cancels a tap. Right-click still opens the menu immediately; Escape dismisses the app and trash menus.
 
 Touching the space between icons never starts widget editing. Select **Edit widgets** from an app menu, or enable right-click editing and right-click the Dock background.
 
@@ -18,14 +18,13 @@ The app drawer prepares the next half screen of results and follows the finger a
 > **Y900 / 8E (SM8750) fork modifications** — maintained by [KIDult2226](https://github.com/KIDult2226) · part of the [Y900 / TB522FU Linux porting hub](https://github.com/KIDult2226/y900-porting).
 >
 > **通用 / Universal**
-> - Dux Shell touch work: Dock press/drag/long-press, tray swipe, launch placeholders and niri animation handoff, gesture settings, virtual-keyboard/Fcitx5 candidate bar, lock screen, ICC/per-output color temperature.
-> - Network pop-out per-process speed and transfer shelf integration; reduced-motion and screen-rotation handling; Chinese localization.
+> - Dux Shell 2.x touch desktop: Dock press/drag/long-press, tray swipe, launch cards and immediate activation with niri Genie/OpenMorph handoff; app-drawer touch scroll; per-frame Dock reorder previews; touch gesture settings and niri 3/4-finger integration.
+> - Control Center quick settings for auto brightness and gaze keep-awake; lock screen (touch unlock, optional Gaze, portrait clock); ICC colour profiles, per-output colour temperature and 3D LUT; virtual-keyboard Fcitx5 candidate strip/paging; Network pop-out with per-process speed and Wi-Fi QR plugin capability; pinyin app-drawer sorting; Chinese localization.
 >
 > **Y900 / 8E (SM8750) 专用 / specific**
-> - Auto-rotation via `iio-sensor-proxy` and niri output rotation, Y900 magnetic keyboard detection, 3x HiDPI/120Hz layout, backlight/side-key and Gaze lock-screen integration.
-> - Y900 package `dux-shell-touch-2.1.0.r6171.g9f7d6510-7.17-aarch64`.
+> - Auto-rotation via `iio-sensor-proxy` and niri output rotation; Y900 magnetic keyboard/cover detection; 3x HiDPI 3840x2560@120Hz layout; backlight/side-key and Gaze lock-screen integration; validated on the Y900 Dux/niri stack.
 >
-> **Branch**: `integration/desktop` · **Release**: [`y900-20261218`](https://github.com/KIDult2226/DankMaterialShell/releases/tag/y900-20261218) · Repository name is historical; upstream is `duxlabs-dev/dux-shell`.
+> **Branch**: `main` (`c9266aa43`; latest release pin `433abc6a`). **Release**: [`desktop-2026.12.23.1`](https://github.com/KIDult2226/desktop-env-forks/releases/tag/desktop-2026.12.23.1), package `dux-shell-touch-2.2.0.r6395.g433abc6a-1` (aarch64/x86_64). Repository name is historical; upstream is `duxlabs-dev/dux-shell`.
 
 ---
 
@@ -33,7 +32,7 @@ The app drawer prepares the next half screen of results and follows the finger a
 
 ![Y900 Dux Shell 桌面](docs/assets/y900/overview.png)
 
-实机：Lenovo Y900 13"（TB522FU / SM8750）· Arch Linux ARM64 · Dux Shell 2.1.0 (`dux-shell-touch 2.1.0.r6171.g9f7d6510-7.17`) · 3840×2560 @120Hz 3× HiDPI。
+实机：Lenovo Y900 13"（TB522FU / SM8750）· Arch Linux ARM64 · Dux Shell 2.2.0 (`dux-shell-touch 2.2.0.r6395.g433abc6a-1`) · 3840×2560 @120Hz 3× HiDPI。
 
 ### 一眼看懂有什么改变 / At a glance
 
