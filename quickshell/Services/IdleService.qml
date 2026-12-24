@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import Quickshell
+import Quickshell.Io
 import Quickshell.Wayland
 import qs.Common
 import qs.Services
@@ -64,6 +65,8 @@ Singleton {
     signal requestSuspend
 
     property var lockComponent: null
+    readonly property bool panelBlanked: lockComponent?.panelBlanked ?? false
+    readonly property bool canTapToSleep: !!lockComponent && !panelBlanked && !monitorsOff && !lockPowerOffRequested && !PopoutManager.screenshotActive
     property bool monitorsOff: false
     // A restarted shell inherits outputs its previous instance powered off.
     property bool monitorPowerUnconfirmed: true
@@ -89,6 +92,25 @@ Singleton {
     function reapplyDpmsIfNeeded() {
         if (monitorsOff)
             CompositorService.powerOffMonitors();
+    }
+
+    // The Y900 blank service saves the LED level and pauses Gaze before
+    // DPMS. Keep the fallback path for desktops without that helper.
+    readonly property string panelCommand: (Quickshell.env("HOME") ?? "") + "/.local/libexec/tb522fu-power"
+    property bool panelHelperAvailable: false
+
+    function panelAction(action) {
+        if (!panelHelperAvailable)
+            return false;
+        Quickshell.execDetached([panelCommand, action]);
+        return true;
+    }
+
+    Process {
+        id: panelHelperProbe
+        running: true
+        command: ["sh", "-c", "test -x \"$1\"", "sh", root.panelCommand]
+        onExited: exitCode => root.panelHelperAvailable = exitCode === 0
     }
 
     // A dock can drop its outputs again on every power off, so the resend stops after a few such bounces (#4685).
@@ -192,7 +214,7 @@ Singleton {
         id: wakeMonitor
         timeout: 1
         respectInhibitors: false
-        enabled: root.enabled && (root.monitorsOff || root.monitorPowerUnconfirmed)
+        enabled: root.enabled && (root.panelBlanked || root.monitorsOff || root.monitorPowerUnconfirmed)
         onIsIdleChanged: {
             if (!enabled || isIdle)
                 return;
@@ -235,12 +257,16 @@ Singleton {
     Connections {
         target: root
         function onRequestMonitorOff() {
+            if (root.isShellLocked && root.panelAction("idle"))
+                return;
             monitorsOff = true;
             CompositorService.powerOffMonitors();
         }
 
         function onRequestMonitorOn() {
             monitorPowerUnconfirmed = false;
+            if (root.panelBlanked && root.panelAction("resume"))
+                return;
             monitorsOff = false;
             CompositorService.powerOnMonitors();
         }

@@ -272,7 +272,8 @@ Item {
         case SettingsData.Position.Right:
         case SettingsData.Position.Bottom:
         case SettingsData.Position.BottomCenter:
-            return 1;
+            // A newly mapped slider would take touches from the bottom row.
+            return root.attached && PluginService.getGlobalVar("virtualKeyboard", "overlayScreen", "") === root._attachedScreenName ? -1 : 1;
         default:
             return 0;
         }

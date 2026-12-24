@@ -37,6 +37,18 @@ Scope {
     property string faceMessage
     property bool faceCancelled: false
     readonly property bool faceAuthenticating: face.active
+    property bool panelBlanked: false
+    readonly property bool biometricsPaused: panelBlanked || IdleService.monitorsOff || SessionService.preparingForSleep || SessionService.sleepRequested
+    readonly property bool faceAllowed: faceAvailable && lockSecured && !biometricsPaused && !unlockInProgress && !u2fPending && !passwd.active && buffer.length === 0
+
+    onBiometricsPausedChanged: {
+        if (biometricsPaused)
+            cancelFace();
+    }
+    onBufferChanged: {
+        if (buffer.length > 0)
+            cancelFace();
+    }
 
     // the prompt pam asked for, e.g. "PIN: "
     property string authPromptText: ""
@@ -68,7 +80,7 @@ Scope {
     }
 
     function confirmFace(): void {
-        if (!root.faceConfirming || !face.active || !face.responseRequired)
+        if (!root.faceAllowed || root.faceCancelled || !root.faceConfirming || !face.active || !face.responseRequired)
             return;
         root.faceConfirming = false;
         face.respond("yes");
@@ -76,20 +88,15 @@ Scope {
     }
 
     function queueFace(): void {
-        if (!root.faceAvailable || !root.lockSecured || root.unlockInProgress || root.authBusy || root.u2fPending)
-            return;
-        if (SessionService.preparingForSleep || SessionService.sleepRequested || IdleService.monitorsOff)
+        if (!root.faceAllowed || root.faceCancelled || face.active)
             return;
         faceAutoTimer.restart();
     }
 
     function startFace(): void {
-        if (!root.faceAvailable || !root.lockSecured || root.unlockInProgress || root.authBusy || root.u2fPending)
+        if (!root.faceAllowed || face.active)
             return;
-        if (SessionService.preparingForSleep || SessionService.sleepRequested || IdleService.monitorsOff)
-            return;
-        if (face.active)
-            return;
+        faceAutoTimer.stop();
         root.faceCancelled = false;
         root.faceConfirming = false;
         root.faceState = "scanning";
@@ -105,7 +112,7 @@ Scope {
     }
 
     function retryFace(): void {
-        if (!root.faceAvailable || root.unlockInProgress || root.authBusy || root.u2fPending)
+        if (!root.faceAvailable || root.lockSecured === false || root.unlockInProgress || root.authBusy || root.u2fPending || root.biometricsPaused)
             return;
         root.stopFace();
         root.faceCancelled = false;
@@ -418,7 +425,7 @@ Scope {
         readonly property int verifyStartSlackMs: 10000
         readonly property bool retrying: errorRetry.running
         readonly property int retryInterval: errorRetry.interval
-        readonly property bool allowed: available && SettingsData.enableFprint && root.lockSecured && !root.fprintSuppressedByPrimaryPam && !root.unlockInProgress && !root.u2fPending && !SessionService.preparingForSleep && !SessionService.sleepRequested && !IdleService.monitorsOff && tries < SettingsData.maxFprintTries
+        readonly property bool allowed: available && SettingsData.enableFprint && root.lockSecured && !root.fprintSuppressedByPrimaryPam && !root.unlockInProgress && !root.u2fPending && !SessionService.preparingForSleep && !SessionService.sleepRequested && !IdleService.monitorsOff && !root.panelBlanked && tries < SettingsData.maxFprintTries
         readonly property string status: {
             if (!available || !SettingsData.enableFprint || !root.lockSecured || root.fprintSuppressedByPrimaryPam)
                 return "disabled";
@@ -581,7 +588,7 @@ Scope {
         user: Quickshell.env("USER") || Quickshell.env("LOGNAME") || ""
 
         onResponseRequiredChanged: {
-            if (responseRequired && !root.faceConfirming) {
+            if (responseRequired && !root.faceCancelled && root.faceAllowed && !root.faceConfirming) {
                 root.faceConfirming = true;
                 root.faceMessage = I18n.tr("Face verified. Press Enter to unlock.");
                 faceTimeout.stop();
@@ -589,6 +596,8 @@ Scope {
         }
 
         onPamMessage: {
+            if (root.faceCancelled || !root.faceAllowed)
+                return;
             if (responseRequired) {
                 // auth.require_confirmation_lock_screen: PAM is waiting for
                 // an explicit yes/no. Never answer it automatically.
@@ -604,12 +613,10 @@ Scope {
         onCompleted: res => {
             faceTimeout.stop();
             root.faceConfirming = false;
-            if (root.faceCancelled) {
-                root.faceCancelled = false;
+            if (root.faceCancelled)
                 return;
-            }
             root.faceState = "";
-            if (!root.lockSecured || root.unlockInProgress)
+            if (!root.faceAllowed)
                 return;
             if (res === PamResult.Success) {
                 root.faceMessage = "";
@@ -634,6 +641,8 @@ Scope {
         }
 
         onError: error => {
+            if (root.faceCancelled || !root.faceAllowed)
+                return;
             root.faceState = "error";
             root.faceMessage = I18n.tr("Face authentication unavailable");
             faceStateReset.restart();
@@ -645,7 +654,10 @@ Scope {
 
         interval: 300
         repeat: false
-        onTriggered: root.startFace()
+        onTriggered: {
+            if (!root.faceCancelled)
+                root.startFace();
+        }
     }
 
     Timer {

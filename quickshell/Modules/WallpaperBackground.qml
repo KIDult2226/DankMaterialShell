@@ -19,7 +19,8 @@ Variants {
     property var _seenScreens: ({})
     readonly property bool desktopMenuEnabled: CompositorService.desktopContextMenuEnabled
     // niri skips place-within-backdrop surfaces when hit-testing, so the wallpaper never sees clicks there.
-    readonly property bool desktopMenuOnWallpaper: desktopMenuEnabled && !CompositorService.isNiri
+    readonly property bool desktopInputOnWallpaper: !CompositorService.isNiri
+    readonly property bool desktopMenuOnWallpaper: desktopMenuEnabled && desktopInputOnWallpaper
     readonly property int desktopEdgeInset: Theme.spacingXS
 
     function desktopInputInset(screen, edge) {
@@ -54,12 +55,22 @@ Variants {
             id: emptyRegion
         }
 
-        Region {
-            id: desktopMenuRegion
-            item: desktopMenuArea
+        Item {
+            id: desktopInputArea
+
+            anchors.fill: parent
+            anchors.leftMargin: variants.desktopInputInset(wallpaperWindow.screen, "left")
+            anchors.rightMargin: variants.desktopInputInset(wallpaperWindow.screen, "right")
+            anchors.topMargin: variants.desktopInputInset(wallpaperWindow.screen, "top")
+            anchors.bottomMargin: variants.desktopInputInset(wallpaperWindow.screen, "bottom")
         }
 
-        mask: variants.desktopMenuOnWallpaper ? desktopMenuRegion : emptyRegion
+        Region {
+            id: desktopInputRegion
+            item: desktopInputArea
+        }
+
+        mask: variants.desktopInputOnWallpaper ? desktopInputRegion : emptyRegion
 
         MouseArea {
             id: desktopMenuArea
@@ -67,19 +78,38 @@ Variants {
             readonly property real leftInset: variants.desktopInputInset(wallpaperWindow.screen, "left")
             readonly property real topInset: variants.desktopInputInset(wallpaperWindow.screen, "top")
 
-            anchors.fill: parent
-            anchors.leftMargin: leftInset
-            anchors.rightMargin: variants.desktopInputInset(wallpaperWindow.screen, "right")
-            anchors.topMargin: topInset
-            anchors.bottomMargin: variants.desktopInputInset(wallpaperWindow.screen, "bottom")
+            anchors.fill: desktopInputArea
             z: 1
             enabled: variants.desktopMenuOnWallpaper
             acceptedButtons: Qt.RightButton
             onClicked: mouse => PopoutService.desktopMenu()?.open(wallpaperWindow.screen, mouse.x + leftInset, mouse.y + topInset, false)
         }
 
+        QtObject {
+            id: desktopHit
+
+            readonly property var screen: wallpaperWindow.screen
+            readonly property string screenName: screen?.name ?? ""
+            readonly property bool ready: root.contentReady && !root.surfaceBounce && IdleService.canTapToSleep && !IdleService.isShellLocked && !IdleService.isSessionLockSecure && !SessionService.locked && !DesktopWidgetRegistry.editing && !DesktopWidgetRegistry.restoring && !CompositorService.overviewActiveForScreen(screenName)
+
+            function pointAllowed(x, y) {
+                if (!screen || !desktopInputArea.contains(Qt.point(x - desktopInputArea.x, y - desktopInputArea.y)))
+                    return false;
+                if (NotificationService.overlayOpen || TrayMenuManager.activeTrayMenus[screenName] || PopoutService.desktopContextMenu?.openState)
+                    return false;
+                const popout = PopoutManager.currentPopoutsByScreen[screenName];
+                if (popout?.shouldBeVisible || popout?.isClosing || ModalManager.currentModalsByScreen[screenName]?.shouldBeVisible)
+                    return false;
+                for (const widget of DesktopWidgetRegistry.desktopSurfaces) {
+                    if (widget.screen === screen && widget.coversPoint(x, y))
+                        return false;
+                }
+                return true;
+            }
+        }
+
         Loader {
-            active: variants.desktopMenuEnabled && CompositorService.isNiri
+            active: CompositorService.isNiri
 
             sourceComponent: PanelWindow {
                 screen: wallpaperWindow.screen
@@ -94,11 +124,31 @@ Variants {
                 anchors.left: true
                 anchors.right: true
 
+                Item {
+                    id: niriInputArea
+
+                    anchors.fill: parent
+                    anchors.leftMargin: variants.desktopInputInset(wallpaperWindow.screen, "left")
+                    anchors.rightMargin: variants.desktopInputInset(wallpaperWindow.screen, "right")
+                    anchors.topMargin: variants.desktopInputInset(wallpaperWindow.screen, "top")
+                    anchors.bottomMargin: variants.desktopInputInset(wallpaperWindow.screen, "bottom")
+                }
+
                 mask: Region {
-                    item: niriDesktopMenuArea
+                    item: niriInputArea
                 }
 
                 inputOnly: true
+
+                Item {
+                    anchors.fill: parent
+
+                    BlankDoubleTap {
+                        enabled: desktopHit.ready
+                        acceptPoint: (x, y) => desktopHit.pointAllowed(x, y)
+                        onDoubleTap: (nx, ny) => IdleService.lockComponent.sleepAt(desktopHit.screenName, nx, ny)
+                    }
+                }
 
                 MouseArea {
                     id: niriDesktopMenuArea
@@ -106,11 +156,8 @@ Variants {
                     readonly property real leftInset: variants.desktopInputInset(wallpaperWindow.screen, "left")
                     readonly property real topInset: variants.desktopInputInset(wallpaperWindow.screen, "top")
 
-                    anchors.fill: parent
-                    anchors.leftMargin: leftInset
-                    anchors.rightMargin: variants.desktopInputInset(wallpaperWindow.screen, "right")
-                    anchors.topMargin: topInset
-                    anchors.bottomMargin: variants.desktopInputInset(wallpaperWindow.screen, "bottom")
+                    anchors.fill: niriInputArea
+                    enabled: variants.desktopMenuEnabled
                     acceptedButtons: Qt.RightButton
                     onClicked: mouse => PopoutService.desktopMenu()?.open(wallpaperWindow.screen, mouse.x + leftInset, mouse.y + topInset, false)
                 }
@@ -124,6 +171,12 @@ Variants {
             Rectangle {
                 anchors.fill: parent
                 color: SettingsData.effectiveWallpaperBackgroundColor
+            }
+
+            BlankDoubleTap {
+                enabled: variants.desktopInputOnWallpaper && desktopHit.ready
+                acceptPoint: (x, y) => desktopHit.pointAllowed(x, y)
+                onDoubleTap: (nx, ny) => IdleService.lockComponent.sleepAt(desktopHit.screenName, nx, ny)
             }
 
             function encodeFileUrl(path) {

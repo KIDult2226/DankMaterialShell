@@ -89,6 +89,29 @@ Item {
         passwordField.forceActiveFocus();
     }
 
+    function pointOnLockTransient(x, y) {
+        if (!lockHost)
+            return false;
+        const visibleOnLock = item => {
+            if (!item)
+                return false;
+            for (let node = item; node; node = node.parent) {
+                if (!node.visible || node.opacity <= 0)
+                    return false;
+                if (node === lockHost)
+                    return true;
+            }
+            return false;
+        };
+        const hits = item => {
+            if (!visibleOnLock(item))
+                return false;
+            const p = item.mapFromItem(lockHost, x, y);
+            return p.x >= 0 && p.y >= 0 && p.x < item.width && p.y < item.height;
+        };
+        return hits(authFeedbackText) || hits(capsLockRow) || hits(keyboardController.keyboard);
+    }
+
     function currentAuthFeedbackText() {
         if (!pam)
             return "";
@@ -138,7 +161,7 @@ Item {
     }
 
     function canUseFaceUnlock() {
-        return !demoMode && pam && (pam.faceAvailable ?? false) && !pam.authBusy && !pam.u2fPending && !unlocking;
+        return !demoMode && pam && (pam.faceAvailable ?? false) && !(pam.biometricsPaused ?? false) && !pam.authBusy && !pam.u2fPending && !unlocking;
     }
 
     function triggerFaceUnlock() {
@@ -1215,8 +1238,8 @@ Item {
                     visible: !root.ring && !root.minimal && (root.demoMode || (!(root.pam?.authBusy ?? false) && !root.unlocking && !(root.pam?.u2fPending ?? false)))
                     enabled: !root.demoMode && root.showPasswordField
                     onClicked: {
-                        if (!root.demoMode && !root.unlocking && !root.pam.u2fPending)
-                            root.pam.submitPassword();
+                        root.focusPasswordField();
+                        passwordField.accepted();
                     }
 
                     Behavior on opacity {

@@ -515,4 +515,32 @@ TestCase {
         compare(pam.face.starts, 2);
         compare(pam.faceState, "scanning");
     }
+
+    function test_panelBlankedPausesFingerprint() {
+        const pam = lockedPam();
+        pam.panelBlanked = true;
+        verify(!pam.fprint.active);
+        verify(!pam.fprint.retrying);
+        compare(pam.fprint.status, "paused");
+    }
+
+    function test_panelBlankedCancelsFaceAndIgnoresLateSuccess() {
+        const pam = faceLockedPam();
+        pam.panelBlanked = true;
+        verify(!pam.face.active);
+        compare(pam.faceAllowed, false);
+        pam.face.finish(PamResult.Success);
+        verify(!pam.unlockInProgress);
+        pam.panelBlanked = false;
+        verify(!pam.face.active);
+    }
+
+    function test_typingCancelsFaceBeforeSubmit() {
+        const pam = faceLockedPam();
+        pam.buffer = "a";
+        verify(!pam.face.active);
+        verify(!pam.faceAllowed);
+        pam.buffer = "";
+        verify(pam.faceAllowed);
+    }
 }

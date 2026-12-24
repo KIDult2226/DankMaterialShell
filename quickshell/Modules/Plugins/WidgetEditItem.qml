@@ -17,6 +17,7 @@ Item {
     readonly property bool removable: widgetType !== "lockAuth" && widgetType !== "greeterSession"
     readonly property bool selected: hostLayer.selectedInstanceId === instanceId
     readonly property bool interacting: editChrome.item?.interacting ?? false
+    readonly property Item widgetContent: content.item
     readonly property var contrastColors: content.item?.contrastColors ?? []
     readonly property real bottomOverflow: content.item?.bottomOverflow ?? 0
     readonly property bool hasSavedPosition: geometry.hasSavedPosition
@@ -34,12 +35,22 @@ Item {
 
     readonly property bool loaded: content.item !== null
     onLoadedChanged: {
-        if (loaded)
+        if (loaded) {
             Qt.callLater(() => hostLayer.placeIfPending(root));
+            Qt.callLater(() => hostLayer.notifyLayoutChanged());
+        }
     }
 
-    x: geometry.widgetX
-    y: geometry.widgetY
+    readonly property point portraitFallback: {
+        if (!lockScreen || widgetType !== "desktopClock" || !hostLayer || editMode || automaticPlacement)
+            return Qt.point(-1, -1);
+        void hostLayer.layoutRevision;
+        const pos = hostLayer.portraitClockPosition(root, geometry.widgetX, geometry.widgetY, geometry.widgetWidth, geometry.widgetHeight);
+        return pos ?? Qt.point(-1, -1);
+    }
+
+    x: portraitFallback.x >= 0 ? portraitFallback.x : geometry.widgetX
+    y: portraitFallback.y >= 0 ? portraitFallback.y : geometry.widgetY
     width: geometry.widgetWidth
     height: geometry.widgetHeight
     activeFocusOnTab: editMode

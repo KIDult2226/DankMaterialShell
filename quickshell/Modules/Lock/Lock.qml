@@ -16,14 +16,87 @@ Scope {
     property string sharedPasswordBuffer: ""
     property bool inputRevealed: false
     property bool shouldLock: false
+    property bool panelBlanked: false
+    property string sleepScreen: ""
+    property point sleepPoint
+    property real sleepProgress: 0
+
+    function sleepAt(screenName: string, nx: real, ny: real) {
+        if (!screenName || sleepScreen || blankProcess.running || panelBlanked || IdleService.monitorsOff || powerOffFadeTimer.running)
+            return;
+        if (pendingLock || lockRetryPending || sharedPam.unlockInProgress || (shouldLock && !sessionLock.secure))
+            return;
+        if (SettingsData.customPowerActionLock?.length > 0 || (SessionService.loginctlAvailable && !SessionService.active))
+            return;
+        if (!IdleService.canTapToSleep)
+            return;
+
+        sleepPoint = Qt.point(nx, ny);
+        sleepScreen = screenName;
+        if (sessionLock.secure)
+            startSleepFade();
+        else
+            lock();
+    }
+
+    function startSleepFade() {
+        if (Theme.reduceMotion)
+            finishSleepFade();
+        else
+            sleepFade.restart();
+    }
+
+    function finishSleepFade() {
+        // The power service rechecks the secure lock and lid. Never toggle a dark panel back on.
+        if (!sleepScreen || !shouldLock || !sessionLock.secure || panelBlanked || sharedPam.unlockInProgress) {
+            resetSleepFade();
+            return;
+        }
+        if (!IdleService.panelHelperAvailable) {
+            IdleService.requestMonitorOff();
+            resetSleepFade();
+            return;
+        }
+        blankProcess.running = true;
+    }
+
+    function resetSleepFade() {
+        sleepFade.stop();
+        sleepScreen = "";
+        sleepProgress = 0;
+    }
+
+    NumberAnimation {
+        id: sleepFade
+        target: root
+        property: "sleepProgress"
+        from: 0
+        to: 1
+        duration: Theme.expressiveDurations.expressiveSlowEffects
+        easing.type: Easing.InOutQuad
+        onFinished: root.finishSleepFade()
+    }
+
+    Process {
+        id: blankProcess
+        command: [IdleService.panelCommand, "idle"]
+        onRunningChanged: {
+            if (!running)
+                root.resetSleepFade();
+        }
+    }
 
     onSharedPasswordBufferChanged: {
+        if (sleepFade.running && sharedPasswordBuffer.length)
+            resetSleepFade();
         if (!powerOffFadeTimer.running)
             return;
         cancelPowerOffFade();
     }
 
     onShouldLockChanged: {
+        if (!shouldLock)
+            resetSleepFade();
         sharedPasswordBuffer = "";
         inputRevealed = false;
         IdleService.isShellLocked = shouldLock;
@@ -165,9 +238,7 @@ Scope {
     }
 
     function applyMonitorsOff() {
-        IdleService.monitorsOff = true;
-        CompositorService.powerOffMonitors();
-        dpmsReapplyTimer.start();
+        IdleService.requestMonitorOff();
     }
 
     function resetPowerOffFade() {
@@ -189,7 +260,17 @@ Scope {
         return (Date.now() / 1000 - authTime) < 120;
     }
 
+    // Restore the biometric gate even if the shell restarted while blanked.
+    FileView {
+        id: initialBacklight
+        path: "/sys/class/backlight/ktz8866-backlight/brightness"
+        blockLoading: true
+        printErrors: false
+    }
+
     Component.onCompleted: {
+        const level = initialBacklight.text().trim();
+        panelBlanked = level !== "" && Number(level) <= 1;
         IdleService.lockComponent = this;
         IdleService.isSessionLockSecure = sessionLock.secure;
         if (SettingsData.lockAtStartup && !freshGreeterLogin()) {
@@ -414,6 +495,8 @@ Scope {
 
     Pam {
         id: sharedPam
+        // Suspend biometrics immediately, without telling idle logic the display is already off.
+        panelBlanked: root.panelBlanked || root.sleepScreen !== ""
         // Starting the fingerprint session forks the shell, which would freeze the entrance mid-fade.
         lockSecured: root.shouldLock && sessionLock.secure && !root.entranceShowing
         buffer: root.sharedPasswordBuffer
@@ -481,6 +564,19 @@ Scope {
                     onUnlockRequested: root.unlock()
                     onPasswordChanged: newPassword => {
                         root.sharedPasswordBuffer = newPassword;
+                    }
+                }
+
+                Loader {
+                    anchors.fill: parent
+                    active: root.sleepScreen !== "" && root.sleepScreen === lockSurface.currentScreenName && sessionLock.secure && !Theme.reduceMotion
+                    sourceComponent: TapSleepScrim {
+                        origin: root.sleepPoint
+                        progress: root.sleepProgress
+                        onCancelled: {
+                            if (sleepFade.running)
+                                root.resetSleepFade();
+                        }
                     }
                 }
 
@@ -552,14 +648,18 @@ Scope {
         function onSecureChanged() {
             IdleService.isSessionLockSecure = sessionLock.secure;
             notifyLockedHint(sessionLock.secure);
-            if (!sessionLock.secure)
+            if (!sessionLock.secure) {
+                root.resetSleepFade();
                 return;
+            }
             SessionService.onSessionLockSecured();
             entranceLifetime.restart();
             IdleService.dismissFadeToLock();
             lockRetryAttempts = 0;
             pendingLock = false;
-            if (lockPowerOffArmed && powerOffOnLock)
+            if (root.sleepScreen)
+                root.startSleepFade();
+            else if (lockPowerOffArmed && powerOffOnLock)
                 beginPowerOff();
             lockPowerOffArmed = false;
         }
@@ -567,6 +667,7 @@ Scope {
         function onLockedChanged() {
             if (sessionLock.locked)
                 return;
+            root.resetSleepFade();
             if (shouldLock && (IdleService.monitorsOff || lockPowerOffArmed || IdleService.lockPowerOffRequested))
                 return;
             resetPowerOffFade();
@@ -634,12 +735,22 @@ Scope {
             return sessionLock.secure;
         }
 
+        function setPanelBlanked(blanked: bool): bool {
+            root.panelBlanked = blanked;
+            if (!blanked || sleepFade.running)
+                root.resetSleepFade();
+            if (!blanked)
+                root.resetPowerOffFade();
+            return true;
+        }
+
         function status(): string {
             return JSON.stringify({
                 shouldLock: root.shouldLock,
                 releasing: root.releasing,
                 sessionLockLocked: sessionLock.locked,
                 sessionLockSecure: sessionLock.secure,
+                panelBlanked: root.panelBlanked,
                 lockRetryAttempts: root.lockRetryAttempts,
                 lockInitiatedLocally: root.lockInitiatedLocally,
                 pendingLock: root.pendingLock,
@@ -725,12 +836,5 @@ Scope {
             root.lockRetryPending = true;
             root.lockRetryPending = false;
         }
-    }
-
-    Timer {
-        id: dpmsReapplyTimer
-        interval: Timing.settleShort
-        repeat: false
-        onTriggered: IdleService.reapplyDpmsIfNeeded()
     }
 }
