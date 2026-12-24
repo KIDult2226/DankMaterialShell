@@ -75,6 +75,7 @@ Singleton {
     property bool lockPowerOffRequested: false
     property bool sleepBlocked: false
     property var _knownScreens: []
+    property var _shellLayoutConnectionsTarget: null
     property bool _hotplugPowerOffSent: false
     property int _hotplugBounces: 0
     readonly property int maxHotplugBounces: 2
@@ -231,7 +232,7 @@ Singleton {
     }
 
     Connections {
-        target: ShellLayout
+        target: root._shellLayoutConnectionsTarget
 
         function onRealScreensChanged() {
             root._powerOffReconnectedOutputs();
@@ -295,6 +296,7 @@ Singleton {
     }
 
     Component.onCompleted: {
+        _shellLayoutConnectionsTarget = ShellLayout;
         _knownScreens = ShellLayout.realScreens;
         _applyMonitorEnableds();
     }
