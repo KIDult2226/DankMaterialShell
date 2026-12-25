@@ -40,9 +40,25 @@ type embeddedShell struct{}
 
 func (embeddedShell) Available() bool { return shellembed.Available() }
 
-func (embeddedShell) Extract(baseDir string) (string, error) { return shellembed.Extract(baseDir) }
+// Keep the extracted UI under the user cache, like the embedded Qt runtime.
+// The runtime directory is tmpfs and is recreated on every login, so using it
+// unpacked the whole QML tree into RAM on each cold start; the cache preserves
+// the read-only revision across logins.
+func embeddedShellBaseDir(fallback string) string {
+	cacheDir, err := os.UserCacheDir()
+	if err != nil {
+		return fallback
+	}
+	return filepath.Join(cacheDir, "dms", "shell")
+}
 
-func (embeddedShell) Prune(baseDir, keep string) { shellembed.Prune(baseDir, keep) }
+func (embeddedShell) Extract(baseDir string) (string, error) {
+	return shellembed.Extract(embeddedShellBaseDir(baseDir))
+}
+
+func (embeddedShell) Prune(baseDir, keep string) {
+	shellembed.Prune(embeddedShellBaseDir(baseDir), keep)
+}
 
 type dmsBackend struct {
 	srv    *server.Server

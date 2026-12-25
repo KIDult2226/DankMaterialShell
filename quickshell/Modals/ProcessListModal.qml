@@ -17,6 +17,8 @@ DFloatingWindow {
     property string expandedPid: ""
     property string performanceKey: "cpu"
     property var processColumns: ProcessColumns.DEFAULT_COLUMNS
+    property var _loadedTabs: []
+    property bool _edgeWarmDone: false
     property bool shouldHaveFocus: visible
     readonly property alias modalFocusScope: contentFocusScope
     property alias shouldBeVisible: processListModal.visible
@@ -115,7 +117,17 @@ DFloatingWindow {
 
     onClosed: hide()
 
+    function _loadTab(index) {
+        if (_loadedTabs.indexOf(index) >= 0)
+            return;
+        const tabs = _loadedTabs.slice();
+        tabs.push(index);
+        _loadedTabs = tabs;
+    }
+
     onCurrentTabChanged: {
+        if (visible)
+            _loadTab(currentTab);
         [processesTabLoader, performanceTabLoader, disksTabLoader, systemTabLoader][currentTab].item?.scrollToTop();
         if (visible && currentTab === 0 && searchField.visible && !viewNavigation.activeFocus)
             searchField.forceActiveFocus();
@@ -123,6 +135,8 @@ DFloatingWindow {
 
     onVisibleChanged: {
         if (!visible) {
+            _loadedTabs = [];
+            _edgeWarmDone = false;
             DgopService.lock();
             processContextMenu.dismiss();
             closingModal();
@@ -132,7 +146,11 @@ DFloatingWindow {
             if (processesTabLoader.item)
                 processesTabLoader.item.reset();
         } else {
+            _edgeWarmDone = false;
+            _loadTab(currentTab);
             Qt.callLater(() => {
+                if (!processListModal.visible)
+                    return;
                 if (currentTab === 0 && searchField.visible)
                     searchField.forceActiveFocus();
                 else if (contentFocusScope)
@@ -349,7 +367,7 @@ DFloatingWindow {
                         Loader {
                             id: processesTabLoader
                             anchors.fill: parent
-                            active: processListModal.visible
+                            active: processListModal.visible && processListModal._loadedTabs.indexOf(0) >= 0
                             visible: currentTab === 0
                             sourceComponent: ProcessesView {
                                 searchText: processListModal.searchText
@@ -363,7 +381,7 @@ DFloatingWindow {
                         Loader {
                             id: performanceTabLoader
                             anchors.fill: parent
-                            active: processListModal.visible
+                            active: processListModal.visible && processListModal._loadedTabs.indexOf(1) >= 0
                             visible: currentTab === 1
                             sourceComponent: PerformanceView {
                                 currentKey: processListModal.performanceKey
@@ -373,7 +391,7 @@ DFloatingWindow {
                         Loader {
                             id: disksTabLoader
                             anchors.fill: parent
-                            active: processListModal.visible
+                            active: processListModal.visible && processListModal._loadedTabs.indexOf(2) >= 0
                             visible: currentTab === 2
                             sourceComponent: DisksView {}
                         }
@@ -381,7 +399,7 @@ DFloatingWindow {
                         Loader {
                             id: systemTabLoader
                             anchors.fill: parent
-                            active: processListModal.visible
+                            active: processListModal.visible && processListModal._loadedTabs.indexOf(3) >= 0
                             visible: currentTab === 3
                             sourceComponent: SystemView {}
                         }
@@ -396,6 +414,36 @@ DFloatingWindow {
             columns: processListModal.processColumns
             onColumnsEdited: cols => processListModal.processColumns = cols
             onDismissed: searchField.forceActiveFocus()
+        }
+    }
+
+    // Link the scroll-edge shader passes on this window's own renderer before
+    // the first drag; DEdgeFade otherwise compiles them inside that touch.
+    Loader {
+        id: edgeWarmup
+        active: processListModal.visible && !processListModal._edgeWarmDone && SettingsData.scrollShadowsEnabled
+        enabled: false
+        width: 1
+        height: 1
+        sourceComponent: DEdgeFade {
+            target: Flickable {
+                interactive: false
+                width: 1
+                height: 1
+                contentHeight: 2
+                contentY: 1
+            }
+        }
+    }
+
+    SurfaceFrameGate {
+        surfaceVisible: processListModal.visible && edgeWarmup.active
+        onReadyChanged: {
+            if (ready && edgeWarmup.active)
+                Qt.callLater(() => {
+                    if (processListModal.visible)
+                        processListModal._edgeWarmDone = true;
+                });
         }
     }
 

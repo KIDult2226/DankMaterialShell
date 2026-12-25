@@ -79,18 +79,25 @@ DListItem {
         visible: root.isSelected || root.visualFocus
     }
 
-    DActionButton {
+    Loader {
+        id: expandButton
+        readonly property real buttonSize: Theme.spacingL + Theme.spacingXS
         anchors.left: parent.left
         anchors.leftMargin: (Theme.spacingL + ProcessListMetrics.expanderWidth - buttonSize) / 2
         y: (root.rowHeight - height) / 2
-        visible: root.childCount > 0 && (root.process?.children?.length ?? 0) > 0
-        activeFocusOnTab: false
-        buttonSize: Theme.spacingL + Theme.spacingXS
-        iconSize: Theme.iconSizeSmall
-        iconName: I18n.isRtl ? "chevron_left" : "chevron_right"
-        rotation: root.groupOpen ? (I18n.isRtl ? -90 : 90) : 0
-        tooltipText: root.groupOpen ? I18n.tr("Collapse") : I18n.tr("Expand")
-        onClicked: root.groupToggled()
+        width: buttonSize
+        height: buttonSize
+        active: root.childCount > 0 && (root.process?.children?.length ?? 0) > 0
+        visible: active
+        sourceComponent: DActionButton {
+            activeFocusOnTab: false
+            buttonSize: expandButton.buttonSize
+            iconSize: Theme.iconSizeSmall
+            iconName: I18n.isRtl ? "chevron_left" : "chevron_right"
+            rotation: root.groupOpen ? (I18n.isRtl ? -90 : 90) : 0
+            tooltipText: root.groupOpen ? I18n.tr("Collapse") : I18n.tr("Expand")
+            onClicked: root.groupToggled()
+        }
     }
 
     Row {
@@ -171,29 +178,38 @@ DListItem {
                 color: cell.absent || cell.zero ? Theme.surfaceVariantText : cell.col.meter ? root.contentColor : root.supportingContentColor
 
                 Loader {
-                    anchors.right: parent.right
-                    anchors.rightMargin: Theme.spacingS
-                    anchors.verticalCenter: parent.verticalCenter
-                    active: cell.waiting
-                    sourceComponent: DSpinner {
-                        size: Theme.fontSizeSmall
-                    }
-                }
-
-                MouseArea {
-                    id: absentArea
                     anchors.fill: parent
-                    enabled: cell.absent
-                    hoverEnabled: enabled
-                    acceptedButtons: Qt.NoButton
-                    cursorShape: Qt.PointingHandCursor
-                    onContainsMouseChanged: {
-                        if (containsMouse) {
-                            rowTip.text = ProcessListMetrics.absentTip(cell.modelData, root.process);
-                            rowTip.target = cell;
-                            rowTip.hoverArea = absentArea;
-                        } else if (rowTip.hoverArea === absentArea) {
-                            rowTip.hoverArea = null;
+                    active: cell.absent
+                    sourceComponent: Item {
+                        width: parent?.width ?? 0
+                        height: parent?.height ?? 0
+                        MouseArea {
+                            id: absentArea
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            acceptedButtons: Qt.NoButton
+                            cursorShape: Qt.PointingHandCursor
+                            onContainsMouseChanged: {
+                                if (containsMouse) {
+                                    rowTip.text = ProcessListMetrics.absentTip(cell.modelData, root.process);
+                                    rowTip.target = cell;
+                                    rowTip.hoverArea = absentArea;
+                                } else if (rowTip.hoverArea === absentArea) {
+                                    rowTip.hoverArea = null;
+                                }
+                            }
+                            Component.onDestruction: {
+                                if (rowTip && rowTip.hoverArea === absentArea)
+                                    rowTip.hoverArea = null;
+                            }
+                        }
+
+                        DSpinner {
+                            anchors.right: parent.right
+                            anchors.rightMargin: Theme.spacingS
+                            anchors.verticalCenter: parent.verticalCenter
+                            size: Theme.fontSizeSmall
+                            visible: cell.waiting
                         }
                     }
                 }

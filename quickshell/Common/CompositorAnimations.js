@@ -179,13 +179,13 @@ function overriddenGroups(compositor, preset, overrides) {
     return out;
 }
 
-var NIRI_NODES = ["workspace-switch", "window-open", "window-close", "horizontal-view-movement", "window-movement", "window-resize", "config-notification-open-close", "exit-confirmation-open-close", "screenshot-ui-open", "overview-open-close", "recent-windows-close"];
+var NIRI_NODES = ["workspace-switch", "window-open", "window-close", "window-minimize", "popup", "horizontal-view-movement", "window-movement", "window-resize", "config-notification-open-close", "exit-confirmation-open-close", "screenshot-ui-open", "overview-open-close", "recent-windows-close"];
 
 var NIRI_GROUP_NODES = {
-    open: ["window-open", "window-close"],
+    open: ["window-open", "window-close", "window-minimize"],
     movement: ["horizontal-view-movement", "window-movement", "window-resize"],
     workspace: ["workspace-switch", "overview-open-close"],
-    popups: ["config-notification-open-close", "exit-confirmation-open-close", "screenshot-ui-open", "recent-windows-close"]
+    popups: ["popup", "config-notification-open-close", "exit-confirmation-open-close", "screenshot-ui-open", "recent-windows-close"]
 };
 
 // Opacity is clamped by niri, so a bouncy spring only makes these fades look late
@@ -195,6 +195,8 @@ var NIRI_EPSILON = {
     "workspace-switch": "0.0001",
     "window-open": "0.0001",
     "window-close": "0.0001",
+    "window-minimize": "0.0001",
+    "popup": "0.001",
     "horizontal-view-movement": "0.0001",
     "window-movement": "0.0001",
     "window-resize": "0.0001",
@@ -226,6 +228,8 @@ var NIRI_PRESETS = {
         "workspace-switch": spring("1.0", 1000, "0.0001"),
         "window-open": eased(150, "ease-out-expo"),
         "window-close": eased(150, "ease-out-quad"),
+        "window-minimize": eased(280, "ease-out-cubic"),
+        "popup": eased(180, "ease-out-cubic"),
         "horizontal-view-movement": spring("1.0", 800, "0.0001"),
         "window-movement": spring("1.0", 800, "0.0001"),
         "window-resize": spring("1.0", 800, "0.0001"),
@@ -239,6 +243,8 @@ var NIRI_PRESETS = {
         "workspace-switch": spring("0.80", 523, "0.0001"),
         "window-open": eased(150, "ease-out-expo"),
         "window-close": eased(150, "ease-out-expo"),
+        "window-minimize": eased(280, "ease-out-cubic"),
+        "popup": eased(180, "ease-out-cubic"),
         "horizontal-view-movement": spring("0.85", 423, "0.0001"),
         "window-movement": spring("0.75", 323, "0.0001"),
         "window-resize": spring("0.85", 423, "0.0001"),
@@ -253,6 +259,8 @@ var NIRI_PRESETS = {
         "workspace-switch": spring("0.8", 380, "0.0001"),
         "window-open": spring("0.8", 380, "0.0001"),
         "window-close": spring("0.8", 380, "0.0001"),
+        "window-minimize": spring("0.8", 380, "0.0001"),
+        "popup": spring("0.8", 380, "0.001"),
         "horizontal-view-movement": spring("0.8", 380, "0.0001"),
         "window-movement": spring("0.8", 380, "0.0001"),
         "window-resize": spring("0.8", 380, "0.0001"),
