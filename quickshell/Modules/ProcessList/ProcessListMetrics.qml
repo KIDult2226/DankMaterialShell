@@ -126,12 +126,7 @@ Singleton {
             }
         }
         function onAllProcessesChanged() {
-            if (!DgopService.allProcesses?.length) {
-                _appMemo.processes = null;
-                _appMemo.byPid = new Map();
-                _appMemo.shells = new Map();
-                _appMemo.launchers = new Map();
-            }
+            rebuildProcessIndex();
         }
     }
 
@@ -170,7 +165,9 @@ Singleton {
         return /^\S+ qs -p \S+-shell\//.test(process?.fullCommand ?? "");
     }
 
-    function indexProcesses() {
+    // Rebuilt from the allProcesses change signal, not from row bindings:
+    // rows calling this would otherwise re-evaluate on every sample.
+    function rebuildProcessIndex() {
         const memo = _appMemo;
         const processes = DgopService.allProcesses ?? [];
         if (memo.processes === processes)
@@ -198,8 +195,9 @@ Singleton {
         }
     }
 
+    Component.onCompleted: rebuildProcessIndex()
+
     function isLauncher(process) {
-        indexProcesses();
         return _appMemo.shells.has(process?.pid);
     }
 
@@ -207,7 +205,6 @@ Singleton {
     // Another app keeps its own row, unless its entry is hidden (NoDisplay), which only names a helper.
     // Another user's process or the session (systemd, the compositor) ends the walk.
     function appGroups(processes) {
-        indexProcesses();
         // Plain objects by pid: QV4's Map slows down past a few hundred keys.
         const roots = {}, entries = {}, groups = {};
         const rootOf = p => {
@@ -261,7 +258,6 @@ Singleton {
 
     // The app's qs runs next to its launcher under the app's name, so it gets marked as the UI.
     function displayName(process, entry) {
-        indexProcesses();
         const name = entry?.name || (process?.command ?? "");
         return entry && _appMemo.launchers.has(process?.pid) ? I18n.tr("%1 (UI)", "process list row of an app's user interface process, %1 is the app name").arg(name) : name;
     }
@@ -269,7 +265,6 @@ Singleton {
     // An app's qs belongs to the desktop entry that runs its binary, whatever arguments that entry passes.
     // A miss isn't cached: it depends on which processes the current list holds.
     function shellAppEntry(process) {
-        indexProcesses();
         const memo = _appMemo;
         const launcher = memo.launchers.get(process?.pid);
         const program = launcher ? programName(launcher) : "";
@@ -337,7 +332,6 @@ Singleton {
 
     // A process without an icon of its own shows the one of its closest parent app that has one.
     function appIcon(process, entry) {
-        indexProcesses();
         const memo = _appMemo;
         const app = entry ? null : memo.shells.get(process?.pid);
         let icon = ownIcon(process, entry ?? (app ? appEntry(app) : null));
