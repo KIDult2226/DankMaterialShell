@@ -25,6 +25,20 @@ Singleton {
         return CompositorService.useHyprlandFocusGrab && keyboardFocus(active, customFocus) === WlrKeyboardFocus.OnDemand;
     }
 
+    // Niri resolves keyboard focus from the active output, so a layer surface
+    // opened on another display (dock drawer, bar popout, edge gesture) gets no
+    // keys until that output is active. Make the clicked output active before
+    // the surface requests keyboard focus.
+    function focusNiriOutputForScreen(screenOrName) {
+        if (!CompositorService.isNiri || typeof NiriService === "undefined")
+            return false;
+        const name = typeof screenOrName === "string" ? screenOrName : (screenOrName?.name ?? "");
+        if (!name || NiriService.currentOutput === name)
+            return false;
+        NiriService.focusMonitor(name);
+        return true;
+    }
+
     function captureActiveToplevel() {
         return ToplevelManager.activeToplevel;
     }

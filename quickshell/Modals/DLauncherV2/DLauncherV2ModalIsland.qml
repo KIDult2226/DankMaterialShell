@@ -19,7 +19,9 @@ DLauncherV2ModalRouted {
     // Last-used routing already went through PopoutService, so a standard bar owns the launcher here.
     shouldBypassHost: () => SettingsData.sharedShortcutsFollowLastUsed(root._targetScreen())
     openHost: (query, mode) => {
-        const accepted = router?.openLauncher?.(query, mode, root._targetScreen()) ?? false;
+        const screen = root._targetScreen();
+        KeyboardFocus.focusNiriOutputForScreen(screen);
+        const accepted = router?.openLauncher?.(query, mode, screen) ?? false;
         if (accepted)
             PopoutService.launcherOrigin = null;
         return accepted;
@@ -32,7 +34,9 @@ DLauncherV2ModalRouted {
                 return true;
             }
         }
-        const accepted = router?.toggleLauncher?.(query, mode, root._targetScreen()) ?? false;
+        const screen = root._targetScreen();
+        KeyboardFocus.focusNiriOutputForScreen(screen);
+        const accepted = router?.toggleLauncher?.(query, mode, screen) ?? false;
         if (accepted)
             PopoutService.launcherOrigin = null;
         return accepted;
