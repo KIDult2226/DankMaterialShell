@@ -656,6 +656,10 @@ Item {
     function _openCommon(query, mode) {
         const origin = PopoutService.launcherOrigin ?? null;
         const targetScreen = _resolveOpenScreen(origin);
+        // The drawer's own layer surface requests keyboard focus. Niri only
+        // grants it from the active output, so focus the clicked display
+        // first instead of leaving keys on the previously focused monitor.
+        KeyboardFocus.focusNiriOutputForScreen(targetScreen);
         // The clicked display owns this open; keyboard/IPC opens (no origin)
         // still start on the focused output. While reversing a close with no
         // new origin, keep the screen and dock origin of the pair we are

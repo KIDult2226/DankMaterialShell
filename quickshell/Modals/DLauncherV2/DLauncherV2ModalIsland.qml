@@ -58,6 +58,7 @@ Item {
             return false;
         }
         const screen = root._targetScreen();
+        KeyboardFocus.focusNiriOutputForScreen(screen);
         const accepted = router?.openLauncher?.(query || "", mode || "", screen) ?? false;
         if (accepted) {
             usingFallback = false;
@@ -108,7 +109,9 @@ Item {
             fallback.toggle();
             return;
         }
-        const accepted = router?.toggleLauncher?.("", "", root._targetScreen()) ?? false;
+        const screen = root._targetScreen();
+        KeyboardFocus.focusNiriOutputForScreen(screen);
+        const accepted = router?.toggleLauncher?.("", "", screen) ?? false;
         if (accepted) {
             PopoutService.launcherOrigin = null;
             return;

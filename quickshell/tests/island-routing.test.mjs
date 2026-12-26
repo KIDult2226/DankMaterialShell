@@ -413,6 +413,7 @@ test("shared launcher entry points bypass a previously loaded launcher and forwa
     const service = functions(source, "    ", vm.createContext({
         CompositorService: { getFocusedScreen: () => screen },
         Quickshell: { screens: [screen] },
+        KeyboardFocus: { focusNiriOutputForScreen: () => {} },
         LauncherOrigin: loadScript(new URL("../Modals/DLauncherV2/LauncherOrigin.js", import.meta.url)),
         SettingsData: { sharedShortcutsOverridden: () => overridden },
         dankIslandRouter: {

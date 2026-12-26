@@ -874,6 +874,7 @@ Singleton {
         const shared = _sharedTriggerIsland(screen, "launcher");
         if (!shared)
             return false;
+        KeyboardFocus.focusNiriOutputForScreen(shared.screen);
         return toggle ? dankIslandRouter.toggleLauncher(query, mode, shared.screen, shared.barId) : dankIslandRouter.openLauncher(query, mode, shared.screen, shared.barId);
     }
 

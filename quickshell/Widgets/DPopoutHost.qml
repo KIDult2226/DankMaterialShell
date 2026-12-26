@@ -546,6 +546,10 @@ Item {
     function open() {
         if (!screen)
             return;
+        // Keyboard-capable popouts (app drawer, clipboard, ...) live on the
+        // popout surface for this output; niri picks layer keyboard focus from
+        // the active output, so make the trigger display active first.
+        KeyboardFocus.focusNiriOutputForScreen(screen);
         if (!root.attached || _openScreen !== screen)
             _overStackedModal = ModalManager.hasStackedModal(screen.name);
         if (barRoomWait.running)
