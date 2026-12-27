@@ -122,6 +122,7 @@ func (b *NetworkManagerBackend) GetWiFiNetworkDetails(ssid string) (*NetworkInfo
 	b.stateMutex.RUnlock()
 
 	var bands []WiFiNetwork
+	connectedBandFound := false
 
 	for _, ap := range apPaths {
 		apSSID, err := ap.GetPropertySSID()
@@ -162,6 +163,9 @@ func (b *NetworkManagerBackend) GetWiFiNetworkDetails(ssid string) (*NetworkInfo
 		channel := frequencyToChannel(freq)
 
 		isConnected := ssid == currentSSID && bssid == currentBSSID
+		if isConnected {
+			connectedBandFound = true
+		}
 		rate := maxBitrate / 1000
 		if isConnected {
 			if devBitrate, err := w.GetPropertyBitrate(); err == nil && devBitrate > 0 {
@@ -201,10 +205,16 @@ func (b *NetworkManagerBackend) GetWiFiNetworkDetails(ssid string) (*NetworkInfo
 		return bands[i].Signal > bands[j].Signal
 	})
 
-	return &NetworkInfoResponse{
+	response := &NetworkInfoResponse{
 		SSID:  ssid,
 		Bands: bands,
-	}, nil
+	}
+	response.IPv4, response.IPv6 = emptyIPConfigs()
+	if connectedBandFound {
+		response.IPv4, response.IPv6 = networkManagerIPConfigs(w)
+	}
+
+	return response, nil
 }
 
 func (b *NetworkManagerBackend) GetWiFiQRCodeContent(ssid string) (string, error) {

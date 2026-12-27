@@ -1146,6 +1146,30 @@ Singleton {
         if (!info || !info.bands || info.bands.length === 0) {
             details = I18n.tr("No information available");
         } else {
+            const appendIPConfig = (title, config) => {
+                if (!config) {
+                    return;
+                }
+                const ips = config.ips || [];
+                const gateway = config.gateway || "";
+                const dns = config.dns || "";
+                if (ips.length === 0 && !gateway && !dns) {
+                    return;
+                }
+                details += title + ":" + "\\n";
+                for (const ip of ips) {
+                    details += "    " + I18n.tr("IP address") + ": " + ip + "\\n";
+                }
+                if (gateway.length > 0) {
+                    details += "    " + I18n.tr("Gateway", "network IP setting label") + ": " + gateway + "\\n";
+                }
+                if (dns.length > 0) {
+                    details += "    " + "DNS" + ": " + dns + "\\n";
+                }
+                details += "\\n";
+            };
+            appendIPConfig("IPv4", info.IPv4s);
+            appendIPConfig("IPv6", info.IPv6s);
             for (const band of info.bands) {
                 const freqGHz = band.frequency / 1000;
                 let bandName = I18n.tr("Unknown");

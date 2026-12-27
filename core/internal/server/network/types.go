@@ -290,6 +290,8 @@ type CredentialClosed struct {
 type NetworkInfoResponse struct {
 	SSID  string        `json:"ssid"`
 	Bands []WiFiNetwork `json:"bands"`
+	IPv4  WiredIPConfig `json:"IPv4s"`
+	IPv6  WiredIPConfig `json:"IPv6s"`
 }
 
 type WiredNetworkInfoResponse struct {

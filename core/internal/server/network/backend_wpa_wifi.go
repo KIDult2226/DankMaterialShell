@@ -591,6 +591,8 @@ func (b *WpaSupplicantBackend) updateSavedWiFiNetworks() error {
 func (b *WpaSupplicantBackend) GetWiFiNetworkDetails(ssid string) (*NetworkInfoResponse, error) {
 	b.stateMutex.RLock()
 	networks := b.state.WiFiNetworks
+	connected := b.state.WiFiConnected && b.state.WiFiSSID == ssid
+	iface := b.state.WiFiDevice
 	b.stateMutex.RUnlock()
 
 	var found *WiFiNetwork
@@ -605,10 +607,16 @@ func (b *WpaSupplicantBackend) GetWiFiNetworkDetails(ssid string) (*NetworkInfoR
 		return nil, fmt.Errorf("network not found: %s", ssid)
 	}
 
-	return &NetworkInfoResponse{
+	response := &NetworkInfoResponse{
 		SSID:  ssid,
 		Bands: []WiFiNetwork{*found},
-	}, nil
+	}
+	response.IPv4, response.IPv6 = emptyIPConfigs()
+	if connected {
+		response.IPv4, response.IPv6 = interfaceIPConfigs(iface)
+	}
+
+	return response, nil
 }
 
 func (b *WpaSupplicantBackend) visibleNetwork(ssid string) (WiFiNetwork, bool) {

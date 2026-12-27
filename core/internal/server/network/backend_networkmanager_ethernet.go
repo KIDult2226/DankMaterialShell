@@ -40,74 +40,7 @@ func (b *NetworkManagerBackend) GetWiredNetworkDetails(uuid string) (*WiredNetwo
 		hwAddr, _ = wiredDevice.GetPropertyHwAddress()
 		speed, _ = wiredDevice.GetPropertySpeed()
 	}
-	ipv4Config := WiredIPConfig{IPs: []string{}}
-	ipv6Config := WiredIPConfig{IPs: []string{}}
-
-	activeConn, err := dev.GetPropertyActiveConnection()
-	if err == nil && activeConn != nil {
-		ip4Config, err := activeConn.GetPropertyIP4Config()
-		if err == nil && ip4Config != nil {
-			ips := make([]string, 0)
-			addresses, err := ip4Config.GetPropertyAddressData()
-			if err == nil && len(addresses) > 0 {
-				for _, addr := range addresses {
-					ips = append(ips, fmt.Sprintf("%s/%s", addr.Address, strconv.Itoa(int(addr.Prefix))))
-				}
-			}
-
-			gateway, _ := ip4Config.GetPropertyGateway()
-			dnsAddrs := ""
-			dns, err := ip4Config.GetPropertyNameserverData()
-			if err == nil && len(dns) > 0 {
-				for _, d := range dns {
-					if len(dnsAddrs) > 0 {
-						dnsAddrs = strings.Join([]string{dnsAddrs, d.Address}, "; ")
-					} else {
-						dnsAddrs = d.Address
-					}
-				}
-			}
-
-			ipv4Config = WiredIPConfig{
-				IPs:     ips,
-				Gateway: gateway,
-				DNS:     dnsAddrs,
-			}
-		}
-
-		ip6Config, err := activeConn.GetPropertyIP6Config()
-		if err == nil && ip6Config != nil {
-			ips := make([]string, 0)
-			addresses, err := ip6Config.GetPropertyAddressData()
-			if err == nil && len(addresses) > 0 {
-				for _, addr := range addresses {
-					ips = append(ips, fmt.Sprintf("%s/%s", addr.Address, strconv.Itoa(int(addr.Prefix))))
-				}
-			}
-
-			gateway, _ := ip6Config.GetPropertyGateway()
-			dnsAddrs := ""
-			dns, err := ip6Config.GetPropertyNameservers()
-			if err == nil && len(dns) > 0 {
-				for _, d := range dns {
-					if len(d) == 16 {
-						ip := net.IP(d)
-						if len(dnsAddrs) > 0 {
-							dnsAddrs = strings.Join([]string{dnsAddrs, ip.String()}, "; ")
-						} else {
-							dnsAddrs = ip.String()
-						}
-					}
-				}
-			}
-
-			ipv6Config = WiredIPConfig{
-				IPs:     ips,
-				Gateway: gateway,
-				DNS:     dnsAddrs,
-			}
-		}
-	}
+	ipv4Config, ipv6Config := networkManagerIPConfigs(dev)
 
 	return &WiredNetworkInfoResponse{
 		UUID:   uuid,
