@@ -61,7 +61,13 @@ DPopout {
             return;
         if (lc.editMode || lc.activeContextMenu?.openState || (transientSurfaceTracker?.active ?? false))
             return;
-        lc.searchField.forceActiveFocus();
+        if (lc.searchField.text.length > 0) {
+            lc.searchField.forceActiveFocus();
+            return;
+        }
+        // Keep the drawer out of text input until the user taps or types in
+        // search, so opening it does not raise the on-screen keyboard.
+        lc.forceActiveFocus();
     }
 
     onOpened: {

@@ -601,8 +601,12 @@ Item {
 
         if (spotlightContent.searchField) {
             spotlightContent.searchField.text = targetQuery;
-            if (!connected)
-                _focusSearchField(query);
+            if (!connected) {
+                if (query)
+                    _focusSearchField(query);
+                else
+                    _focusContent();
+            }
         }
         if (spotlightContent.controller)
             spotlightContent.controller.openSession(targetQuery, !!query, mode || SessionData.getLauncherRestoreMode(), !spotlight || spotlightContent.showResultsWithoutQuery === true);
@@ -624,6 +628,10 @@ Item {
             return;
         }
         field.selectAll();
+    }
+
+    function _focusContent() {
+        spotlightContent?.forceActiveFocus?.();
     }
 
     // Linear time, like niri's morph_progress: the funnel shape carries the
@@ -731,7 +739,10 @@ Item {
                 if (!root.spotlightOpen)
                     return;
                 root.keyboardActive = true;
-                root._focusSearchField(query);
+                if (query)
+                    root._focusSearchField(query);
+                else
+                    root._focusContent();
             });
         });
     }

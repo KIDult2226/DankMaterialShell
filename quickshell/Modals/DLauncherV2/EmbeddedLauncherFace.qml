@@ -43,11 +43,13 @@ FocusScope {
         launcherController.openSession(targetQuery, !!query, targetMode, true);
 
         launcherContent.resetScroll();
-        root.focusFace();
         if (!query) {
-            launcherContent.searchField.selectAll();
+            // Opening the launcher leaves search unfocused so the on-screen
+            // keyboard only appears after the user taps or types into it.
+            launcherContent.forceActiveFocus();
             return;
         }
+        root.focusFace();
         launcherContent.searchField.cursorPosition = targetQuery.length;
     }
 

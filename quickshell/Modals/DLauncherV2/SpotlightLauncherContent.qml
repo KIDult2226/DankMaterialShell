@@ -34,6 +34,8 @@ FocusScope {
     property var editingApp: null
     property string editAppId: ""
 
+    focus: true
+
     readonly property bool _hasQuery: root.showResultsWithoutQuery || searchInput.text.length > 0 || root.controller.searchMode === "dmenu" || !!root.controller.activeFolderId
     readonly property bool _showsResults: _hasQuery || root.controller.sections.length > 0 && root.controller.sections.every(s => Live.isLive(s.id))
     readonly property real _searchBarH: LauncherMetrics.pillHeight
@@ -58,6 +60,11 @@ FocusScope {
     property bool _animateResize: false
 
     Component.onCompleted: resizeAnimEnableTimer.restart()
+
+    Keys.onPressed: event => {
+        if (!searchInput.activeFocus)
+            root._handleKey(event);
+    }
 
     HoverHandler {
         id: launchHover
@@ -202,6 +209,13 @@ FocusScope {
             event.accepted = true;
             return;
         case Qt.Key_Backspace:
+            if (!searchInput.activeFocus && searchInput.text.length > 0) {
+                searchInput.forceActiveFocus();
+                searchInput.text = searchInput.text.slice(0, -1);
+                searchInput.cursorPosition = searchInput.text.length;
+                event.accepted = true;
+                return;
+            }
             if (searchInput.text.length === 0) {
                 if (root.controller.activeFolderId) {
                     root.controller.closeLauncherFolder();
@@ -322,6 +336,13 @@ FocusScope {
             break;
         }
 
+        if (!searchInput.activeFocus && !hasCtrl && !(event.modifiers & (Qt.AltModifier | Qt.MetaModifier)) && event.text.length > 0 && !/[\x00-\x1F\x7F]/.test(event.text)) {
+            searchInput.forceActiveFocus();
+            searchInput.text = event.text;
+            searchInput.cursorPosition = searchInput.text.length;
+            event.accepted = true;
+            return;
+        }
         event.accepted = false;
     }
 

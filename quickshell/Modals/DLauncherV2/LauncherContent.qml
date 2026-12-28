@@ -183,6 +183,12 @@ FocusScope {
                 root.parentModal?.hide();
             return;
         case Qt.Key_Backspace:
+            if (!searchField.activeFocus && searchField.text.length > 0) {
+                searchField.forceActiveFocus();
+                searchField.text = searchField.text.slice(0, -1);
+                searchField.cursorPosition = searchField.text.length;
+                return;
+            }
             if (searchField.text.length === 0) {
                 if (controller.activeFolderId) {
                     controller.closeLauncherFolder();
@@ -306,6 +312,12 @@ FocusScope {
             }
             return;
         default:
+            if (!searchField.activeFocus && !hasCtrl && !(event.modifiers & (Qt.AltModifier | Qt.MetaModifier)) && event.text.length > 0 && !/[\x00-\x1F\x7F]/.test(event.text)) {
+                searchField.forceActiveFocus();
+                searchField.text = event.text;
+                searchField.cursorPosition = searchField.text.length;
+                return;
+            }
             event.accepted = false;
         }
     }
