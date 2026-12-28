@@ -399,8 +399,7 @@ Singleton {
     }
 
     function unloadProcessListPopout() {
-        if (!processListPopout?.keepContentWarm)
-            _scheduleUnload("processList");
+        _scheduleUnload("processList");
     }
 
     function toggleProcessList(x, y, width, section, screen) {
