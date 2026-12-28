@@ -208,6 +208,14 @@ DFloatingWindow {
 
             if (currentTab === 0 && processesTabLoader.item)
                 processesTabLoader.item.handleKey(event);
+            if (!event.accepted && currentTab === 0 && searchField.visible && !searchField.getActiveFocus() && event.key === Qt.Key_Backspace) {
+                if (searchField.text.length > 0) {
+                    searchField.text = searchField.text.slice(0, -1);
+                    searchField.cursorPosition = searchField.text.length;
+                }
+                event.accepted = true;
+                return;
+            }
             if (!event.accepted && currentTab === 0 && searchField.visible && !searchField.getActiveFocus() && !(event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)) && event.text.length > 0 && !/[\x00-\x1F\x7F]/.test(event.text)) {
                 searchField.text = searchField.text + event.text;
                 searchField.cursorPosition = searchField.text.length;
