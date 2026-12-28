@@ -154,6 +154,7 @@ DFloatingWindow {
             searchText = "";
             expandedPid = "";
             performanceKey = "cpu";
+            currentTab = 0;
             if (processesTabLoader.item)
                 processesTabLoader.item.reset();
         } else {
