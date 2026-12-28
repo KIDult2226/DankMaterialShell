@@ -1011,6 +1011,18 @@ Item {
         }
     }
 
+    Timer {
+        id: processListPrewarmTimer
+
+        interval: 3000
+        repeat: false
+        running: true
+        onTriggered: {
+            if (!processListModalLoader.active)
+                processListModalLoader.active = true;
+        }
+    }
+
     LazyLoader {
         id: systemUpdateModalLoader
 

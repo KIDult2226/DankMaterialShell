@@ -19,6 +19,8 @@ DFloatingWindow {
     property var processColumns: ProcessColumns.DEFAULT_COLUMNS
     property var _loadedTabs: []
     property bool _processesWarm: false
+    property bool _prewarming: false
+    property bool _prewarmFinished: false
     property bool _edgeWarmDone: false
     property bool shouldHaveFocus: visible
     readonly property alias modalFocusScope: contentFocusScope
@@ -123,7 +125,44 @@ DFloatingWindow {
         active: processListModal.visible
     }
 
+    Timer {
+        id: prewarmStartTimer
+
+        interval: 600
+        repeat: false
+        onTriggered: processListModal.startPrewarm()
+    }
+
+    Timer {
+        id: prewarmEndTimer
+
+        interval: 3000
+        repeat: false
+        onTriggered: processListModal.finishPrewarm()
+    }
+
+    Component.onCompleted: prewarmStartTimer.start()
+
     onClosed: hide()
+
+    function startPrewarm() {
+        if (visible || _prewarming || _prewarmFinished)
+            return;
+        if (!DgopService.dgopAvailable) {
+            _prewarmFinished = true;
+            return;
+        }
+        _processesWarm = true;
+        _prewarming = true;
+        prewarmEndTimer.restart();
+    }
+
+    function finishPrewarm() {
+        if (!_prewarming)
+            return;
+        _prewarming = false;
+        _prewarmFinished = true;
+    }
 
     function _loadTab(index) {
         if (index === 0)
@@ -152,12 +191,18 @@ DFloatingWindow {
             processContextMenu.dismiss();
             closingModal();
             searchText = "";
+            if (searchField.text.length > 0)
+                searchField.text = "";
             expandedPid = "";
             performanceKey = "cpu";
             currentTab = 0;
             if (processesTabLoader.item)
                 processesTabLoader.item.reset();
         } else {
+            prewarmStartTimer.stop();
+            prewarmEndTimer.stop();
+            _prewarming = false;
+            _prewarmFinished = true;
             _edgeWarmDone = false;
             _loadTab(currentTab);
             Qt.callLater(() => {
@@ -390,12 +435,12 @@ DFloatingWindow {
                         Loader {
                             id: processesTabLoader
                             anchors.fill: parent
-                            // Keep the process list loaded after its first open so
-                            // reopening reuses the compiled delegates and model rows.
+                            // Prewarm on the first idle window after startup so the
+                            // first real open does not compile the list on the swipe.
                             active: processListModal._processesWarm
-                            visible: processListModal.visible && currentTab === 0
+                            visible: (processListModal.visible && currentTab === 0) || processListModal._prewarming
                             sourceComponent: ProcessesView {
-                                active: processListModal.visible && processListModal.currentTab === 0
+                                active: (processListModal.visible && processListModal.currentTab === 0) || processListModal._prewarming
                                 searchText: processListModal.searchText
                                 expandedPid: processListModal.expandedPid
                                 contextMenu: processContextMenu

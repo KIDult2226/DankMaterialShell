@@ -88,6 +88,10 @@ Singleton {
 
     property var processes: []
     property var allProcesses: []
+    property int processRevision: 0
+    property int processUpdateHoldCount: 0
+    property var _heldProcesses: null
+    property string _heldProcessCursor: ""
     property string currentSort: "cpu"
     property bool sortAscending: false
     property var availableGpus: []
@@ -281,8 +285,12 @@ Singleton {
         }
         if (!hasModule("processes")) {
             procCursor = "";
+            processUpdateHoldCount = 0;
+            _heldProcesses = null;
+            _heldProcessCursor = "";
             allProcesses = [];
             processes = [];
+            processRevision++;
         } else if (!hasModule("process-gpu") || !hasModule("process-io") || !hasModule("process-net") || !hasModule("process-members")) {
             const noGpu = !hasModule("process-gpu");
             const noIo = !hasModule("process-io");
@@ -309,7 +317,34 @@ Singleton {
                     "children": []
                 } : {}));
             applySorting();
+            processRevision++;
         }
+    }
+
+    function holdProcessUpdates() {
+        processUpdateHoldCount++;
+    }
+
+    function releaseProcessUpdates() {
+        if (processUpdateHoldCount > 0)
+            processUpdateHoldCount--;
+        if (processUpdateHoldCount === 0 && _heldProcesses) {
+            const list = _heldProcesses;
+            const cursor = _heldProcessCursor;
+            _heldProcesses = null;
+            _heldProcessCursor = "";
+            applyProcessSample(list, cursor);
+        }
+    }
+
+    function applyProcessSample(list, cursor) {
+        if (!Array.isArray(list))
+            return;
+        if (cursor)
+            procCursor = cursor;
+        allProcesses = list.map(proc => toProcess(proc));
+        applySorting();
+        processRevision++;
     }
 
     function setGpuMonitoring(pciId, on) {
@@ -914,12 +949,12 @@ Singleton {
         }
 
         if (hasModule("processes") && data.processes && Array.isArray(data.processes)) {
-            if (data.cursor) {
-                procCursor = data.cursor;
+            if (processUpdateHoldCount > 0) {
+                _heldProcesses = data.processes;
+                _heldProcessCursor = data.cursor || "";
+            } else {
+                applyProcessSample(data.processes, data.cursor || "");
             }
-
-            allProcesses = data.processes.map(proc => toProcess(proc));
-            applySorting();
         }
 
         if (data.system?.boottime) {

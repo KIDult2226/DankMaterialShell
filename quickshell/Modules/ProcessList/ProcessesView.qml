@@ -31,13 +31,21 @@ Rectangle {
         if (keyboardNavigationActive)
             selectionScroll.schedule();
     }
+    readonly property int processRevision: DgopService.processRevision
+    onProcessRevisionChanged: scheduleApply()
     onActiveChanged: {
         if (!active) {
             openGroups = ({});
+            deferredApply.stop();
+            _deferredUpdate = false;
+            releaseProcessUpdates();
             return;
         }
         reconcileSort();
-        updateProcesses();
+        if (cachedProcesses.length === 0)
+            scheduleApply(0);
+        else if (DgopService.allProcesses && DgopService.allProcesses.length > 0)
+            scheduleApply();
     }
     onSearchTextChanged: refreshFilter()
 
@@ -75,56 +83,68 @@ Rectangle {
         interval: DgopService.updateInterval
     }
     property var cachedProcesses: []
+    property var filteredProcesses: []
+    property bool _deferredUpdate: false
+    property bool _holdingUpdates: false
+    property bool _flushing: false
 
     readonly property bool scrolling: processListView.moving || processListView.flicking || processListView.isUserScrolling || processListView.isMomentumActive
-    property bool _deferredUpdate: false
 
-    function applyFilteredChange() {
+    Timer {
+        id: deferredApply
+
+        interval: 16
+        repeat: false
+        onTriggered: root.flushPending()
+    }
+
+    function holdProcessUpdates() {
+        if (root._holdingUpdates || !root.active)
+            return;
+        root._holdingUpdates = true;
+        DgopService.holdProcessUpdates();
+    }
+
+    function releaseProcessUpdates() {
+        if (!root._holdingUpdates)
+            return;
+        root._holdingUpdates = false;
+        DgopService.releaseProcessUpdates();
+    }
+
+    function scheduleApply(delay) {
+        if (!root.active || root._flushing)
+            return;
+        root._deferredUpdate = true;
         if (root.scrolling) {
-            root._deferredUpdate = true;
+            root.holdProcessUpdates();
             return;
         }
-        root._deferredUpdate = false;
-        if (!root.shouldUpdate) {
-            root.refreshValues();
-            return;
-        }
-        root.updateProcesses();
-        if (root.forceRefreshCount > 0)
-            root.forceRefreshCount--;
+        deferredApply.interval = delay === undefined ? 16 : delay;
+        if (!deferredApply.running)
+            deferredApply.restart();
     }
 
-    onFilteredProcessesChanged: root.applyFilteredChange()
-    onScrollingChanged: {
-        if (!root.scrolling && root._deferredUpdate)
-            root.applyFilteredChange();
-    }
-
-    onShouldUpdateChanged: {
-        // Resuming waits for the next sample, so closing a row and the re-sort don't move the list at once.
-        if (shouldUpdate && forceRefreshCount > 0)
-            updateProcesses();
-    }
-
-    readonly property var filteredProcesses: {
-        if (!active || !DgopService.allProcesses || DgopService.allProcesses.length === 0)
-            return [];
+    function computeFilteredProcesses() {
+        const all = DgopService.allProcesses;
+        if (!root.active || !all || all.length === 0)
+            return root.filteredProcesses;
 
         // A search lists every match on its own, so a process inside a group is not hidden behind it.
-        let procs = searchText.length > 0 ? DgopService.allProcesses.slice() : ProcessListMetrics.appGroups(DgopService.allProcesses);
+        let procs = root.searchText.length > 0 ? all.slice() : ProcessListMetrics.appGroups(all);
         // App names only matter for searching and sorting by name; looking them up for every row each sample is wasted.
-        if (searchText.length > 0 || DgopService.currentSort === "name")
+        if (root.searchText.length > 0 || DgopService.currentSort === "name")
             procs = procs.map(p => Object.assign({}, p, {
                     "appName": ProcessListMetrics.appEntry(p)?.name ?? ""
                 }));
 
-        if (processFilterTypes.length === 1)
-            procs = procs.filter(p => processFilterTypes.includes(p.username === UserInfoService.username ? "user" : "system"));
-        if (onlineOnly)
+        if (root.processFilterTypes.length === 1)
+            procs = procs.filter(p => root.processFilterTypes.includes(p.username === UserInfoService.username ? "user" : "system"));
+        if (root.onlineOnly)
             procs = procs.filter(p => (p.connections ?? 0) > 0);
 
-        if (searchText.length > 0) {
-            const search = searchText.toLowerCase();
+        if (root.searchText.length > 0) {
+            const search = root.searchText.toLowerCase();
             procs = procs.filter(p => {
                 const cmd = (p.command || "").toLowerCase();
                 const app = (p.appName || "").toLowerCase();
@@ -137,6 +157,46 @@ Rectangle {
         procs.sort(DgopService.processComparator());
 
         return procs;
+    }
+
+    function flushPending() {
+        if (!root.active || root.scrolling) {
+            if (root.active && root.scrolling)
+                root.holdProcessUpdates();
+            return;
+        }
+        root._deferredUpdate = false;
+        root._flushing = true;
+        root.releaseProcessUpdates();
+        root._flushing = false;
+        if (!DgopService.allProcesses || DgopService.allProcesses.length === 0)
+            return;
+        root.filteredProcesses = root.computeFilteredProcesses();
+        if (!root.shouldUpdate) {
+            root.refreshValues();
+            return;
+        }
+        root.updateProcesses();
+        if (root.forceRefreshCount > 0)
+            root.forceRefreshCount--;
+    }
+
+    onScrollingChanged: {
+        if (root.scrolling) {
+            root.holdProcessUpdates();
+            deferredApply.stop();
+        } else if (root._holdingUpdates || root._deferredUpdate) {
+            root._deferredUpdate = true;
+            deferredApply.interval = 24;
+            if (!deferredApply.running)
+                deferredApply.restart();
+        }
+    }
+
+    onShouldUpdateChanged: {
+        // Resuming waits for the next sample, so closing a row and the re-sort don't move the list at once.
+        if (shouldUpdate && forceRefreshCount > 0)
+            root.scheduleApply(0);
     }
 
     readonly property real nameMinWidth: Theme.fontSizeSmall * 16
@@ -237,7 +297,7 @@ Rectangle {
     function refreshFilter() {
         expandedPid = "";
         openGroups = ({});
-        updateProcesses();
+        root.scheduleApply(0);
     }
 
     // The root's own row stays first.
@@ -513,7 +573,7 @@ Rectangle {
 
     Component.onCompleted: {
         reconcileSort();
-        updateProcesses();
+        root.scheduleApply(0);
     }
 
     // The first details panel compiles its type, which stalled the first expand; build one hidden in the background.
