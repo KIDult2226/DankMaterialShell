@@ -18,6 +18,7 @@ DFloatingWindow {
     property string performanceKey: "cpu"
     property var processColumns: ProcessColumns.DEFAULT_COLUMNS
     property var _loadedTabs: []
+    property bool _processesWarm: false
     property bool _edgeWarmDone: false
     property bool shouldHaveFocus: visible
     readonly property alias modalFocusScope: contentFocusScope
@@ -125,6 +126,8 @@ DFloatingWindow {
     onClosed: hide()
 
     function _loadTab(index) {
+        if (index === 0)
+            _processesWarm = true;
         if (_loadedTabs.indexOf(index) >= 0)
             return;
         const tabs = _loadedTabs.slice();
@@ -386,10 +389,12 @@ DFloatingWindow {
                         Loader {
                             id: processesTabLoader
                             anchors.fill: parent
-                            // Built when first shown, then kept while the window is open.
-                            active: processListModal.visible && (currentTab === 0 || item !== null)
-                            visible: currentTab === 0
+                            // Keep the process list loaded after its first open so
+                            // reopening reuses the compiled delegates and model rows.
+                            active: processListModal._processesWarm
+                            visible: processListModal.visible && currentTab === 0
                             sourceComponent: ProcessesView {
+                                active: processListModal.visible && processListModal.currentTab === 0
                                 searchText: processListModal.searchText
                                 expandedPid: processListModal.expandedPid
                                 contextMenu: processContextMenu

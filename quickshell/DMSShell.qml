@@ -1000,30 +1000,14 @@ Item {
     LazyLoader {
         id: processListModalLoader
 
-        property bool wasShown: false
-
         active: false
         source: "Modals/ProcessListModal.qml"
         readonly property var loadedModal: item
 
         Component.onCompleted: PopoutService.processListModalLoader = processListModalLoader
         onItemChanged: {
-            wasShown = false;
             if (item)
                 PopoutService.processListModal = item;
-        }
-    }
-
-    Connections {
-        target: processListModalLoader.item
-
-        function onVisibleChanged() {
-            if (processListModalLoader.loadedModal.visible) {
-                processListModalLoader.wasShown = true;
-                return;
-            }
-            if (processListModalLoader.wasShown)
-                PopoutService.unloadProcessListModal();
         }
     }
 
