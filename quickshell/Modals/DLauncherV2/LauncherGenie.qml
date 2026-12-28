@@ -28,6 +28,19 @@ Item {
     // 0 bottom, 1 left, 2 right, 3 top - the face the icon is displaced along.
     property int edge: 0
 
+    // The funnel only needs a visually current sheet texture, not a full-rate
+    // offscreen re-render of the whole panel. Refresh the snapshot at ~30 Hz
+    // while opening; closing uses the single capture already on screen.
+    readonly property int snapshotIntervalMs: 33
+
+    function scheduleSnapshot() {
+        snapshot.scheduleUpdate();
+    }
+
+    onSourceChanged: Qt.callLater(root.scheduleSnapshot)
+    onLiveChanged: if (root.live) Qt.callLater(root.scheduleSnapshot)
+    Component.onCompleted: Qt.callLater(root.scheduleSnapshot)
+
     // Same ramp as niri's genie_alpha: the sheet fades only in the last 4 %
     // toward the icon, and never at the settled window end.
     readonly property real alpha: Math.max(0, Math.min(1, (1 - morph) / 0.04))
@@ -44,9 +57,19 @@ Item {
         width: Math.max(1, Math.round(root.windowRect.width))
         height: Math.max(1, Math.round(root.windowRect.height))
         sourceItem: root.source
-        live: root.live
+        // Scheduled snapshots replace per-frame live redraws of the panel FBO.
+        live: false
         hideSource: true
         smooth: true
+    }
+
+    Timer {
+        id: snapshotTimer
+
+        interval: root.snapshotIntervalMs
+        repeat: true
+        running: root.live
+        onTriggered: root.scheduleSnapshot()
     }
 
     ShaderEffect {

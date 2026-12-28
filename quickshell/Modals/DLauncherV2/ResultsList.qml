@@ -1423,7 +1423,7 @@ Item {
     }
 
     // Rows that scrolled under the sticky header blur away behind it
-    DEdgeFade {
+    LauncherEdgeFade {
         target: mainListView
         width: parent.width
         height: listClip.anchors.topMargin
