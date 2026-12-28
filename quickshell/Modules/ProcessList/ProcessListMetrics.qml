@@ -174,7 +174,13 @@ Singleton {
             return;
         memo.processes = processes;
         // A merged row's members map to it, since a process's parent can be any of them.
-        memo.byPid = new Map([].concat(...processes.map(p => [p].concat(p.children).map(c => [c.pid, p]))));
+        const byPid = new Map();
+        for (const p of processes) {
+            byPid.set(p.pid, p);
+            for (const c of p.children)
+                byPid.set(c.pid, p);
+        }
+        memo.byPid = byPid;
         memo.shells = new Map();
         memo.launchers = new Map();
         // A qs counts only under its app's binary, not under whatever adopted it.
