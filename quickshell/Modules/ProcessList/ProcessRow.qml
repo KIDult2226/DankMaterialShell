@@ -168,11 +168,12 @@ DListItem {
                 id: cell
 
                 required property string modelData
-                readonly property var col: ProcessColumns.COLUMNS.find(c => c.id === modelData) ?? ({})
-                readonly property var raw: ProcessColumns.formatCell(modelData, root.process ?? ({}))
-                readonly property bool absent: raw === null
+                readonly property var col: ProcessColumns.column(modelData) ?? ({})
+                readonly property var rawValue: ProcessSort.rawValue(modelData, root.process ?? ({}))
+                readonly property string raw: ProcessColumns.formatRaw(modelData, root.process ?? ({}), rawValue)
+                readonly property bool absent: rawValue === null
                 readonly property bool waiting: absent && DgopService.unlockLoading
-                readonly property bool zero: !cell.absent && ProcessSort.rawValue(cell.modelData, root.process ?? ({})) === 0
+                readonly property bool zero: !cell.absent && rawValue === 0
 
                 width: ProcessListMetrics.columnWidth(modelData)
                 height: root.rowHeight

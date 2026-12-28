@@ -24,8 +24,16 @@ const COLUMNS = [
 const DEFAULT_COLUMNS = ["cpu", "memory", "gpu", "vram", "diskRead", "diskWrite", "netRx", "netTx"];
 const POPOUT_COLUMNS = ["cpu", "memory", "pid"];
 
+const COLUMN_BY_ID = {};
+for (let i = 0; i < COLUMNS.length; ++i)
+    COLUMN_BY_ID[COLUMNS[i].id] = COLUMNS[i];
+
 function _col(id) {
-    return COLUMNS.find(c => c.id === id) || null;
+    return COLUMN_BY_ID[id] || null;
+}
+
+function column(id) {
+    return _col(id);
 }
 
 // The system monitor device type a column measures: "cpu", "memory", "gpu", "disk", "net" or "".
@@ -48,8 +56,12 @@ function modulesFor(columnIds) {
 // null means absent: the caller shows an em dash. status stays the raw letter.
 function formatCell(id, row) {
     const v = ProcessSort.rawValue(id, row);
+    return v === null ? null : formatRaw(id, row, v);
+}
+
+function formatRaw(id, row, v) {
     if (v === null)
-        return null;
+        return "";
     switch (id) {
     case "cpu": return v.toFixed(1) + "%";
     case "gpu":
