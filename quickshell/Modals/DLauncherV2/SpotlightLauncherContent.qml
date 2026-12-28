@@ -102,6 +102,16 @@ FocusScope {
             root.controller.showLiveSections();
     }
 
+    function blurSearchField() {
+        if (searchInput.composing)
+            Qt.inputMethod.reset();
+        // Clear the inner TextInput, not just this FocusScope: retaining it
+        // keeps Wayland text-input active and re-raises the keyboard on reopen.
+        searchInput.setFocus(false);
+        root.focus = true;
+        root.forceActiveFocus();
+    }
+
     function closeTransientUi() {
         transientSurfaceTracker?.closeAll?.();
         actionPanel.hide();
@@ -370,13 +380,16 @@ FocusScope {
         ignoreUnknownSignals: true
 
         function onSpotlightOpenChanged() {
-            if (!root.parentModal?.spotlightOpen)
+            if (!root.parentModal?.spotlightOpen) {
                 root.closeTransientUi();
+                root.blurSearchField();
+            }
         }
 
         function onContentVisibleChanged() {
             if (!root.parentModal?.contentVisible) {
                 root.closeTransientUi();
+                root.blurSearchField();
                 return;
             }
             root._animateResize = false;

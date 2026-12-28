@@ -67,7 +67,10 @@ DPopout {
         }
         // Keep the drawer out of text input until the user taps or types in
         // search, so opening it does not raise the on-screen keyboard.
-        lc.forceActiveFocus();
+        if (lc.blurSearchField)
+            lc.blurSearchField();
+        else
+            lc.forceActiveFocus();
     }
 
     onOpened: {

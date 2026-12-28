@@ -46,7 +46,10 @@ FocusScope {
         if (!query) {
             // Opening the launcher leaves search unfocused so the on-screen
             // keyboard only appears after the user taps or types into it.
-            launcherContent.forceActiveFocus();
+            if (launcherContent.blurSearchField)
+                launcherContent.blurSearchField();
+            else
+                launcherContent.forceActiveFocus();
             return;
         }
         root.focusFace();

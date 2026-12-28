@@ -631,7 +631,10 @@ Item {
     }
 
     function _focusContent() {
-        spotlightContent?.forceActiveFocus?.();
+        if (spotlightContent?.blurSearchField)
+            spotlightContent.blurSearchField();
+        else
+            spotlightContent?.forceActiveFocus?.();
     }
 
     // Linear time, like niri's morph_progress: the funnel shape carries the
@@ -799,6 +802,7 @@ Item {
         if (!spotlightOpen)
             return;
         spotlightContent?.closeTransientUi?.();
+        spotlightContent?.blurSearchField?.();
         openedFromOverview = false;
         isClosing = true;
         // A drawer opened from the keyboard may close to a newly clicked dock icon.
