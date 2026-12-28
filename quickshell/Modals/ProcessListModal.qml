@@ -50,7 +50,14 @@ DFloatingWindow {
         show();
     }
 
+    function blurSearchField() {
+        if (searchField.composing)
+            Qt.inputMethod.reset();
+        searchField.setFocus(false);
+    }
+
     function hide() {
+        blurSearchField();
         visible = false;
         processContextMenu.dismiss();
     }
@@ -130,11 +137,12 @@ DFloatingWindow {
             _loadTab(currentTab);
         [processesTabLoader, performanceTabLoader, disksTabLoader, systemTabLoader][currentTab].item?.scrollToTop();
         if (visible && currentTab === 0 && searchField.visible && !viewNavigation.activeFocus)
-            searchField.forceActiveFocus();
+            contentFocusScope.forceActiveFocus();
     }
 
     onVisibleChanged: {
         if (!visible) {
+            blurSearchField();
             _loadedTabs = [];
             _edgeWarmDone = false;
             DgopService.lock();
@@ -151,9 +159,7 @@ DFloatingWindow {
             Qt.callLater(() => {
                 if (!processListModal.visible)
                     return;
-                if (currentTab === 0 && searchField.visible)
-                    searchField.forceActiveFocus();
-                else if (contentFocusScope)
+                if (contentFocusScope)
                     contentFocusScope.forceActiveFocus();
             });
         }
@@ -202,6 +208,12 @@ DFloatingWindow {
 
             if (currentTab === 0 && processesTabLoader.item)
                 processesTabLoader.item.handleKey(event);
+            if (!event.accepted && currentTab === 0 && searchField.visible && !searchField.getActiveFocus() && !(event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)) && event.text.length > 0 && !/[\x00-\x1F\x7F]/.test(event.text)) {
+                searchField.forceActiveFocus();
+                searchField.text = event.text;
+                searchField.cursorPosition = searchField.text.length;
+                event.accepted = true;
+            }
         }
 
         Rectangle {

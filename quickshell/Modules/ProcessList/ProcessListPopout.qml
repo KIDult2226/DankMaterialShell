@@ -102,6 +102,12 @@ DPopout {
                     overview.focusExpanded();
             }
 
+            function blurSearch() {
+                const item = styleLoader.item;
+                if (item && typeof item.blurSearch === "function")
+                    item.blurSearch();
+            }
+
             // An item that has been on screen is replaced, so every open and retarget starts with fresh state.
             function renewIfSeen() {
                 if (styleLoader.item !== seenItem)
@@ -141,6 +147,10 @@ DPopout {
                 function onPresenting() {
                     processListContent.renewIfSeen();
                 }
+                function onShouldBeVisibleChanged() {
+                    if (!processListPopout.shouldBeVisible)
+                        processListContent.blurSearch();
+                }
             }
 
             Keys.onPressed: event => {
@@ -149,7 +159,10 @@ DPopout {
                 if (event.key === Qt.Key_Escape) {
                     processListPopout.close();
                     event.accepted = true;
+                    return;
                 }
+                if (styleLoader.item && typeof styleLoader.item.handleKey === "function")
+                    styleLoader.item.handleKey(event);
             }
 
             Loader {
@@ -228,15 +241,25 @@ DPopout {
                         return cols;
                     }
 
-                    Keys.onPressed: event => {
+                    Keys.onPressed: event => handleKey(event)
+
+                    function handleKey(event) {
                         if (processContextMenu.menuOpen || processContextMenu.confirmationOpen || event.key === Qt.Key_Escape)
                             return;
                         if (event.key === Qt.Key_F && (event.modifiers & Qt.ControlModifier)) {
-                            searchField.forceActiveFocus();
+                            focusSearch();
                             event.accepted = true;
                             return;
                         }
                         processesView.handleKey(event);
+                        if (event.accepted)
+                            return;
+                        if (!searchField.activeFocus && !(event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)) && event.text.length > 0 && !/[\x00-\x1F\x7F]/.test(event.text)) {
+                            searchField.forceActiveFocus();
+                            searchField.text = event.text;
+                            searchField.cursorPosition = searchField.text.length;
+                            event.accepted = true;
+                        }
                     }
 
                     function focusSearch() {
@@ -244,16 +267,13 @@ DPopout {
                             searchField.forceActiveFocus();
                     }
 
-                    spacing: PopoutMetrics.contentGap
-
-                    Component.onCompleted: Qt.callLater(focusSearch)
-
-                    Connections {
-                        target: processListPopout
-                        function onOpened() {
-                            Qt.callLater(processesContent.focusSearch);
-                        }
+                    function blurSearch() {
+                        if (searchField.composing)
+                            Qt.inputMethod.reset();
+                        searchField.setFocus(false);
                     }
+
+                    spacing: PopoutMetrics.contentGap
 
                     DeviceSummaryTiles {
                         Layout.fillWidth: true
@@ -274,7 +294,7 @@ DPopout {
                             Layout.minimumWidth: Theme.fontSizeMedium * 8
                             placeholderText: I18n.tr("Search", "search field placeholder") + "…"
                             ignoreUpDownKeys: true
-                            keyForwardTargets: [processesContent]
+                            keyForwardTargets: [processListContent]
                             onInputFocusedChanged: {
                                 if (inputFocused)
                                     processesView.clearSelection();
