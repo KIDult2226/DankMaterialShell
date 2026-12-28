@@ -160,6 +160,8 @@ DFloatingWindow {
     function finishPrewarm() {
         if (!_prewarming)
             return;
+        if (processesTabLoader.item)
+            processesTabLoader.item.prewarmIcons(40);
         _prewarming = false;
         _prewarmFinished = true;
     }

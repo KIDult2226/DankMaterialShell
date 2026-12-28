@@ -190,40 +190,38 @@ DListItem {
                 font.pixelSize: Theme.fontSizeSmall
                 color: cell.absent || cell.zero ? Theme.surfaceVariantText : cell.col.meter ? root.contentColor : root.supportingContentColor
 
-                Loader {
+                MouseArea {
+                    id: absentArea
                     anchors.fill: parent
-                    active: cell.absent
-                    sourceComponent: Item {
-                        width: parent?.width ?? 0
-                        height: parent?.height ?? 0
-                        MouseArea {
-                            id: absentArea
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            acceptedButtons: Qt.NoButton
-                            cursorShape: Qt.PointingHandCursor
-                            onContainsMouseChanged: {
-                                if (containsMouse) {
-                                    rowTip.text = ProcessListMetrics.absentTip(cell.modelData, root.process);
-                                    rowTip.target = cell;
-                                    rowTip.hoverArea = absentArea;
-                                } else if (rowTip.hoverArea === absentArea) {
-                                    rowTip.hoverArea = null;
-                                }
-                            }
-                            Component.onDestruction: {
-                                if (rowTip && rowTip.hoverArea === absentArea)
-                                    rowTip.hoverArea = null;
-                            }
+                    enabled: cell.absent
+                    hoverEnabled: cell.absent
+                    acceptedButtons: Qt.NoButton
+                    cursorShape: cell.absent ? Qt.PointingHandCursor : Qt.ArrowCursor
+                    onContainsMouseChanged: {
+                        if (!cell.absent)
+                            return;
+                        if (containsMouse) {
+                            rowTip.text = ProcessListMetrics.absentTip(cell.modelData, root.process);
+                            rowTip.target = cell;
+                            rowTip.hoverArea = absentArea;
+                        } else if (rowTip.hoverArea === absentArea) {
+                            rowTip.hoverArea = null;
                         }
+                    }
+                    Component.onDestruction: {
+                        if (rowTip && rowTip.hoverArea === absentArea)
+                            rowTip.hoverArea = null;
+                    }
+                }
 
-                        DSpinner {
-                            anchors.right: parent.right
-                            anchors.rightMargin: Theme.spacingS
-                            anchors.verticalCenter: parent.verticalCenter
-                            size: Theme.fontSizeSmall
-                            visible: cell.waiting
-                        }
+                Loader {
+                    anchors.right: parent.right
+                    anchors.rightMargin: Theme.spacingS
+                    anchors.verticalCenter: parent.verticalCenter
+                    active: cell.waiting
+                    sourceComponent: DSpinner {
+                        size: Theme.fontSizeSmall
+                        running: true
                     }
                 }
             }

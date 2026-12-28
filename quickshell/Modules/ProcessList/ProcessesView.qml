@@ -32,15 +32,18 @@ Rectangle {
             selectionScroll.schedule();
     }
     readonly property int processRevision: DgopService.processRevision
+    readonly property int pendingProcessRevision: DgopService.pendingProcessRevision
     onProcessRevisionChanged: scheduleApply()
+    onPendingProcessRevisionChanged: scheduleApply()
     onActiveChanged: {
         if (!active) {
             openGroups = ({});
             deferredApply.stop();
             _deferredUpdate = false;
-            releaseProcessUpdates();
+            releaseProcessUpdates(false);
             return;
         }
+        holdProcessUpdates();
         reconcileSort();
         if (cachedProcesses.length === 0)
             scheduleApply(0);
@@ -105,11 +108,11 @@ Rectangle {
         DgopService.holdProcessUpdates();
     }
 
-    function releaseProcessUpdates() {
+    function releaseProcessUpdates(apply) {
         if (!root._holdingUpdates)
             return;
         root._holdingUpdates = false;
-        DgopService.releaseProcessUpdates();
+        DgopService.releaseProcessUpdates(apply);
     }
 
     function scheduleApply(delay) {
@@ -167,7 +170,7 @@ Rectangle {
         }
         root._deferredUpdate = false;
         root._flushing = true;
-        root.releaseProcessUpdates();
+        DgopService.flushHeldProcessUpdates();
         root._flushing = false;
         if (!DgopService.allProcesses || DgopService.allProcesses.length === 0)
             return;
@@ -298,6 +301,14 @@ Rectangle {
         expandedPid = "";
         openGroups = ({});
         root.scheduleApply(0);
+    }
+
+    function prewarmIcons(limit) {
+        const rows = root.cachedProcesses.slice(0, limit ?? 40);
+        for (const p of rows) {
+            const entry = ProcessListMetrics.appEntry(p);
+            ProcessListMetrics.appIcon(p, entry);
+        }
     }
 
     // The root's own row stays first.

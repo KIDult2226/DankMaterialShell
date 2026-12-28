@@ -89,6 +89,7 @@ Singleton {
     property var processes: []
     property var allProcesses: []
     property int processRevision: 0
+    property int pendingProcessRevision: 0
     property int processUpdateHoldCount: 0
     property var _heldProcesses: null
     property string _heldProcessCursor: ""
@@ -325,7 +326,7 @@ Singleton {
         processUpdateHoldCount++;
     }
 
-    function releaseProcessUpdates() {
+    function releaseProcessUpdates(apply) {
         if (processUpdateHoldCount > 0)
             processUpdateHoldCount--;
         if (processUpdateHoldCount === 0 && _heldProcesses) {
@@ -333,8 +334,19 @@ Singleton {
             const cursor = _heldProcessCursor;
             _heldProcesses = null;
             _heldProcessCursor = "";
-            applyProcessSample(list, cursor);
+            if (apply !== false)
+                applyProcessSample(list, cursor);
         }
+    }
+
+    function flushHeldProcessUpdates() {
+        if (!_heldProcesses)
+            return;
+        const list = _heldProcesses;
+        const cursor = _heldProcessCursor;
+        _heldProcesses = null;
+        _heldProcessCursor = "";
+        applyProcessSample(list, cursor);
     }
 
     function applyProcessSample(list, cursor) {
@@ -952,6 +964,7 @@ Singleton {
             if (processUpdateHoldCount > 0) {
                 _heldProcesses = data.processes;
                 _heldProcessCursor = data.cursor || "";
+                pendingProcessRevision++;
             } else {
                 applyProcessSample(data.processes, data.cursor || "");
             }

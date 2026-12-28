@@ -17,6 +17,7 @@ function service() {
         processes: [],
         allProcesses: [],
         processRevision: 0,
+        pendingProcessRevision: 0,
         processUpdateHoldCount: 0,
         _heldProcesses: null,
         _heldProcessCursor: "",
