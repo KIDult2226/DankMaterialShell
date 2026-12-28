@@ -12,6 +12,7 @@ DPopout {
     id: processListPopout
 
     layerNamespace: "dms:process-list-popout"
+    keepContentWarm: style === "processes"
 
     property var parentWidget: null
     property var triggerScreen: null
@@ -112,6 +113,10 @@ DPopout {
             function renewIfSeen() {
                 if (styleLoader.item !== seenItem)
                     return;
+                if (processListPopout.style === "processes" && typeof styleLoader.item.resetForOpen === "function") {
+                    styleLoader.item.resetForOpen();
+                    return;
+                }
                 styleLoader.active = false;
                 styleLoader.active = true;
             }
@@ -278,6 +283,13 @@ DPopout {
                         if (searchField.composing)
                             Qt.inputMethod.reset();
                         searchField.setFocus(false);
+                    }
+
+                    function resetForOpen() {
+                        processContextMenu.dismiss();
+                        blurSearch();
+                        searchField.text = "";
+                        processesView.scrollToTop();
                     }
 
                     spacing: PopoutMetrics.contentGap
