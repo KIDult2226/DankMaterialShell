@@ -604,7 +604,9 @@ Rectangle {
                     id: processListView
                     anchors.fill: parent
                     clip: true
-                    // No reuseItems: with ScriptModel updates, pooled rows can stay painted over the live ones.
+                    // Pool row delegates across scroll and sample updates instead of
+                    // rebuilding their text and cell trees on every viewport change.
+                    reuseItems: true
                     cacheBuffer: Math.round(height)
                     activeFocusOnTab: true
                     focus: true

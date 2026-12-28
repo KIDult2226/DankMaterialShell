@@ -37,6 +37,18 @@ DListItem {
     listView: null
     color: surfaceColor
 
+    // Reused rows stay hidden in the pool so they cannot paint over live rows
+    // while ScriptModel reorders a sample.
+    ListView.onPooled: {
+        root._pooled = true;
+        root.visible = false;
+    }
+    ListView.onReused: {
+        root._pooled = false;
+        root.visible = true;
+        root.opacity = 1;
+    }
+
     height: root.rowHeight + (isExpanded && details.item ? details.item.implicitHeight + Theme.spacingXS + Theme.spacingS : 0)
     // No clip: a clip rectangle that changes every frame makes the scene graph rebatch the whole strip each frame.
     // The open row draws over the rows sliding out from under its strip instead.
