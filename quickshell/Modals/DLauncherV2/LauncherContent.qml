@@ -198,7 +198,6 @@ FocusScope {
             return;
         case Qt.Key_Backspace:
             if (!searchField.activeFocus && searchField.text.length > 0) {
-                searchField.forceActiveFocus();
                 searchField.text = searchField.text.slice(0, -1);
                 searchField.cursorPosition = searchField.text.length;
                 return;
@@ -327,7 +326,9 @@ FocusScope {
             return;
         default:
             if (!searchField.activeFocus && !hasCtrl && !(event.modifiers & (Qt.AltModifier | Qt.MetaModifier)) && event.text.length > 0 && !/[\x00-\x1F\x7F]/.test(event.text)) {
-                searchField.forceActiveFocus();
+                // Route hardware typing into search without focusing the text
+                // input, which would activate Wayland text-input and raise the
+                // on-screen keyboard.
                 searchField.text = event.text;
                 searchField.cursorPosition = searchField.text.length;
                 return;

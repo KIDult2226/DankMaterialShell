@@ -220,7 +220,6 @@ FocusScope {
             return;
         case Qt.Key_Backspace:
             if (!searchInput.activeFocus && searchInput.text.length > 0) {
-                searchInput.forceActiveFocus();
                 searchInput.text = searchInput.text.slice(0, -1);
                 searchInput.cursorPosition = searchInput.text.length;
                 event.accepted = true;
@@ -347,7 +346,8 @@ FocusScope {
         }
 
         if (!searchInput.activeFocus && !hasCtrl && !(event.modifiers & (Qt.AltModifier | Qt.MetaModifier)) && event.text.length > 0 && !/[\x00-\x1F\x7F]/.test(event.text)) {
-            searchInput.forceActiveFocus();
+            // Keep hardware typing from focusing the field and raising the
+            // on-screen keyboard.
             searchInput.text = event.text;
             searchInput.cursorPosition = searchInput.text.length;
             event.accepted = true;
