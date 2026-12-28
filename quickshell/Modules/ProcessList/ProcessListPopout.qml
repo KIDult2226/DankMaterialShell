@@ -255,7 +255,7 @@ DPopout {
                         if (event.accepted)
                             return;
                         if (!searchField.activeFocus && !(event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)) && event.text.length > 0 && !/[\x00-\x1F\x7F]/.test(event.text)) {
-                            searchField.text = event.text;
+                            searchField.text = searchField.text + event.text;
                             searchField.cursorPosition = searchField.text.length;
                             event.accepted = true;
                         }

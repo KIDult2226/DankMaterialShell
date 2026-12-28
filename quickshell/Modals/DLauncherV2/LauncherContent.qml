@@ -329,7 +329,7 @@ FocusScope {
                 // Route hardware typing into search without focusing the text
                 // input, which would activate Wayland text-input and raise the
                 // on-screen keyboard.
-                searchField.text = event.text;
+                searchField.text = searchField.text + event.text;
                 searchField.cursorPosition = searchField.text.length;
                 return;
             }

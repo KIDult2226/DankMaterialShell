@@ -348,7 +348,7 @@ FocusScope {
         if (!searchInput.activeFocus && !hasCtrl && !(event.modifiers & (Qt.AltModifier | Qt.MetaModifier)) && event.text.length > 0 && !/[\x00-\x1F\x7F]/.test(event.text)) {
             // Keep hardware typing from focusing the field and raising the
             // on-screen keyboard.
-            searchInput.text = event.text;
+            searchInput.text = searchInput.text + event.text;
             searchInput.cursorPosition = searchInput.text.length;
             event.accepted = true;
             return;
