@@ -28,7 +28,11 @@ Variants {
 
         color: "transparent"
 
-        visible: root.contentReady && !root.surfaceBounce
+        // Backdrop layers are only visible around zoomed-overview workspaces;
+        // keeping this full-screen surface mapped on the desktop only duplicates
+        // the covering wallpaper layer on every damaged frame. Map once while
+        // loading so the backdrop is ready before the first overview.
+        visible: !root.surfaceBounce && (!root.contentReady || CompositorService.overviewActiveOnScreen(modelData))
 
         mask: Region {
             item: Item {}
