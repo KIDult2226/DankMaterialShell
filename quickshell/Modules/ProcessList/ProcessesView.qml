@@ -76,14 +76,28 @@ Rectangle {
     }
     property var cachedProcesses: []
 
-    onFilteredProcessesChanged: {
-        if (!shouldUpdate) {
-            refreshValues();
+    readonly property bool scrolling: processListView.moving || processListView.flicking || processListView.isUserScrolling || processListView.isMomentumActive
+    property bool _deferredUpdate: false
+
+    function applyFilteredChange() {
+        if (root.scrolling) {
+            root._deferredUpdate = true;
             return;
         }
-        updateProcesses();
-        if (forceRefreshCount > 0)
-            forceRefreshCount--;
+        root._deferredUpdate = false;
+        if (!root.shouldUpdate) {
+            root.refreshValues();
+            return;
+        }
+        root.updateProcesses();
+        if (root.forceRefreshCount > 0)
+            root.forceRefreshCount--;
+    }
+
+    onFilteredProcessesChanged: root.applyFilteredChange()
+    onScrollingChanged: {
+        if (!root.scrolling && root._deferredUpdate)
+            root.applyFilteredChange();
     }
 
     onShouldUpdateChanged: {
