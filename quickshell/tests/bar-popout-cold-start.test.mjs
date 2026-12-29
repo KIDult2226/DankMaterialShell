@@ -4,6 +4,7 @@ import vm from "node:vm";
 import test from "node:test";
 
 const read = path => readFileSync(new URL("../" + path, import.meta.url), "utf8");
+const shell = read("DMSShell.qml");
 const factory = read("Modules/SurfaceWidgets/SurfaceWidgetFactory.qml");
 const service = read("Services/PopoutService.qml");
 const plan = vm.createContext({});
@@ -18,7 +19,17 @@ test("every bar popout loader has a widget owner in the prewarm plan", () => {
         assert.equal(owned.has(loader), true, loader);
     assert.match(service, /function scheduleBarPrewarm\(\)/);
     assert.match(service, /PopoutLoaderPlan\.collect\(SettingsData\.barConfigs, SettingsData\.dockConfigs\)/);
+    assert.match(service, /Qt\.callLater\(root\._prewarmConfiguredBarPopouts\)/);
     assert.match(factory, /Component\.onCompleted:\s*PopoutService\.scheduleBarPrewarm\(\)/);
+});
+
+test("every bar popout loader is a Quickshell LazyLoader", () => {
+    for (const name of Object.values(vm.runInContext("widgetPopoutLoaders", plan)).flat()) {
+        if (name === "networkSpeedPopoutLoader")
+            continue;
+        assert.match(shell, new RegExp(`LazyLoader \\{\\n\\s+id: ${name}\\b`), name);
+        assert.doesNotMatch(shell, new RegExp(`^\\s*Loader \\{\\n\\s+id: ${name}\\b`, "m"), name);
+    }
 });
 
 test("prewarm plan only includes enabled widgets placed on configured bars and docks", () => {

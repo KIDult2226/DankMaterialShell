@@ -285,37 +285,17 @@ Singleton {
         _prewarmScheduled = true;
         _prewarmQueue = PopoutLoaderPlan.collect(SettingsData.barConfigs, SettingsData.dockConfigs);
         if (_prewarmQueue.length > 0)
-            barPrewarmDelay.start();
+            Qt.callLater(root._prewarmConfiguredBarPopouts);
     }
 
-    function _prewarmNextBarPopout() {
-        while (_prewarmQueue.length > 0) {
-            const name = _prewarmQueue[0];
-            _prewarmQueue = _prewarmQueue.slice(1);
+    function _prewarmConfiguredBarPopouts() {
+        const queue = _prewarmQueue;
+        _prewarmQueue = [];
+        for (const name of queue) {
             const loader = root[name];
-            if (!loader)
-                continue;
-            prewarm(loader);
-            break;
+            if (loader)
+                prewarm(loader);
         }
-        if (_prewarmQueue.length === 0)
-            barPrewarmTimer.stop();
-        else if (!barPrewarmTimer.running)
-            barPrewarmTimer.start();
-    }
-
-    Timer {
-        id: barPrewarmDelay
-        interval: Timing.settleLong
-        repeat: false
-        onTriggered: root._prewarmNextBarPopout()
-    }
-
-    Timer {
-        id: barPrewarmTimer
-        interval: Timing.debounceShort
-        repeat: true
-        onTriggered: root._prewarmNextBarPopout()
     }
 
     function desktopMenu() {

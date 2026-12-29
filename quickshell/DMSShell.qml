@@ -296,30 +296,29 @@ Item {
         }
     }
 
-    Loader {
+    LazyLoader {
         id: dankDashPopoutLoader
 
         active: false
-        asynchronous: false
         source: "Modules/DDash/DDashPopout.qml"
 
         Component.onCompleted: {
             PopoutService.dankDashPopoutLoader = dankDashPopoutLoader;
         }
 
-        onLoaded: {
-            if (item) {
-                PopoutService.dankDashPopout = item;
-                PopoutService._onDankDashPopoutLoaded();
-            }
+        onItemChanged: {
+            if (!item)
+                return;
+            PopoutService.dankDashPopout = item;
+            PopoutService._onDankDashPopoutLoaded();
         }
+    }
 
-        Connections {
-            target: dankDashPopoutLoader.item
+    Connections {
+        target: dankDashPopoutLoader.item
 
-            function onPopoutClosed() {
-                PopoutService._scheduleUnload("dankDash");
-            }
+        function onPopoutClosed() {
+            PopoutService._scheduleUnload("dankDash");
         }
     }
 
