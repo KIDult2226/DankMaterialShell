@@ -44,7 +44,14 @@ func call(method string, p map[string]any) (any, error) {
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), metaTimeout)
 		defer cancel()
-		return meta(ctx, modules, metaParamsFrom(p), params.StringSlice(p, "usageOnly"))
+		result, err := meta(ctx, modules, metaParamsFrom(p), params.StringSlice(p, "usageOnly"))
+		if err != nil {
+			return nil, err
+		}
+		if result != nil && result.Processes != nil {
+			processCache.store(result.Processes)
+		}
+		return result, nil
 	case "dgop.gpu":
 		return util.GetGPUInfo()
 	case "dgop.hardware":
@@ -57,6 +64,8 @@ func call(method string, p map[string]any) (any, error) {
 			return nil, errors.New("pid is required")
 		}
 		return util.GetProcessDetail(int32(pid))
+	case "dgop.processList":
+		return processList(p)
 	case "dgop.processNet":
 		resp, _, err := GetProcessNetUsage(params.StringOpt(p, "cursor", ""), params.IntOpt(p, "limit", 10))
 		if err != nil {
