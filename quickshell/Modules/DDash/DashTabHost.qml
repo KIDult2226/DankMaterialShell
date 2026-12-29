@@ -151,8 +151,8 @@ FocusScope {
         anchors.margins: root.contentPadding
         focus: true
         active: root.isCurrent || root.animatingOut
-        // The first build of every tab compiles off the click; later opens are already compiled.
-        asynchronous: !DashRegistry.builtSources[root.tabSource]
+        // Prewarm compiles the active tab off the click, so the target tab is instantiated now.
+        asynchronous: false
         source: root.tabSource
 
         onLoaded: {

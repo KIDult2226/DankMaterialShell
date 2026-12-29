@@ -38,6 +38,7 @@ Item {
     property real minimumSurfaceWidth: 0
     property bool suspendShadowWhileResizing: false
     property bool keepContentWarm: false
+    property int contentRetentionDuration: Timing.holdMedium
     property bool shouldBeVisible: false
     property bool hoverDismissEnabled: false
     property bool hoverDismissSuspended: false
@@ -152,6 +153,12 @@ Item {
     readonly property bool useConnectedBackend: _usesConnectedBackendForScreen(screen)
     property bool _resolvedConnected: false
     property bool _pendingOpen: false
+    property bool _hostRequested: false
+
+    onScreenChanged: if (screen !== null && triggerKnown)
+        _hostRequested = true
+    onContentRetentionDurationChanged: if (impl.item?.restartContentRetention)
+        impl.item.restartContentRetention()
 
     Timer {
         id: _pendingOpenTimer
@@ -165,7 +172,11 @@ Item {
     }
 
     onUseConnectedBackendChanged: _maybeResolveBackend()
-    Component.onCompleted: _loadHost(_usesConnectedBackendForScreen(screen))
+    Component.onCompleted: {
+        _loadHost(_usesConnectedBackendForScreen(screen));
+        if (screen !== null && triggerKnown)
+            _hostRequested = true;
+    }
 
     Connections {
         target: SettingsData
@@ -212,6 +223,8 @@ Item {
     function open() {
         dragPassthrough = false;
         _maybeResolveBackend();
+        if (screen !== null)
+            _hostRequested = true;
         if (impl.item) {
             _pendingOpen = false;
             impl.item.open();
@@ -360,7 +373,6 @@ Item {
         triggerWidth = width;
         triggerSection = section;
         triggerKnown = true;
-        screen = targetScreen;
 
         storedBarThickness = barThickness !== undefined ? barThickness : Theme.barThickness(SettingsData.getPrimaryBarConfig()?.innerPadding ?? SettingsData.barInnerPaddingDefault, 1);
         storedBarSpacing = barSpacing !== undefined ? barSpacing : 4;
@@ -372,7 +384,11 @@ Item {
 
         adjacentBarInfo = SettingsData.getAdjacentBarInfo(targetScreen, pos, barConfig);
         setBarContext(pos, bottomGap);
+        // Resolve the backend before the screen wakes the host so it is not rebuilt on first open.
         _resolveBackendForScreen(targetScreen);
+        screen = targetScreen;
+        if (screen !== null)
+            _hostRequested = true;
     }
 
     function containsGlobalPoint(gx, gy) {
@@ -431,7 +447,7 @@ Item {
 
     Loader {
         id: impl
-        active: root.screen !== null
+        active: root._hostRequested
         onItemChanged: if (item)
             root._wireBackend(item)
     }

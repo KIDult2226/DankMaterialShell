@@ -243,6 +243,11 @@ Item {
         _primeContent = false;
     }
 
+    function restartContentRetention() {
+        if (contentRetention.running)
+            contentRetention.restart();
+    }
+
     function _captureChromeAnimTravel() {
         _chromeAnimTravelX = Math.max(1, Math.abs(contentContainer.offsetX));
         _chromeAnimTravelY = Math.max(1, Math.abs(contentContainer.offsetY));
@@ -700,7 +705,7 @@ Item {
 
     Timer {
         id: contentRetention
-        interval: Timing.holdMedium
+        interval: root.popoutHandle.contentRetentionDuration
         onTriggered: {
             if (!root.shouldBeVisible && !root.attached)
                 root._retainedContent = false;

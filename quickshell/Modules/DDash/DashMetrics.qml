@@ -30,7 +30,6 @@ Singleton {
     readonly property int transitionDuration: CcMetrics.transitionDuration
     readonly property int fadeDuration: CcMetrics.fadeDuration
     readonly property int focusFlashHold: 900
-    readonly property int openReadyDeadline: 250
     readonly property int overlayZ: CcMetrics.overlayZ
     readonly property bool animationsEnabled: CcMetrics.animationsEnabled
 

@@ -7,13 +7,13 @@ import qs.Common
 import qs.Services
 import "../Modals/DLauncherV2/LauncherOrigin.js" as LauncherOrigin
 import "PopoutLoaderPlan.js" as PopoutLoaderPlan
+import "PopoutRetention.js" as PopoutRetention
 
 Singleton {
     id: root
 
     property var controlCenterPopout: null
     property var controlCenterLoader: null
-    readonly property bool warmControlCenter: Quickshell.env("DMS_WARM_CONTROL_CENTER") === "1"
     property var notificationCenterPopout: null
     property var notificationCenterLoader: null
     property var appDrawerPopout: null
@@ -147,7 +147,7 @@ Singleton {
     property string pendingPluginInstall: ""
     property string pendingWallpaperInstall: ""
 
-    // Closed surfaces unload after a short grace, so a quick reopen keeps its tree.
+    // Closed surfaces unload after their own grace deadline, so a slow popout does not delay a fast one.
     property var _pendingUnloads: ({})
 
     Timer {
@@ -156,19 +156,53 @@ Singleton {
         onTriggered: root._flushPendingUnloads()
     }
 
+    readonly property var _popoutNames: ({
+            "dankDash": "dankDashPopout",
+            "controlCenter": "controlCenterPopout",
+            "notificationCenter": "notificationCenterPopout",
+            "appDrawer": "appDrawerPopout",
+            "processList": "processListPopout",
+            "battery": "batteryPopout",
+            "networkSpeed": "networkSpeedPopout",
+            "vpn": "vpnPopout",
+            "colorPicker": "colorPickerPopout",
+            "powerMenuPopout": "powerMenuPopout",
+            "duration": "durationPopout",
+            "inputMethod": "inputMethodPopout",
+            "systemUpdate": "systemUpdatePopout",
+            "layout": "layoutPopout",
+            "clipboardHistory": "clipboardHistoryPopout"
+        })
+
     function _scheduleUnload(key) {
-        _pendingUnloads[key] = true;
+        const delay = PopoutRetention.unloadDelay(key, Timing.holdMedium, Timing.holdExtraLong);
+        _pendingUnloads[key] = Date.now() + delay;
+        const popout = root[_popoutNames[key]];
+        if (popout)
+            popout.contentRetentionDuration = delay;
+        _armUnloadTimer();
+    }
+
+    function _armUnloadTimer() {
+        const deadline = PopoutRetention.nextDeadline(_pendingUnloads);
+        if (deadline === null) {
+            unloadTimer.stop();
+            return;
+        }
+        unloadTimer.interval = Math.max(0, Math.ceil(deadline - Date.now()));
         unloadTimer.restart();
     }
 
     function _flushPendingUnloads() {
-        const keys = Object.keys(_pendingUnloads);
-        _pendingUnloads = ({});
-        for (let i = 0; i < keys.length; i++) {
-            const unload = _deferredUnloaders[keys[i]];
+        const due = PopoutRetention.dueKeys(_pendingUnloads, Date.now());
+        for (let i = 0; i < due.length; i++) {
+            const key = due[i];
+            delete _pendingUnloads[key];
+            const unload = _deferredUnloaders[key];
             if (unload)
                 unload();
         }
+        _armUnloadTimer();
     }
 
     // Keybinds and IPC can arrive before DMSShell registers its loaders.
@@ -266,14 +300,24 @@ Singleton {
     }
 
     property var _prewarmed: ({})
+    property var _prewarmComponents: ({})
+
+    function _prewarmComponent(url) {
+        if (!url || _prewarmed[url])
+            return;
+        _prewarmed[url] = true;
+        _prewarmComponents[url] = Qt.createComponent(url, Component.Asynchronous);
+    }
 
     // Compile a popout's QML before its first click without creating the hidden surface.
     function prewarm(loader) {
         const source = loader?.source?.toString() ?? "";
-        if (!source || loader.active || loader.loading || _prewarmed[source])
+        if (!source || loader.active || loader.loading)
             return;
         const url = source.includes("://") ? source : Qt.resolvedUrl("../" + source);
-        _prewarmed[source] = Qt.createComponent(url, Component.Asynchronous);
+        _prewarmComponent(url);
+        if (loader === dankDashPopoutLoader)
+            _prewarmComponent(DashRegistry.tabSourceFor(DashRegistry.defaultTabId));
     }
 
     property var _prewarmQueue: []
@@ -296,9 +340,6 @@ Singleton {
             if (loader)
                 prewarm(loader);
         }
-        // A configured dash compiles its current page and cards before the first click, without mapping a surface.
-        if (queue.includes("dankDashPopoutLoader") && dankDashPopoutLoader && !dankDashPopoutLoader.active && !dankDashPopoutLoader.loading)
-            dankDashPopoutLoader.loading = true;
     }
 
     function desktopMenu() {

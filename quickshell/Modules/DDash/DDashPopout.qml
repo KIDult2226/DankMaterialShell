@@ -116,6 +116,7 @@ DPopout {
     screen: triggerScreen
 
     property bool __focusArmed: false
+    property bool _waitingForContent: false
 
     function panelWidthFor(columns) {
         return DashMetrics.widthFor(SettingsData.showWeekNumber, screen ? screen.width - navigationWidth : undefined, columns) + navigationWidth;
@@ -216,8 +217,8 @@ DPopout {
         __focusArmed = false;
         editMode = false;
         contentLoader.item?.dismissOptions();
-        if (openDeadline.running) {
-            openDeadline.stop();
+        if (_waitingForContent) {
+            _waitingForContent = false;
             clearPrimedContent();
         }
         close();
@@ -231,8 +232,8 @@ DPopout {
     }
 
     function presentWhenReady() {
+        _waitingForContent = true;
         primeContent();
-        openDeadline.restart();
         if (contentLoader.item?.tabBuilt ?? contentLoader.item?.ready)
             presentNow();
         else
@@ -240,7 +241,7 @@ DPopout {
     }
 
     function presentIfReady() {
-        if (!openDeadline.running)
+        if (!_waitingForContent || !dashVisible)
             return;
         const content = contentLoader.item;
         if (!content || !(content.tabBuilt ?? content.ready))
@@ -249,17 +250,11 @@ DPopout {
     }
 
     function presentNow() {
-        openDeadline.stop();
+        _waitingForContent = false;
         if (!dashVisible || shouldBeVisible)
             return;
         open();
         __tryFocusOnce();
-    }
-
-    Timer {
-        id: openDeadline
-        interval: DashMetrics.openReadyDeadline
-        onTriggered: root.presentNow()
     }
 
     Connections {
@@ -269,12 +264,17 @@ DPopout {
         function onReadyChanged() {
             Qt.callLater(root.presentIfReady);
         }
+
+        function onTabBuiltChanged() {
+            Qt.callLater(root.presentIfReady);
+        }
     }
 
     Connections {
         target: contentLoader
 
         function onLoaded() {
+            Qt.callLater(root.presentIfReady);
             if (root.__focusArmed)
                 root.__tryFocusOnce();
         }

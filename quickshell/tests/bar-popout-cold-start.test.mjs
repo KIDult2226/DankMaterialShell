@@ -87,18 +87,24 @@ test("configured dash presents when its tab is built, not when every card has me
     assert.match(dash, /if \(contentLoader\.item\?\.tabBuilt \?\? contentLoader\.item\?\.ready\)\s*\n\s*presentNow\(\);/);
 });
 
-test("configured dash is incubated before the first click", () => {
+test("prewarm compiles the active dashboard tab without incubating a hidden tree", () => {
     const start = service.indexOf("function _prewarmConfiguredBarPopouts");
     const body = service.slice(start, service.indexOf("function desktopMenu", start));
-    assert.match(body, /queue\.includes\("dankDashPopoutLoader"\)/);
-    assert.match(body, /dankDashPopoutLoader\.loading = true/);
-    assert.match(read("Modules/DDash/DashTabHost.qml"), /asynchronous:\s*!DashRegistry\.builtSources\[root\.tabSource\]/);
+    assert.doesNotMatch(body, /dankDashPopoutLoader\.loading\s*=\s*true/);
+    assert.doesNotMatch(service, /DMS_WARM_CONTROL_CENTER|warmControlCenter/);
+    assert.doesNotMatch(read("Modules/SurfaceWidgets/SurfaceWidgetFactory.qml"), /warmPanel|panel\.keepContentWarm\s*=\s*true/);
+    const prewarmStart = service.indexOf("function prewarm(loader)");
+    const prewarm = service.slice(prewarmStart, service.indexOf("property var _prewarmQueue", prewarmStart));
+    assert.match(prewarm, /loader === dankDashPopoutLoader/);
+    assert.match(prewarm, /DashRegistry\.tabSourceFor\(DashRegistry\.defaultTabId\)/);
 });
 
 test("prewarm only compiles components and never forces a loading item", () => {
-    const start = service.indexOf("function prewarm(loader)");
-    const prewarm = service.slice(start, service.indexOf("property var _prewarmQueue", start));
+    const start = service.indexOf("function _prewarmComponent(url)");
+    const helper = service.slice(start, service.indexOf("// Compile a popout's QML", start));
+    const prewarmStart = service.indexOf("function prewarm(loader)");
+    const prewarm = service.slice(prewarmStart, service.indexOf("property var _prewarmQueue", prewarmStart));
     assert.match(prewarm, /loader\.active \|\| loader\.loading/);
     assert.doesNotMatch(prewarm, /loader\.item/);
-    assert.match(prewarm, /Qt\.createComponent\(url, Component\.Asynchronous\)/);
+    assert.match(helper, /Qt\.createComponent\(url, Component\.Asynchronous\)/);
 });
