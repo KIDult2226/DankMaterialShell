@@ -62,10 +62,24 @@ test("dashboard waits for its tab and never maps an empty shell on a deadline", 
 test("popout host stays alive across screen lifecycle; backend resolves before waking it", () => {
     assert.doesNotMatch(popout, /active:\s*root\.screen !== null/);
     assert.match(popout, /active:\s*root\._hostRequested/);
-    assert.match(popout, /onScreenChanged: if \(screen !== null && triggerKnown\)[\s\S]*?_hostRequested = true/);
+    assert.match(popout, /onScreenChanged: if \(screen !== null && \(triggerKnown \|\| keepContentWarm\)\)[\s\S]*?_hostRequested = true/);
+    assert.match(popout, /onKeepContentWarmChanged: if \(keepContentWarm && screen !== null\)[\s\S]*?_hostRequested = true/);
     const trigger = popout.slice(popout.indexOf("function setTriggerPosition"), popout.indexOf("function containsGlobalPoint"));
     const resolveAt = trigger.indexOf("_resolveBackendForScreen(targetScreen)");
     const screenAt = trigger.indexOf("screen = targetScreen");
     assert.ok(resolveAt >= 0 && screenAt >= 0 && resolveAt < screenAt, "backend must resolve before screen wakes the host");
     assert.match(trigger.slice(screenAt), /_hostRequested = true/);
+});
+
+test("preloaded wrappers stay content-free until positioned or explicitly warm", () => {
+    assert.match(popout, /property bool _hostRequested: false/);
+    const completed = popout.slice(popout.indexOf("Component.onCompleted:"), popout.indexOf("Connections {", popout.indexOf("Component.onCompleted:")));
+    assert.match(completed, /if \(screen !== null && \(triggerKnown \|\| keepContentWarm\)\)/);
+    assert.match(completed, /_hostRequested = true/);
+    assert.match(popout, /onScreenChanged: if \(screen !== null && \(triggerKnown \|\| keepContentWarm\)\)/);
+    const warmStart = read("Modules/SurfaceWidgets/SurfaceWidgetFactory.qml").indexOf("id: warmPanel");
+    const warm = warmStart >= 0 ? read("Modules/SurfaceWidgets/SurfaceWidgetFactory.qml").slice(warmStart) : "";
+    const keepAt = warm.indexOf("panel.keepContentWarm = true");
+    const screenAt = warm.indexOf("panel.triggerScreen");
+    assert.ok(keepAt >= 0 && screenAt > keepAt, "control center warm keeps content before assigning the screen");
 });

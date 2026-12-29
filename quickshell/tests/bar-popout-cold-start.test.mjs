@@ -87,24 +87,29 @@ test("configured dash presents when its tab is built, not when every card has me
     assert.match(dash, /if \(contentLoader\.item\?\.tabBuilt \?\? contentLoader\.item\?\.ready\)\s*\n\s*presentNow\(\);/);
 });
 
-test("prewarm compiles the active dashboard tab without incubating a hidden tree", () => {
+test("configured popouts incubate wrappers and prewarm every visible dashboard tab", () => {
     const start = service.indexOf("function _prewarmConfiguredBarPopouts");
     const body = service.slice(start, service.indexOf("function desktopMenu", start));
-    assert.doesNotMatch(body, /dankDashPopoutLoader\.loading\s*=\s*true/);
-    assert.doesNotMatch(service, /DMS_WARM_CONTROL_CENTER|warmControlCenter/);
-    assert.doesNotMatch(read("Modules/SurfaceWidgets/SurfaceWidgetFactory.qml"), /warmPanel|panel\.keepContentWarm\s*=\s*true/);
+    assert.match(body, /prewarm\(loader\)/);
+    assert.match(body, /loader\.loading = true/);
     const prewarmStart = service.indexOf("function prewarm(loader)");
     const prewarm = service.slice(prewarmStart, service.indexOf("property var _prewarmQueue", prewarmStart));
     assert.match(prewarm, /loader === dankDashPopoutLoader/);
-    assert.match(prewarm, /DashRegistry\.tabSourceFor\(DashRegistry\.defaultTabId\)/);
+    assert.match(prewarm, /DashRegistry\.visibleTabIds/);
+    assert.match(prewarm, /DashRegistry\.tabSourceFor\(id\)/);
+    assert.match(service, /DMS_WARM_CONTROL_CENTER/);
+    assert.match(service, /readonly property bool warmControlCenter/);
+    assert.match(factory, /warmPanel\.start\(\)/);
+    assert.match(factory, /panel\.keepContentWarm = true/);
+    assert.match(factory, /panel\.triggerScreen = surfaceContext\.screen/);
 });
 
-test("prewarm only compiles components and never forces a loading item", () => {
+test("prewarm compiles dashboard tabs without instantiating a loader item", () => {
     const start = service.indexOf("function _prewarmComponent(url)");
     const helper = service.slice(start, service.indexOf("// Compile a popout's QML", start));
     const prewarmStart = service.indexOf("function prewarm(loader)");
     const prewarm = service.slice(prewarmStart, service.indexOf("property var _prewarmQueue", prewarmStart));
-    assert.match(prewarm, /loader\.active \|\| loader\.loading/);
+    assert.match(prewarm, /!loader\.active && !loader\.loading/);
     assert.doesNotMatch(prewarm, /loader\.item/);
     assert.match(helper, /Qt\.createComponent\(url, Component\.Asynchronous\)/);
 });

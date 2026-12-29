@@ -155,7 +155,9 @@ Item {
     property bool _pendingOpen: false
     property bool _hostRequested: false
 
-    onScreenChanged: if (screen !== null && triggerKnown)
+    onScreenChanged: if (screen !== null && (triggerKnown || keepContentWarm))
+        _hostRequested = true
+    onKeepContentWarmChanged: if (keepContentWarm && screen !== null)
         _hostRequested = true
     onContentRetentionDurationChanged: if (impl.item?.restartContentRetention)
         impl.item.restartContentRetention()
@@ -174,7 +176,7 @@ Item {
     onUseConnectedBackendChanged: _maybeResolveBackend()
     Component.onCompleted: {
         _loadHost(_usesConnectedBackendForScreen(screen));
-        if (screen !== null && triggerKnown)
+        if (screen !== null && (triggerKnown || keepContentWarm))
             _hostRequested = true;
     }
 
