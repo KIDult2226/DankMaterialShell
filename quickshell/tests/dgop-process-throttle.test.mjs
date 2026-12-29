@@ -14,6 +14,7 @@ function service() {
         currentSort: "cpu",
         sortAscending: false,
         noCpu: false,
+        processQuery: { sort: "name", queryToken: 3 },
         cpuCursor: "cpu-1",
         procCursor: "proc-1",
         diskRateCursor: "",
@@ -40,6 +41,8 @@ test("first process request includes process modules and full list params", () =
     assert.equal(params.sort, "cpu");
     assert.equal(params.procCursor, "proc-1");
     assert.ok(params.modules.includes("processes"));
+    assert.equal(params.processQuery.sort, "name");
+    assert.equal(params.processQuery.queryToken, 3);
     assert.ok(params.modules.includes("process-members"));
     assert.ok(params.modules.includes("process-gpu"));
     assert.ok(params.modules.includes("process-io"));
@@ -56,6 +59,7 @@ test("process modules are omitted during the throttle window while other modules
     assert.equal(params.sort, undefined);
     assert.equal(params.limit, undefined);
     assert.equal(params.cpuCursor, "cpu-1");
+    assert.equal(params.processQuery, undefined, "no processList work is requested when processes are throttled");
 });
 
 test("process modules return once the throttle window has elapsed", () => {

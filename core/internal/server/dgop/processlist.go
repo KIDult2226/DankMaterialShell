@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/duxlabs-dev/dux-go/desktop"
 	"github.com/duxlabs-dev/dux-go/ipc/params"
@@ -25,12 +26,14 @@ type processCacheState struct {
 
 var processCache = &processCacheState{}
 
-func (c *processCacheState) store(rows []*models.ProcessInfo) {
+func (c *processCacheState) store(rows []*models.ProcessInfo) int64 {
 	c.mu.Lock()
 	c.rows = rows
 	c.hasRows = true
 	c.revision++
+	rev := c.revision
 	c.mu.Unlock()
+	return rev
 }
 
 func (c *processCacheState) snapshot() ([]*models.ProcessInfo, bool, int64) {
@@ -50,6 +53,7 @@ type ProcessQuery struct {
 	WindowApps map[string]string
 	Offset     int
 	Limit      int
+	QueryToken int
 }
 
 func processQueryFromParams(p map[string]any) ProcessQuery {
@@ -64,6 +68,7 @@ func processQueryFromParams(p map[string]any) ProcessQuery {
 		WindowApps: params.StringMapOpt(p, "windowApps"),
 		Offset:     params.IntOpt(p, "offset", 0),
 		Limit:      params.IntOpt(p, "limit", 0),
+		QueryToken: params.IntOpt(p, "queryToken", 0),
 	}
 	if q.Sort == "" {
 		q.Sort = "cpu"
@@ -124,13 +129,120 @@ type ProcessRow struct {
 }
 
 type ProcessListResult struct {
-	Processes []*ProcessRow `json:"processes"`
-	Total     int           `json:"total"`
-	Offset    int           `json:"offset"`
-	Limit     int           `json:"limit"`
-	HasMore   bool          `json:"hasMore"`
-	HasSample bool          `json:"hasSample"`
-	Revision  int64         `json:"revision"`
+	Processes  []*ProcessRow `json:"processes"`
+	Total      int           `json:"total"`
+	Offset     int           `json:"offset"`
+	Limit      int           `json:"limit"`
+	HasMore    bool          `json:"hasMore"`
+	HasSample  bool          `json:"hasSample"`
+	Revision   int64         `json:"revision"`
+	QueryToken int           `json:"queryToken,omitempty"`
+}
+
+type metaResult struct {
+	*models.MetaInfo
+	ProcessList *ProcessListResult `json:"processList,omitempty"`
+}
+
+// Processes the same meta sample query in one round trip when the active process view
+// asks for it, so the first cold open does not wait for a second socket request.
+func metaWithProcessList(meta *models.MetaInfo, q ProcessQuery, revision int64) *metaResult {
+	return &metaResult{
+		MetaInfo:    meta,
+		ProcessList: queryProcesses(meta.Processes, q, desktopEntriesForQuery(), revision),
+	}
+}
+
+func processQueryFromMetaParams(p map[string]any) (ProcessQuery, bool) {
+	raw, ok := params.AnyMap(p, "processQuery")
+	if !ok || len(raw) == 0 {
+		return ProcessQuery{}, false
+	}
+	return processQueryFromParams(raw), true
+}
+
+type desktopEntriesCache struct {
+	mu         sync.Mutex
+	entries    []*desktop.Entry
+	loaded     bool
+	expires    time.Time
+	refreshing bool
+	done       chan struct{}
+}
+
+var desktopEntries desktopEntriesCache
+
+const desktopEntriesTTL = 60 * time.Second
+
+// Walk the desktop entry directories away from the sampling path: on a cold shell
+// the first query must not pay for parsing every installed .desktop file.
+func prewarmDesktopEntries() {
+	desktopEntries.mu.Lock()
+	if (desktopEntries.loaded && time.Now().Before(desktopEntries.expires)) || desktopEntries.refreshing {
+		desktopEntries.mu.Unlock()
+		return
+	}
+	desktopEntries.refreshing = true
+	done := make(chan struct{})
+	desktopEntries.done = done
+	desktopEntries.mu.Unlock()
+	go func() {
+		entries := desktop.AllEntries()
+		desktopEntries.mu.Lock()
+		desktopEntries.entries = entries
+		desktopEntries.loaded = true
+		desktopEntries.expires = time.Now().Add(desktopEntriesTTL)
+		desktopEntries.refreshing = false
+		close(done)
+		desktopEntries.mu.Unlock()
+	}()
+}
+
+func desktopEntriesForQuery() []*desktop.Entry {
+	desktopEntries.mu.Lock()
+	if desktopEntries.loaded && time.Now().Before(desktopEntries.expires) {
+		entries := desktopEntries.entries
+		desktopEntries.mu.Unlock()
+		return entries
+	}
+	if desktopEntries.loaded {
+		// Serve the stale list now and refresh for the next sample.
+		entries := desktopEntries.entries
+		refreshing := desktopEntries.refreshing
+		desktopEntries.mu.Unlock()
+		if !refreshing {
+			prewarmDesktopEntries()
+		}
+		return entries
+	}
+	if !desktopEntries.refreshing {
+		desktopEntries.refreshing = true
+		done := make(chan struct{})
+		desktopEntries.done = done
+		desktopEntries.mu.Unlock()
+		go func() {
+			entries := desktop.AllEntries()
+			desktopEntries.mu.Lock()
+			desktopEntries.entries = entries
+			desktopEntries.loaded = true
+			desktopEntries.expires = time.Now().Add(desktopEntriesTTL)
+			desktopEntries.refreshing = false
+			close(done)
+			desktopEntries.mu.Unlock()
+		}()
+		<-done
+		desktopEntries.mu.Lock()
+		entries := desktopEntries.entries
+		desktopEntries.mu.Unlock()
+		return entries
+	}
+	done := desktopEntries.done
+	desktopEntries.mu.Unlock()
+	<-done
+	desktopEntries.mu.Lock()
+	entries := desktopEntries.entries
+	desktopEntries.mu.Unlock()
+	return entries
 }
 
 func processList(p map[string]any) (*ProcessListResult, error) {
@@ -138,7 +250,7 @@ func processList(p map[string]any) (*ProcessListResult, error) {
 	if !hasRows {
 		return &ProcessListResult{Processes: []*ProcessRow{}, HasSample: false, Revision: revision}, nil
 	}
-	return queryProcesses(rows, processQueryFromParams(p), desktop.AllEntries(), revision), nil
+	return queryProcesses(rows, processQueryFromParams(p), desktopEntriesForQuery(), revision), nil
 }
 
 func queryProcesses(infos []*models.ProcessInfo, q ProcessQuery, entries []*desktop.Entry, revision int64) *ProcessListResult {
@@ -178,13 +290,14 @@ func queryProcesses(infos []*models.ProcessInfo, q ProcessQuery, entries []*desk
 		page = []*ProcessRow{}
 	}
 	return &ProcessListResult{
-		Processes: page,
-		Total:     total,
-		Offset:    q.Offset,
-		Limit:     q.Limit,
-		HasMore:   end < total,
-		HasSample: true,
-		Revision:  revision,
+		Processes:  page,
+		Total:      total,
+		Offset:     q.Offset,
+		Limit:      q.Limit,
+		HasMore:    end < total,
+		HasSample:  true,
+		Revision:   revision,
+		QueryToken: q.QueryToken,
 	}
 }
 

@@ -7,6 +7,12 @@ import { loadScript } from "./qml-script.mjs";
 const ProcessQuery = loadScript(new URL("../Services/ProcessQuery.js", import.meta.url));
 const dgopSource = readFileSync(new URL("../Services/DgopService.qml", import.meta.url), "utf8");
 
+function extract(context, name) {
+    const match = dgopSource.match(new RegExp("^    function " + name + "\\([^\\n]*\\) \\{\\n[\\s\\S]*?^    \\}", "m"));
+    assert.ok(match, name + " function must exist in DgopService.qml");
+    vm.runInContext(match[0], context);
+}
+
 function service(gpuPciIds) {
     const requests = [];
     const context = vm.createContext({
@@ -15,9 +21,8 @@ function service(gpuPciIds) {
         log: { warn() {} },
         request: (method, params, callback) => requests.push({ method, params, callback })
     });
-    const match = dgopSource.match(/^    function queryProcesses\([^\n]*\) \{\n[\s\S]*?^    \}/m);
-    assert.ok(match, "queryProcesses function must exist in DgopService.qml");
-    vm.runInContext(match[0], context);
+    extract(context, "processListFromResult");
+    extract(context, "queryProcesses");
     return { context, requests };
 }
 
@@ -32,7 +37,8 @@ test("process query params map UI state to the backend query", () => {
         group: false,
         windowApps: { "42": "org.example.App" },
         offset: 20,
-        limit: 40
+        limit: 40,
+        queryToken: 7
     });
     assert.deepEqual(JSON.parse(JSON.stringify(params)), {
         sort: "memory",
@@ -44,6 +50,7 @@ test("process query params map UI state to the backend query", () => {
         group: false,
         offset: 20,
         limit: 40,
+        queryToken: 7,
         windowApps: { "42": "org.example.App" }
     });
     const defaults = ProcessQuery.params({});
@@ -51,6 +58,7 @@ test("process query params map UI state to the backend query", () => {
     assert.equal(defaults.group, true);
     assert.equal(defaults.offset, 0);
     assert.equal(defaults.limit, 0);
+    assert.equal(defaults.queryToken, 0);
     assert.equal(defaults.windowApps, undefined);
 });
 
@@ -105,16 +113,75 @@ test("queryProcesses sends dgop.processList and converts rows using the GPU filt
             total: 2,
             hasMore: false,
             revision: 9,
+            queryToken: 12,
             processes: [{ pid: 7, command: "vic", gpu: 40, connections: 1 }]
         }
     });
     assert.equal(got.hasSample, true);
     assert.equal(got.total, 2);
     assert.equal(got.revision, 9);
+    assert.equal(got.queryToken, 12);
     assert.equal(got.processes.length, 1);
     assert.equal(got.processes[0].command, "vic");
     assert.equal(got.processes[0].gpu, null);
     assert.equal(got.processes[0].connections, 1);
+});
+
+test("a sample reply carrying processList applies its rows in the same pass", () => {
+    let context;
+    context = vm.createContext({
+        gpuPciIds: [],
+        ProcessQuery,
+        enabledModules: ["processes"],
+        refCount: 1,
+        processUpdateHoldCount: 0,
+        processQueryRevision: 0,
+        lastProcessList: null,
+        processRevision: 0,
+        pendingProcessRevision: 0,
+        _heldProcesses: null,
+        _heldProcessCursor: "",
+        statsUpdated() {},
+        recordHistory() {},
+        updateUptime() {},
+        SysmonHistory: { key: (a, b) => a + ":" + b },
+        SysmonDevices: { isWholeDisk: () => false, deviceKey: (t, i) => t + ":" + i },
+        Drives: { usedSpace: () => null },
+        DriveService: { drives: [] },
+        applyProcessSample(list) {
+            assert.equal(list.length, 1);
+            context.processRevision++;
+        },
+        hasModule(module) {
+            return context.refCount > 0 && context.enabledModules.includes(module);
+        }
+    });
+    extract(context, "processListFromResult");
+    extract(context, "parseData");
+    context.parseData({
+        processes: [{ pid: 8, command: "eight" }],
+        processList: {
+            hasSample: true,
+            total: 1,
+            revision: 3,
+            queryToken: 5,
+            processes: [{ pid: 8, command: "eight", gpu: 40 }]
+        }
+    });
+    assert.equal(context.processRevision, 1);
+    assert.equal(context.processQueryRevision, 1);
+    assert.equal(context.lastProcessList.queryToken, 5);
+    assert.equal(context.lastProcessList.processes.length, 1);
+    assert.equal(context.lastProcessList.processes[0].gpu, null);
+
+    context.processUpdateHoldCount = 1;
+    context.parseData({
+        processes: [{ pid: 9, command: "nine" }],
+        processList: { hasSample: true, total: 1, queryToken: 6, processes: [{ pid: 9, command: "nine" }] }
+    });
+    assert.equal(context.processRevision, 1, "held sample is not applied");
+    assert.equal(context.processQueryRevision, 1, "held sample does not publish a stale query result");
+    assert.equal(context.lastProcessList.queryToken, 5);
 });
 
 test("queryProcesses reports failures as null", () => {
