@@ -229,15 +229,108 @@ Singleton {
             "settings": () => unloadSettingsNow()
         })
 
+    property var _pendingWidgetPopout: null
+
+    function queueWidgetPopoutOpen(factory, spec) {
+        const previous = _pendingWidgetPopout;
+        if (previous && previous.loader !== spec.loader && previous.loader && !previous.loader.active)
+            previous.loader.loading = false;
+        _pendingWidgetPopout = {
+            "factory": factory,
+            "spec": spec,
+            "loader": spec.loader
+        };
+    }
+
+    Connections {
+        target: root._pendingWidgetPopout?.loader ?? null
+
+        function onActiveChanged() {
+            const pending = root._pendingWidgetPopout;
+            if (!pending || !pending.loader?.active)
+                return;
+            root._pendingWidgetPopout = null;
+            if (!pending.loader.item || !pending.factory)
+                return;
+            if (typeof pending.factory._finishWidgetPopoutOpen === "function")
+                pending.factory._finishWidgetPopoutOpen(pending.spec, pending.loader.item);
+        }
+
+        function onLoadingChanged() {
+            const pending = root._pendingWidgetPopout;
+            if (!pending || pending.loader?.loading || pending.loader?.active)
+                return;
+            root._pendingWidgetPopout = null;
+        }
+    }
+
     property var _prewarmed: ({})
 
-    // A hover lands a few hundred ms before the click, so the surface's types load off the open path.
+    // Compile a popout's QML before its first click without creating the hidden surface.
     function prewarm(loader) {
         const source = loader?.source?.toString() ?? "";
-        if (!source || loader.item || _prewarmed[source])
+        if (!source || loader.active || loader.loading || _prewarmed[source])
             return;
         const url = source.includes("://") ? source : Qt.resolvedUrl("../" + source);
         _prewarmed[source] = Qt.createComponent(url, Component.Asynchronous);
+    }
+
+    readonly property var _barPopoutLoaderNames: [
+        "controlCenterLoader",
+        "notificationCenterLoader",
+        "batteryPopoutLoader",
+        "layoutPopoutLoader",
+        "vpnPopoutLoader",
+        "systemUpdateLoader",
+        "colorPickerPopoutLoader",
+        "inputMethodPopoutLoader",
+        "durationPopoutLoader",
+        "powerMenuPopoutLoader",
+        "processListPopoutLoader",
+        "networkSpeedPopoutLoader",
+        "dankDashPopoutLoader",
+        "appDrawerLoader",
+        "clipboardHistoryPopoutLoader"
+    ]
+    property var _prewarmQueue: []
+    property bool _prewarmScheduled: false
+
+    function scheduleBarPrewarm() {
+        if (_prewarmScheduled)
+            return;
+        _prewarmScheduled = true;
+        _prewarmQueue = _barPopoutLoaderNames.slice();
+        barPrewarmDelay.start();
+    }
+
+    function _prewarmNextBarPopout() {
+        while (_prewarmQueue.length > 0) {
+            const name = _prewarmQueue[0];
+            _prewarmQueue = _prewarmQueue.slice(1);
+            const loader = root[name];
+            if (!loader)
+                continue;
+            prewarm(loader);
+            break;
+        }
+        if (_prewarmQueue.length === 0)
+            barPrewarmTimer.stop();
+        else if (!barPrewarmTimer.running)
+            barPrewarmTimer.start();
+    }
+
+    Timer {
+        id: barPrewarmDelay
+        interval: Timing.settleLong
+        repeat: false
+        onTriggered: root._prewarmNextBarPopout()
+    }
+
+    Timer {
+        id: barPrewarmTimer
+        interval: Timing.debounceShort
+        repeat: true
+        onTriggered: root._prewarmNextBarPopout()
     }
 
     function desktopMenu() {

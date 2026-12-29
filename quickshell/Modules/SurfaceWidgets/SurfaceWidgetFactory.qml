@@ -17,6 +17,9 @@ Item {
     readonly property string _barScreenName: surfaceContext.screen?.name ?? ""
     property bool spacingTight: false
     property bool overlapping: false
+
+    Component.onCompleted: PopoutService.scheduleBarPrewarm()
+
     function getWidgetSection(item) {
         for (let current = item; current; current = current.parent) {
             if (typeof current.section === "string")
@@ -50,14 +53,21 @@ Item {
             return true;
         if (!spec.loader)
             return false;
-        spec.loader.active = true;
-
-        let popout = _resolvePopoutFromLoader(spec.loader);
-        if (!popout) {
-            _queuePopoutLoaderOpen(spec);
-            return false;
+        if (spec.loader.active) {
+            const popout = _resolvePopoutFromLoader(spec.loader);
+            if (popout)
+                return _finishWidgetPopoutOpen(spec, popout);
         }
-        return _finishWidgetPopoutOpen(spec, popout);
+        // Hover opens must cancel if the pointer leaves, so only clicks load off the frame.
+        if (spec.mode === "hover") {
+            spec.loader.active = true;
+            const popout = _resolvePopoutFromLoader(spec.loader);
+            return popout ? _finishWidgetPopoutOpen(spec, popout) : false;
+        }
+        PopoutService.queueWidgetPopoutOpen(root, spec);
+        if (!spec.loader.loading)
+            spec.loader.activeAsync = true;
+        return false;
     }
 
     function _resolvePopoutFromLoader(loader) {
@@ -72,21 +82,6 @@ Item {
                 return pairs[i][1];
         }
         return null;
-    }
-
-    property var pendingOpen: null
-    function _queuePopoutLoaderOpen(spec) {
-        pendingOpen = spec;
-    }
-    Connections {
-        target: root.pendingOpen?.loader ?? null
-        function onLoaded() {
-            const request = root.pendingOpen;
-            root.pendingOpen = null;
-            if (!request?.loader?.item)
-                return;
-            root._finishWidgetPopoutOpen(request, request.loader.item);
-        }
     }
 
     function _finishWidgetPopoutOpen(spec, popout) {
