@@ -233,7 +233,10 @@ DPopout {
     function presentWhenReady() {
         primeContent();
         openDeadline.restart();
-        Qt.callLater(presentIfReady);
+        if (contentLoader.item?.tabBuilt ?? contentLoader.item?.ready)
+            presentNow();
+        else
+            Qt.callLater(presentIfReady);
     }
 
     function presentIfReady() {

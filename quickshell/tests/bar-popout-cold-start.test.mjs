@@ -71,6 +71,7 @@ test("bar popout opens without forcing synchronous QML creation", () => {
     assert.ok(hoverStart > 0, "hover keeps its cancellable synchronous path");
     assert.doesNotMatch(open.slice(0, hoverStart), /spec\.loader\.active\s*=\s*true/);
     assert.match(open.slice(hoverStart), /spec\.loader\.active = true/);
+    assert.match(open, /spec\.loader\.active \|\| spec\.loader\.loading/);
     assert.match(open, /queueWidgetPopoutOpen\(root, spec\)/);
     assert.match(open, /spec\.loader\.activeAsync = true/);
     assert.match(service, /function onActiveChanged\(\)/);
@@ -83,6 +84,7 @@ test("configured dash presents when its tab is built, not when every card has me
     const body = dash.slice(start, dash.indexOf("function presentNow", start));
     assert.match(body, /content\.tabBuilt \?\? content\.ready/);
     assert.match(dash, /readonly property bool tabBuilt: pages\.currentBuilt/);
+    assert.match(dash, /if \(contentLoader\.item\?\.tabBuilt \?\? contentLoader\.item\?\.ready\)\s*\n\s*presentNow\(\);/);
 });
 
 test("configured dash is incubated before the first click", () => {

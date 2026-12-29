@@ -53,7 +53,7 @@ Item {
             return true;
         if (!spec.loader)
             return false;
-        if (spec.loader.active) {
+        if (spec.loader.active || spec.loader.loading) {
             const popout = _resolvePopoutFromLoader(spec.loader);
             if (popout)
                 return _finishWidgetPopoutOpen(spec, popout);
