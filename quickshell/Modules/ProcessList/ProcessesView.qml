@@ -54,6 +54,17 @@ Rectangle {
         }
     }
     onSearchTextChanged: refreshFilter()
+    onPageOffsetChanged: markQueryDirty()
+    onPageSizeChanged: markQueryDirty()
+
+    // The active process view's query rides along with the sample request, so the
+    // first cold open has its rows in the same reply instead of a second round trip.
+    Binding {
+        target: DgopService
+        property: "processQuery"
+        value: root.active ? root.processQueryOptions() : null
+        when: true
+    }
 
     // A group needs its whole process tree, so the popout lists every process too.
     FullProcessListRef {
@@ -94,6 +105,7 @@ Rectangle {
     property bool _holdingUpdates: false
     property bool _flushing: false
     property int _queryGeneration: 0
+    property int queryToken: 0
 
     readonly property bool scrolling: processListView.moving || processListView.flicking || processListView.isUserScrolling || processListView.isMomentumActive
 
@@ -145,8 +157,28 @@ Rectangle {
             "group": root.searchText.length === 0,
             "windowApps": ProcessListMetrics.windowAppIds(),
             "offset": root.pageOffset,
-            "limit": root.pageSize
+            "limit": root.pageSize,
+            "queryToken": root.queryToken
         };
+    }
+
+    function applyProcessListResponse(response) {
+        if (!root.active || !response)
+            return;
+        if (!response.hasSample) {
+            root.hasAppliedSample = false;
+            return;
+        }
+        root.filteredProcesses = response.processes;
+        root.processTotal = response.total;
+        root.hasAppliedSample = true;
+        if (!root.shouldUpdate) {
+            root.refreshValues();
+            return;
+        }
+        root.updateProcesses();
+        if (root.forceRefreshCount > 0)
+            root.forceRefreshCount--;
     }
 
     function requestFilteredProcesses() {
@@ -156,23 +188,19 @@ Rectangle {
         DgopService.queryProcesses(root.processQueryOptions(), response => {
             if (generation !== root._queryGeneration || !root.active || root.scrolling)
                 return;
-            if (!response)
-                return;
-            if (!response.hasSample) {
-                root.hasAppliedSample = false;
-                return;
-            }
-            root.filteredProcesses = response.processes;
-            root.processTotal = response.total;
-            root.hasAppliedSample = true;
-            if (!root.shouldUpdate) {
-                root.refreshValues();
-                return;
-            }
-            root.updateProcesses();
-            if (root.forceRefreshCount > 0)
-                root.forceRefreshCount--;
+            root.applyProcessListResponse(response);
         });
+    }
+
+    onProcessQueryRevisionChanged: {
+        const result = DgopService.lastProcessList;
+        if (!root.active || !result || !result.hasSample || result.queryToken !== root.queryToken || root.scrolling)
+            return;
+        // The reply already carries this query for the newest sample; cancel the deferred fetch.
+        root._queryGeneration++;
+        deferredApply.stop();
+        root._deferredUpdate = false;
+        root.applyProcessListResponse(result);
     }
 
     function flushPending() {
@@ -308,6 +336,11 @@ Rectangle {
     function refreshFilter() {
         expandedPid = "";
         openGroups = ({});
+        root.markQueryDirty();
+    }
+
+    function markQueryDirty() {
+        root.queryToken++;
         root.scheduleApply(0);
     }
 

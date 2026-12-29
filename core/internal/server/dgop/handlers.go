@@ -42,14 +42,21 @@ func call(method string, p map[string]any) (any, error) {
 		if len(modules) == 0 {
 			return nil, errors.New("modules is required")
 		}
+		if wantsProcessSample(modules) {
+			prewarmDesktopEntries()
+		}
 		ctx, cancel := context.WithTimeout(context.Background(), metaTimeout)
 		defer cancel()
 		result, err := meta(ctx, modules, metaParamsFrom(p), params.StringSlice(p, "usageOnly"))
 		if err != nil {
 			return nil, err
 		}
+		var revision int64
 		if result != nil && result.Processes != nil {
-			processCache.store(result.Processes)
+			revision = processCache.store(result.Processes)
+		}
+		if query, ok := processQueryFromMetaParams(p); ok && result != nil && result.Processes != nil {
+			return metaWithProcessList(result, query, revision), nil
 		}
 		return result, nil
 	case "dgop.gpu":
@@ -107,6 +114,16 @@ func meta(ctx context.Context, modules []string, p gops.MetaParams, usageOnly []
 		info.Memory = memory
 	}
 	return info, nil
+}
+
+func wantsProcessSample(modules []string) bool {
+	for _, module := range modules {
+		switch module {
+		case "all", "processes", "process-gpu", "process-io", "process-net", "process-members":
+			return true
+		}
+	}
+	return false
 }
 
 func metaParamsFrom(p map[string]any) gops.MetaParams {

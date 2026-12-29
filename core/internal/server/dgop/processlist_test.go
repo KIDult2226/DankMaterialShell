@@ -1,6 +1,7 @@
 package dgop
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -276,11 +277,12 @@ func TestProcessQueryFromParams(t *testing.T) {
 		"windowApps": map[string]any{"42": "org.example.Bar"},
 		"offset":     float64(10),
 		"limit":      float64(25),
+		"queryToken": float64(7),
 	})
 	require.Equal(t, ProcessQuery{
 		Sort: "name", Ascending: true, Search: "fire", Filters: []string{"user"}, Online: true,
 		User: "alice", Group: false, WindowApps: map[string]string{"42": "org.example.Bar"},
-		Offset: 10, Limit: 25,
+		Offset: 10, Limit: 25, QueryToken: 7,
 	}, q)
 	defaults := processQueryFromParams(map[string]any{})
 	require.Equal(t, "cpu", defaults.Sort)
@@ -322,6 +324,57 @@ func TestProcessListSearchMatchesLowercaseAppAndCommand(t *testing.T) {
 	got := queryProcesses([]*models.ProcessInfo{row}, ProcessQuery{Sort: "pid", Search: "firefox", Group: false}, testEntries(), 1)
 	require.Len(t, got.Processes, 1)
 	require.True(t, strings.EqualFold(got.Processes[0].Command, "firefox"))
+}
+
+func TestProcessListEchoesQueryToken(t *testing.T) {
+	got := queryProcesses([]*models.ProcessInfo{info(1, 0, "alice", "one", "", 1)}, ProcessQuery{Sort: "pid", QueryToken: 42}, nil, 3)
+	require.Equal(t, 42, got.QueryToken)
+	require.Equal(t, int64(3), got.Revision)
+}
+
+func TestProcessQueryFromMetaParams(t *testing.T) {
+	q, ok := processQueryFromMetaParams(map[string]any{
+		"processQuery": map[string]any{
+			"sort":       "name",
+			"ascending":  true,
+			"search":     "fire",
+			"filters":    []any{"user"},
+			"online":     true,
+			"user":       "alice",
+			"group":      false,
+			"windowApps": map[string]any{"42": "org.example.Bar"},
+			"offset":     float64(10),
+			"limit":      float64(25),
+			"queryToken": float64(7),
+		},
+	})
+	require.True(t, ok)
+	require.Equal(t, ProcessQuery{
+		Sort: "name", Ascending: true, Search: "fire", Filters: []string{"user"}, Online: true,
+		User: "alice", Group: false, WindowApps: map[string]string{"42": "org.example.Bar"},
+		Offset: 10, Limit: 25, QueryToken: 7,
+	}, q)
+	_, ok = processQueryFromMetaParams(map[string]any{"processQuery": map[string]any{}})
+	require.False(t, ok)
+	_, ok = processQueryFromMetaParams(map[string]any{})
+	require.False(t, ok)
+}
+
+func TestMetaResultMarshalsMetaFieldsAndProcessList(t *testing.T) {
+	meta := &models.MetaInfo{Cursor: "cursor-1", Processes: []*models.ProcessInfo{info(5, 1, "alice", "five", "", 2)}}
+	raw, err := json.Marshal(&metaResult{
+		MetaInfo:    meta,
+		ProcessList: &ProcessListResult{Processes: []*ProcessRow{}, HasSample: true, QueryToken: 4, Total: 0},
+	})
+	require.NoError(t, err)
+	var decoded map[string]any
+	require.NoError(t, json.Unmarshal(raw, &decoded))
+	require.Equal(t, "cursor-1", decoded["cursor"])
+	require.NotNil(t, decoded["processes"], "meta fields stay at the top level")
+	list, ok := decoded["processList"].(map[string]any)
+	require.True(t, ok)
+	require.Equal(t, float64(4), list["queryToken"])
+	require.Equal(t, true, list["hasSample"])
 }
 
 func pids(rows []*ProcessRow) []int32 {

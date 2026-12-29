@@ -91,6 +91,10 @@ Singleton {
     property var allProcesses: []
     property int processRevision: 0
     property int pendingProcessRevision: 0
+    // Query options of the active process view; the backend answers it alongside the sample.
+    property var processQuery: null
+    property var lastProcessList: null
+    property int processQueryRevision: 0
     property int processUpdateHoldCount: 0
     property var _heldProcesses: null
     property string _heldProcessCursor: ""
@@ -511,6 +515,19 @@ Singleton {
         });
     }
 
+    function processListFromResult(result) {
+        if (!result)
+            return null;
+        return {
+            "processes": ProcessQuery.rows(result.processes, gpuPciIds.length > 0),
+            "total": result.total ?? 0,
+            "hasMore": result.hasMore ?? false,
+            "hasSample": result.hasSample ?? false,
+            "revision": result.revision ?? 0,
+            "queryToken": result.queryToken ?? 0
+        };
+    }
+
     // Filtered, grouped, sorted page of the latest process sample, computed by the dgop backend.
     function queryProcesses(query, callback) {
         request("dgop.processList", ProcessQuery.params(query), response => {
@@ -520,14 +537,7 @@ Singleton {
                 callback(null);
                 return;
             }
-            const result = response.result;
-            callback({
-                "processes": ProcessQuery.rows(result.processes, gpuPciIds.length > 0),
-                "total": result.total ?? 0,
-                "hasMore": result.hasMore ?? false,
-                "hasSample": result.hasSample ?? false,
-                "revision": result.revision ?? 0
-            });
+            callback(processListFromResult(response.result));
         });
     }
 
@@ -757,6 +767,8 @@ Singleton {
             if (noCpu) {
                 params.noCpu = true;
             }
+            if (typeof processQuery !== "undefined" && processQuery)
+                params.processQuery = processQuery;
         }
 
         return params;
@@ -783,6 +795,7 @@ Singleton {
         const samples = [];
         const departed = [];
         let diskDeparted = null;
+        let processSampleApplied = false;
         if (wantsUsage("cpu") && data.cpu) {
             const cpu = data.cpu;
             cpuSampleCount++;
@@ -1013,7 +1026,12 @@ Singleton {
                 pendingProcessRevision++;
             } else {
                 applyProcessSample(data.processes, data.cursor || "");
+                processSampleApplied = true;
             }
+        }
+        if (processSampleApplied && data.processList) {
+            lastProcessList = processListFromResult(data.processList);
+            processQueryRevision++;
         }
 
         if (data.system?.boottime) {

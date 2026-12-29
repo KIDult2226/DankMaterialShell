@@ -11,7 +11,8 @@ function params(query) {
         "user": q.user ?? "",
         "group": q.group !== false,
         "offset": q.offset ?? 0,
-        "limit": q.limit ?? 0
+        "limit": q.limit ?? 0,
+        "queryToken": q.queryToken ?? 0
     };
     const apps = q.windowApps;
     if (apps && Object.keys(apps).length > 0)
