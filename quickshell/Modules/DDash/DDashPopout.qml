@@ -237,7 +237,10 @@ DPopout {
     }
 
     function presentIfReady() {
-        if (!openDeadline.running || !contentLoader.item?.ready)
+        if (!openDeadline.running)
+            return;
+        const content = contentLoader.item;
+        if (!content || !(content.tabBuilt ?? content.ready))
             return;
         presentNow();
     }
@@ -297,6 +300,7 @@ DPopout {
             implicitHeight: horizontalChromeHeight + pages.implicitHeight + DashMetrics.contentPadding * 2
             readonly property real horizontalChromeHeight: root.verticalNavigation || !root.showHeader ? 0 : (root.showTabs ? tabBar.implicitHeight : Theme.minimumTouchTargetSize) + DashMetrics.contentGap
             readonly property bool ready: pages.ready
+            readonly property bool tabBuilt: pages.currentBuilt
             readonly property bool navigationFocused: tabBar.activeFocus
             readonly property bool optionsShown: tabOptions.item?.shown ?? false
             readonly property bool actionsMenuOpen: pageActions.item?.menuOpen ?? false

@@ -77,6 +77,14 @@ test("bar popout opens without forcing synchronous QML creation", () => {
     assert.doesNotMatch(service, /onLoaded\(\)/);
 });
 
+test("configured dash presents when its tab is built, not when every card has measured", () => {
+    const dash = read("Modules/DDash/DDashPopout.qml");
+    const start = dash.indexOf("function presentIfReady");
+    const body = dash.slice(start, dash.indexOf("function presentNow", start));
+    assert.match(body, /content\.tabBuilt \?\? content\.ready/);
+    assert.match(dash, /readonly property bool tabBuilt: pages\.currentBuilt/);
+});
+
 test("configured dash is incubated before the first click", () => {
     const start = service.indexOf("function _prewarmConfiguredBarPopouts");
     const body = service.slice(start, service.indexOf("function desktopMenu", start));
