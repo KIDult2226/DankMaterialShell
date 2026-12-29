@@ -14,6 +14,7 @@ Singleton {
 
     property var controlCenterPopout: null
     property var controlCenterLoader: null
+    readonly property bool warmControlCenter: Quickshell.env("DMS_WARM_CONTROL_CENTER") === "1"
     property var notificationCenterPopout: null
     property var notificationCenterLoader: null
     property var appDrawerPopout: null
@@ -311,13 +312,18 @@ Singleton {
 
     // Compile a popout's QML before its first click without creating the hidden surface.
     function prewarm(loader) {
-        const source = loader?.source?.toString() ?? "";
-        if (!source || loader.active || loader.loading)
+        if (!loader)
             return;
-        const url = source.includes("://") ? source : Qt.resolvedUrl("../" + source);
-        _prewarmComponent(url);
-        if (loader === dankDashPopoutLoader)
-            _prewarmComponent(DashRegistry.tabSourceFor(DashRegistry.defaultTabId));
+        const source = loader.source?.toString() ?? "";
+        if (source && !loader.active && !loader.loading) {
+            const url = source.includes("://") ? source : Qt.resolvedUrl("../" + source);
+            _prewarmComponent(url);
+        }
+        // Every dashboard entry point can select a different tab; compile them all off the click.
+        if (loader === dankDashPopoutLoader) {
+            for (const id of DashRegistry.visibleTabIds)
+                _prewarmComponent(DashRegistry.tabSourceFor(id));
+        }
     }
 
     property var _prewarmQueue: []
@@ -337,8 +343,12 @@ Singleton {
         _prewarmQueue = [];
         for (const name of queue) {
             const loader = root[name];
-            if (loader)
-                prewarm(loader);
+            if (!loader)
+                continue;
+            prewarm(loader);
+            // Incubate the wrapper only; its DPopoutHost and content stay uncreated until positioned or warm.
+            if (!loader.active && !loader.loading)
+                loader.loading = true;
         }
     }
 
