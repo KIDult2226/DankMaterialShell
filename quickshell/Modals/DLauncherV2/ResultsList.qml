@@ -840,10 +840,10 @@ Item {
             revealInsetTop: listClip.anchors.topMargin + fadeInset
             clip: true
             interactive: !root._dragActive
-            // Catch up to the finger as soon as Flickable takes over. Build the
-            // next half screen of app icons before they enter the viewport.
+            // Build a viewport of icons ahead of the finger.
             synchronousDrag: true
-            cacheBuffer: Math.round(height / 2)
+            reuseItems: true
+            cacheBuffer: Math.max(0, Math.ceil(height))
             scrollBarTopMargin: (root.controller?.sections?.length > 0) ? LauncherMetrics.sectionBand : 0
 
             // Dmenu can contain thousands of rows; diffing their identities is quadratic.
@@ -908,13 +908,16 @@ Item {
 
                 z: 1
                 // An integer model never arms DListView's orphan sweep, so hide released delegates here.
-                visible: index >= 0
+                property bool pooled: false
+                ListView.onPooled: pooled = true
+                ListView.onReused: pooled = false
+                visible: !pooled && index >= 0
                 width: mainListView.width
                 height: rowType === "strip_row" ? root._stripHeight(rowData.sectionId) : (rowData?.height ?? LauncherMetrics.rowHeight)
 
                 // Cards report their natural height; the shell animates the row so plugins need not
                 Behavior on height {
-                    enabled: delegateRoot.rowType === "strip_row" && !root._instantStrip && !Theme.reduceMotion
+                    enabled: !delegateRoot.pooled && delegateRoot.rowType === "strip_row" && !root._instantStrip && !Theme.reduceMotion
                     DCommon.DAnim {
                         // The list's extent lags the animation, so a last row is only fully revealed now
                         onRunningChanged: if (!running && root._revealStrip === delegateRoot.rowData?.sectionId) {
@@ -987,7 +990,7 @@ Item {
                         isSelected: (delegateRoot.rowData?.flatIndex ?? -1) === root.controller?.selectedFlatIndex
                         controller: root.controller
                         flatIndex: delegateRoot.rowData?.flatIndex ?? -1
-                        longPressEnabled: true
+                        longPressEnabled: !delegateRoot.pooled
 
                         onClicked: {
                             SessionService.rememberLaunchOriginFromItem(resultRow, root.parentModal);
@@ -1007,7 +1010,7 @@ Item {
                 Loader {
                     id: stripLoader
                     anchors.fill: parent
-                    active: delegateRoot.rowType === "strip_row"
+                    active: !delegateRoot.pooled && delegateRoot.rowType === "strip_row"
                     // DListView's wheel and momentum handling assume vertical scrolling
                     sourceComponent: ListView {
                         id: strip

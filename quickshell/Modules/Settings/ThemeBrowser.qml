@@ -367,7 +367,8 @@ RegistryBrowserWindow {
             model: root.filteredThemes
             clip: true
             visible: !root.isLoading
-            cacheBuffer: cellHeight * 2
+            reuseItems: true
+            cacheBuffer: Math.max(height, cellHeight * 2)
 
             delegate: Item {
                 id: cardCell

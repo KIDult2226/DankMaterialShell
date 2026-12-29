@@ -155,6 +155,7 @@ Item {
             width: layerImg.width
             height: layerImg.height
             source: layerImg
+            visible: root.onScreen
             blurEnabled: root.onScreen
             blurMax: 64
             blur: 0.8

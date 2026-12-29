@@ -217,7 +217,7 @@ Item {
                     leading: LogoImage {
                         source: root.assetsDir + "matrix-logo-white.svg"
                         sourceSize: Qt.size(28, 18)
-                        layer.enabled: true
+                        layer.enabled: source !== ""
                         layer.effect: MultiEffect {
                             colorization: 1
                             colorizationColor: Theme.surfaceText

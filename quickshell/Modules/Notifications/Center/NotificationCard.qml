@@ -55,6 +55,14 @@ Item {
         expandedContent?.layoutRows();
     }
 
+    function suspend() {
+        contextMenuLoader.item?.closeDropdownMenu();
+        contextMenuLoader.active = false;
+        contextActions.notification = null;
+        resizing = false;
+        heightMotion.snapTo(targetHeight);
+    }
+
     function toggleGroup() {
         NotificationService.toggleGroupExpansion(notificationGroup?.key || "");
     }

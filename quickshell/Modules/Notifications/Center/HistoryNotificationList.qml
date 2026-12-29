@@ -249,6 +249,8 @@ Item {
             width: parent.width + root.swipeBleed * 2
             height: parent.height - (filterChips.visible ? filterChips.height + Theme.spacingS : 0)
             clip: true
+            reuseItems: true
+            cacheBuffer: Math.max(0, Math.ceil(height))
             leftMargin: root.swipeBleed
             rightMargin: root.swipeBleed
             spacing: Theme.groupedListGap
@@ -286,6 +288,7 @@ Item {
                     id: historyCard
                     width: parent.width
                     x: delegateRoot.offset
+                    animateHeight: !delegateRoot.pooled
                     historyItem: modelData
                     nested: root.nested
                     firstInGroup: index === 0

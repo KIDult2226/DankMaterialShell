@@ -9,6 +9,8 @@ import qs.DCommon.Widgets
 DListView {
     id: listView
 
+    reuseItems: true
+    cacheBuffer: Math.max(0, Math.ceil(height))
     property var keyboardController: null
     property bool keyboardActive: false
     property bool focusAllowed: true
@@ -157,6 +159,12 @@ DListView {
         readonly property real nonAnimHeight: notificationCard.targetHeight
 
         readonly property bool isCardAnimating: notificationCard.isAnimating
+        onPooledChanged: {
+            if (pooled)
+                notificationCard.suspend();
+            else
+                listView.queueStableContentHeightUpdate(listView.isAnimatingExpansion);
+        }
 
         function forceLayout() {
             notificationCard.forceLayout();
@@ -186,13 +194,13 @@ DListView {
             bottomRoundness: delegateRoot.bottomRoundness
             contentOpacity: delegateRoot.contentOpacity
             swipeBleed: listView.swipeBleed
-            notificationGroup: delegateRoot.notificationGroup
+            notificationGroup: delegateRoot.pooled ? null : delegateRoot.notificationGroup
             nested: listView.nested
             firstInList: index === 0
             lastInList: index === listView.count - 1
             keyboardNavigationActive: listView.keyboardActive && listView.focusAllowed
             implicitTarget: index === 0 && listView.focusAllowed && !(keyboardController?.keyboardNavigationActive ?? false)
-            animateExpansion: listView.cardAnimateExpansion
+            animateExpansion: !delegateRoot.pooled && listView.cardAnimateExpansion
             transientSurfaceTracker: listView.transientSurfaceTracker
             onIsAnimatingChanged: {
                 if (!isAnimating) {

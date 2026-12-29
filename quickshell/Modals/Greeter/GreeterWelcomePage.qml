@@ -120,7 +120,7 @@ Item {
                             mipmap: true
                             asynchronous: true
                             source: "file://" + Theme.shellDir + "/assets/duxlogo.svg"
-                            layer.enabled: true
+                            layer.enabled: source !== ""
                             layer.smooth: true
                             layer.textureSize: Qt.size(Math.ceil(width * dpr), Math.ceil(height * dpr))
                             layer.effect: MultiEffect {

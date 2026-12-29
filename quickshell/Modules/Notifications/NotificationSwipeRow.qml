@@ -7,6 +7,7 @@ Item {
     required property int index
     property NotificationSwipeGroup group: null
     property real bleed: 0
+    property bool pooled: false
     property bool dismissing: false
     property int dismissDirection: 1
     property real topRoundness: roundness(true)
@@ -19,12 +20,31 @@ Item {
 
     signal dismissed
 
+    // A pending dismissal must never fire with the next delegate's model data.
+    ListView.onPooled: {
+        pooled = true;
+        group?.end(root);
+        wheel.finish();
+        dismissAnimation.stop();
+        dismissing = false;
+        motion.snapTo(0);
+        visible = false;
+    }
+    ListView.onReused: {
+        pooled = false;
+        motion.snapTo(magnetTarget());
+        opacity = 1;
+        visible = true;
+    }
+
     function slot(values, distance) {
         const i = distance + (values.length - 1) / 2;
         return i >= 0 && i < values.length ? values[i] : 0;
     }
 
     function roundness(top) {
+        if (pooled)
+            return 0;
         if (dismissing)
             return 1;
         if (!group?.row)
@@ -49,7 +69,7 @@ Item {
     }
 
     function springTo(spring, target) {
-        if (dismissing)
+        if (pooled || dismissing)
             return;
         motion.stiffness = spring.stiffness;
         motion.damping = spring.damping;
@@ -57,7 +77,7 @@ Item {
     }
 
     function release(velocity = 0) {
-        if (group?.row !== root)
+        if (pooled || group?.row !== root)
             return;
         const projected = group.translation + velocity * NotificationMetrics.swipeFlingProjectionMs / 1000;
         if (Math.abs(projected) > width * NotificationMetrics.swipeThreshold) {
@@ -71,7 +91,7 @@ Item {
     }
 
     onMagnetTranslationChanged: {
-        if (dismissing)
+        if (pooled || dismissing)
             return;
         if (motion.running) {
             motion.retarget(magnetTarget());
@@ -134,7 +154,7 @@ Item {
     DragHandler {
         target: null
         yAxis.enabled: false
-        enabled: root.group !== null && !root.dismissing
+        enabled: !root.pooled && root.group !== null && !root.dismissing
         grabPermissions: PointerHandler.CanTakeOverFromItems | PointerHandler.CanTakeOverFromHandlersOfDifferentType
         onActiveChanged: {
             if (active) {
@@ -147,7 +167,8 @@ Item {
     }
 
     NotificationSwipeWheel {
-        enabled: root.group !== null && !root.dismissing
+        id: wheel
+        enabled: !root.pooled && root.group !== null && !root.dismissing
         onBegan: root.group.begin(root)
         onMoved: travel => root.group?.drag(root, travel)
         onEnded: velocity => root.release(velocity)

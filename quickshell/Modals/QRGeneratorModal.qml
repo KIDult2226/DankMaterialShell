@@ -221,6 +221,7 @@ DModal {
                     MultiEffect {
                         source: qrCodeImg
                         anchors.fill: qrCodeImg
+                        visible: qrCodeImg.status === Image.Ready
                         colorization: 1.0
                         colorizationColor: Theme.primary
                     }

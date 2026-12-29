@@ -61,7 +61,8 @@ Item {
                 width: bgImage.width
                 height: bgImage.height
                 source: bgImage
-                blurEnabled: true
+                visible: bgImage.status === Image.Ready
+                blurEnabled: bgImage.status === Image.Ready
                 blurMax: 64
                 blur: 0.3
                 saturation: -0.2

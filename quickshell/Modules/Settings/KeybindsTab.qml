@@ -334,6 +334,8 @@ Item {
 
     DListView {
         id: flickable
+        reuseItems: true
+        cacheBuffer: Math.max(0, Math.ceil(height))
         keyNavigationEnabled: false
         // ListView hands focus to every new current row; cleared, filtering can't steal it from the header search
         currentIndex: -1
@@ -563,6 +565,7 @@ Item {
             required property var modelData
             required property int index
 
+            ListView.onReused: visible = true
             width: flickable.width
             height: bindRow.height
 

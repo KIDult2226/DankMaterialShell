@@ -1127,7 +1127,8 @@ RegistryBrowserWindow {
             model: root.filteredPlugins
             clip: true
             visible: !root.isLoading && root.loadError === ""
-            cacheBuffer: cellHeight * 2
+            reuseItems: true
+            cacheBuffer: Math.max(height, cellHeight * 2)
 
             header: Item {
                 width: pluginGrid.width

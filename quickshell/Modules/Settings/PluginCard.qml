@@ -16,6 +16,7 @@ DCard {
     property string fallbackIcon: "extension"
     property string highlight: ""
     property string previewSource: PluginService.thumbUrl(plugin)
+    onPreviewSourceChanged: cardPreview.useFallback = false
     property string previewFallback: PluginService.previewUrl(plugin)
     property var badges: PluginService.badgeModel(plugin)
     property bool allowUninstall: false

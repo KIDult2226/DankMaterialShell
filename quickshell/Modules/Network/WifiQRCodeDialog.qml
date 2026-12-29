@@ -99,7 +99,7 @@ DDialog {
         width: parent.width
         height: width
         source: root.themedQrCodePath
-        layer.enabled: true
+        layer.enabled: root.themedQrCodePath !== ""
         layer.effect: MultiEffect {
             colorization: 1.0
             colorizationColor: Theme.primary
