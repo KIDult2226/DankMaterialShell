@@ -6,6 +6,7 @@ import Quickshell.Wayland
 import qs.Common
 import qs.Services
 import "../Modals/DLauncherV2/LauncherOrigin.js" as LauncherOrigin
+import "PopoutLoaderPlan.js" as PopoutLoaderPlan
 
 Singleton {
     id: root
@@ -275,23 +276,6 @@ Singleton {
         _prewarmed[source] = Qt.createComponent(url, Component.Asynchronous);
     }
 
-    readonly property var _barPopoutLoaderNames: [
-        "controlCenterLoader",
-        "notificationCenterLoader",
-        "batteryPopoutLoader",
-        "layoutPopoutLoader",
-        "vpnPopoutLoader",
-        "systemUpdateLoader",
-        "colorPickerPopoutLoader",
-        "inputMethodPopoutLoader",
-        "durationPopoutLoader",
-        "powerMenuPopoutLoader",
-        "processListPopoutLoader",
-        "networkSpeedPopoutLoader",
-        "dankDashPopoutLoader",
-        "appDrawerLoader",
-        "clipboardHistoryPopoutLoader"
-    ]
     property var _prewarmQueue: []
     property bool _prewarmScheduled: false
 
@@ -299,8 +283,9 @@ Singleton {
         if (_prewarmScheduled)
             return;
         _prewarmScheduled = true;
-        _prewarmQueue = _barPopoutLoaderNames.slice();
-        barPrewarmDelay.start();
+        _prewarmQueue = PopoutLoaderPlan.collect(SettingsData.barConfigs, SettingsData.dockConfigs);
+        if (_prewarmQueue.length > 0)
+            barPrewarmDelay.start();
     }
 
     function _prewarmNextBarPopout() {

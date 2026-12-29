@@ -1,20 +1,56 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import vm from "node:vm";
 import test from "node:test";
 
 const read = path => readFileSync(new URL("../" + path, import.meta.url), "utf8");
 const factory = read("Modules/SurfaceWidgets/SurfaceWidgetFactory.qml");
 const service = read("Services/PopoutService.qml");
+const plan = vm.createContext({});
+vm.runInContext(read("Services/PopoutLoaderPlan.js").replace(/^\.pragma.*$/m, ""), plan);
 
-test("every bar popout loader is prewarmed after startup", () => {
+test("every bar popout loader has a widget owner in the prewarm plan", () => {
     const loaders = new Set([...factory.matchAll(/loader:\s*PopoutService\.(\w+)/g)].map(match => match[1]));
     assert.ok(loaders.size >= 10, "factory should expose the bar popout loaders");
-    const start = service.indexOf("_barPopoutLoaderNames: [");
-    const list = service.slice(start, service.indexOf("]", start));
+    const widgetMap = vm.runInContext("widgetPopoutLoaders", plan);
+    const owned = new Set(Object.values(widgetMap).flat());
     for (const loader of loaders)
-        assert.match(list, new RegExp(`"${loader}"`), loader);
+        assert.equal(owned.has(loader), true, loader);
     assert.match(service, /function scheduleBarPrewarm\(\)/);
+    assert.match(service, /PopoutLoaderPlan\.collect\(SettingsData\.barConfigs, SettingsData\.dockConfigs\)/);
     assert.match(factory, /Component\.onCompleted:\s*PopoutService\.scheduleBarPrewarm\(\)/);
+});
+
+test("prewarm plan only includes enabled widgets placed on configured bars and docks", () => {
+    const bars = [{
+        id: "default",
+        enabled: true,
+        leftWidgets: [{ id: "clock", enabled: true }, { id: "launcherButton", enabled: false }, "vpn"],
+        centerWidgets: ["weather"],
+        rightWidgets: [{ id: "notificationButton", enabled: true }, { id: "battery", enabled: false }]
+    }, {
+        id: "disabled-bar",
+        enabled: false,
+        rightWidgets: ["controlCenterButton"]
+    }];
+    const docks = [{
+        id: "dock",
+        enabled: true,
+        widgets: [
+            { id: "dock_music", widgetId: "music", enabled: true },
+            { id: "dock_layout", widgetId: "layout", enabled: true },
+            { id: "dock_disabled", widgetId: "clock", enabled: false },
+            { id: "dock_plugin", widgetId: "somePlugin", enabled: true }
+        ]
+    }];
+    assert.deepEqual(Array.from(plan.collect(bars, docks)), [
+        "dankDashPopoutLoader",
+        "vpnPopoutLoader",
+        "notificationCenterLoader",
+        "durationPopoutLoader",
+        "layoutPopoutLoader"
+    ]);
+    assert.deepEqual(Array.from(plan.collect([], [])), []);
 });
 
 test("bar popout opens without forcing synchronous QML creation", () => {
@@ -32,7 +68,7 @@ test("bar popout opens without forcing synchronous QML creation", () => {
 
 test("prewarm only compiles components and never forces a loading item", () => {
     const start = service.indexOf("function prewarm(loader)");
-    const prewarm = service.slice(start, service.indexOf("readonly property var _barPopoutLoaderNames", start));
+    const prewarm = service.slice(start, service.indexOf("property var _prewarmQueue", start));
     assert.match(prewarm, /loader\.active \|\| loader\.loading/);
     assert.doesNotMatch(prewarm, /loader\.item/);
     assert.match(prewarm, /Qt\.createComponent\(url, Component\.Asynchronous\)/);
