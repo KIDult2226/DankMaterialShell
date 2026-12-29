@@ -77,6 +77,14 @@ test("bar popout opens without forcing synchronous QML creation", () => {
     assert.doesNotMatch(service, /onLoaded\(\)/);
 });
 
+test("configured dash is incubated before the first click", () => {
+    const start = service.indexOf("function _prewarmConfiguredBarPopouts");
+    const body = service.slice(start, service.indexOf("function desktopMenu", start));
+    assert.match(body, /queue\.includes\("dankDashPopoutLoader"\)/);
+    assert.match(body, /dankDashPopoutLoader\.loading = true/);
+    assert.match(read("Modules/DDash/DashTabHost.qml"), /asynchronous:\s*!DashRegistry\.builtSources\[root\.tabSource\]/);
+});
+
 test("prewarm only compiles components and never forces a loading item", () => {
     const start = service.indexOf("function prewarm(loader)");
     const prewarm = service.slice(start, service.indexOf("property var _prewarmQueue", start));

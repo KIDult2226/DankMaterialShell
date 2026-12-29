@@ -151,7 +151,8 @@ FocusScope {
         anchors.margins: root.contentPadding
         focus: true
         active: root.isCurrent || root.animatingOut
-        asynchronous: root.entry?.tab?.async === true && !DashRegistry.builtSources[root.tabSource]
+        // The first build of every tab compiles off the click; later opens are already compiled.
+        asynchronous: !DashRegistry.builtSources[root.tabSource]
         source: root.tabSource
 
         onLoaded: {

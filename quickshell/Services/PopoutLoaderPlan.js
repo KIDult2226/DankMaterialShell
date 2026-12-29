@@ -56,3 +56,7 @@ function collect(barConfigs, dockConfigs) {
     }
     return result;
 }
+
+function includesDash(barConfigs, dockConfigs) {
+    return collect(barConfigs, dockConfigs).includes("dankDashPopoutLoader");
+}

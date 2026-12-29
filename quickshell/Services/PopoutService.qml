@@ -296,6 +296,9 @@ Singleton {
             if (loader)
                 prewarm(loader);
         }
+        // A configured dash compiles its current page and cards before the first click, without mapping a surface.
+        if (queue.includes("dankDashPopoutLoader") && dankDashPopoutLoader && !dankDashPopoutLoader.active && !dankDashPopoutLoader.loading)
+            dankDashPopoutLoader.loading = true;
     }
 
     function desktopMenu() {
