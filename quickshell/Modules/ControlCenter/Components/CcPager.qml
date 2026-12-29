@@ -41,11 +41,14 @@ Item {
         return Math.abs(index - position) < 1;
     }
 
-    function goTo(index, animate = true) {
+    function goTo(index, animate = true, velocity = 0) {
         const page = Math.max(0, Math.min(count - 1, index));
         currentIndex = page;
         if (animate) {
-            motion.retarget(page);
+            if (velocity !== 0)
+                motion.retargetWithVelocity(page, velocity);
+            else
+                motion.retarget(page);
             return;
         }
         motion.snapTo(page);
@@ -61,7 +64,10 @@ Item {
     }
 
     function settle(travel: real, distance: real, velocity: real) {
-        goTo(Swipe.settlePage(currentIndex, count, travel, stride, velocity, I18n.isRtl, CcMetrics.pageSwipeVelocity, distance));
+        const page = Swipe.settlePage(currentIndex, count, travel, stride, velocity, I18n.isRtl, CcMetrics.pageSwipeVelocity, distance);
+        // travel in pixels maps to page units as -logical(travel) / stride.
+        const pageVelocity = -logical(velocity) / Math.max(1, stride);
+        goTo(page, true, pageVelocity);
     }
 
     function syncPages() {
