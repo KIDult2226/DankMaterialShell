@@ -32,9 +32,7 @@ Rectangle {
             selectionScroll.schedule();
     }
     readonly property int processRevision: DgopService.processRevision
-    readonly property int pendingProcessRevision: DgopService.pendingProcessRevision
     onProcessRevisionChanged: scheduleApply()
-    onPendingProcessRevisionChanged: scheduleApply()
     onActiveChanged: {
         if (!active) {
             openGroups = ({});
@@ -43,7 +41,6 @@ Rectangle {
             releaseProcessUpdates(false);
             return;
         }
-        holdProcessUpdates();
         reconcileSort();
         if (cachedProcesses.length === 0)
             scheduleApply(0);

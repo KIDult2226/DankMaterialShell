@@ -21,6 +21,7 @@ function service() {
         processUpdateHoldCount: 0,
         _heldProcesses: null,
         _heldProcessCursor: "",
+        _nextProcessSampleAt: 0,
         SettingsData: { controlCenterWidgets: [{ id: "diskUsage", enabled: true }] },
         DMSService: { sendRequest: (method, params, callback) => requests.push({ method, params, callback }) },
         log: { warn() {} },

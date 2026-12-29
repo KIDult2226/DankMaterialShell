@@ -19,32 +19,40 @@ Item {
     implicitWidth: ProcessListMetrics.appIconSize
     implicitHeight: implicitWidth
 
-    IconImage {
-        id: icon
+    readonly property string iconSource: ProcessListMetrics.appIcon(root.process, root.appEntry)
+    readonly property bool iconReady: iconLoader.status === Loader.Ready && iconLoader.item && iconLoader.item.status === Image.Ready
+
+    Loader {
+        id: iconLoader
         anchors.fill: parent
-        source: ProcessListMetrics.appIcon(root.process, root.appEntry)
-        backer.sourceSize: {
-            const size = DCommon.Paths.iconLoadSize(icon.source, root.width, Screen.devicePixelRatio);
-            return Qt.size(size, size);
+        active: root.iconSource.length > 0
+        sourceComponent: IconImage {
+            anchors.fill: parent
+            source: root.iconSource
+            backer.sourceSize: {
+                const size = DCommon.Paths.iconLoadSize(root.iconSource, root.width, Screen.devicePixelRatio);
+                return Qt.size(size, size);
+            }
+            smooth: true
+            mipmap: root.mipmap
+            asynchronous: true
+            visible: status === Image.Ready
         }
-        smooth: true
-        mipmap: root.mipmap
-        asynchronous: true
-        visible: status === Image.Ready
     }
 
     Rectangle {
         anchors.fill: parent
-        visible: !icon.visible
+        visible: !root.iconReady
         radius: root.radius
         color: root.fallbackColor
 
-        MonitorText {
-            halo: root.halo
+        Text {
             anchors.centerIn: parent
             text: (root.process?.command ?? "").charAt(0).toUpperCase()
             font.pixelSize: root.fontSize
+            font.family: DCommon.Style.fontFor("ui")
             font.weight: Theme.fontWeightMedium
+            renderType: DCommon.Style.textRenderType === DCommon.Style.TextRenderType.Curve ? Text.CurveRendering : DCommon.Style.textRenderType === DCommon.Style.TextRenderType.Qt ? Text.QtRendering : Text.NativeRendering
             color: root.textColor
         }
     }

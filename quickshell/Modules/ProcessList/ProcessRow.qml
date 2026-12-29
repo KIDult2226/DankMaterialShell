@@ -1,17 +1,22 @@
 import QtQuick
 import qs.Common
 import qs.Services
+import qs.DCommon.Common as DCommon
 import qs.DCommon.Widgets
 import "ProcessColumns.js" as ProcessColumns
 import "../../Services/ProcessSort.js" as ProcessSort
 
-DListItem {
+Rectangle {
     id: root
 
     required property var process
     property real rowHeight: ProcessListMetrics.rowHeight
     property bool isExpanded: false
     property bool groupOpen: false
+    property bool firstInGroup: true
+    property bool lastInGroup: true
+    property var keyForwardTargets: []
+    property bool isSelected: false
     readonly property string command: process?.command ?? ""
     readonly property string fullCommand: process?.fullCommand ?? command
 
@@ -28,26 +33,73 @@ DListItem {
     signal actionRequested(string action)
     signal groupToggled
     signal expansionSettled
+    signal clicked
+    signal contextMenuRequested(real mouseX, real mouseY)
+
+    readonly property bool visualFocus: activeFocus
+    readonly property color surfaceColor: DCommon.Style.foregroundColor(DCommon.Style.cardSurface, DCommon.Style.isFloatingWindow(root))
+    readonly property color contentColor: isSelected || visualFocus ? DCommon.Style.onSelectedContainer : DCommon.Style.onSurface
+    readonly property color supportingContentColor: isSelected || visualFocus ? DCommon.Style.onSelectedContainer : DCommon.Style.onSurfaceVariant
+    readonly property string uiFont: DCommon.Style.fontFor("ui")
+    readonly property int uiWeight: DCommon.Style.fontWeightFor("ui")
+    readonly property int uiTextRenderType: {
+        switch (DCommon.Style.textRenderType) {
+        case DCommon.Style.TextRenderType.Qt:
+            return Text.QtRendering;
+        case DCommon.Style.TextRenderType.Curve:
+            return Text.CurveRendering;
+        default:
+            return Text.NativeRendering;
+        }
+    }
+    readonly property int uiTextRenderQuality: {
+        switch (DCommon.Style.textRenderQuality) {
+        case DCommon.Style.TextRenderQuality.Low:
+            return Text.LowRenderTypeQuality;
+        case DCommon.Style.TextRenderQuality.Normal:
+            return Text.NormalRenderTypeQuality;
+        case DCommon.Style.TextRenderQuality.High:
+            return Text.HighRenderTypeQuality;
+        case DCommon.Style.TextRenderQuality.VeryHigh:
+            return Text.VeryHighRenderTypeQuality;
+        default:
+            return Text.DefaultRenderTypeQuality;
+        }
+    }
+    readonly property var tnumFeatures: ({
+            "tnum": 1
+        })
 
     readonly property real leadWidth: ProcessListMetrics.expanderWidth + (member ? ProcessListMetrics.appIconSize : 0) + ProcessListMetrics.appIconSize + Theme.spacingS
     readonly property real cellsWidth: columns.reduce((sum, id) => sum + ProcessListMetrics.columnWidth(id) + Theme.spacingXS, 0)
     readonly property bool paused: ProcessActions.isPaused(process)
     readonly property real nameWidth: Math.max(0, cells.width - leadWidth - Theme.spacingXS - cellsWidth - (paused ? Theme.iconSizeSmall + cells.spacing : 0))
 
-    listView: null
     color: surfaceColor
+    border.width: DCommon.Style.layerOutlineWidth
+    border.color: DCommon.Style.outlineMedium
+    radius: DCommon.Style.groupedListInnerRadius
+    topLeftRadius: firstInGroup ? DCommon.Style.groupedListOuterRadius : radius
+    topRightRadius: topLeftRadius
+    bottomLeftRadius: lastInGroup ? DCommon.Style.groupedListOuterRadius : radius
+    bottomRightRadius: bottomLeftRadius
 
     // Reused rows stay hidden in the pool so they cannot paint over live rows
     // while ScriptModel reorders a sample.
     ListView.onPooled: {
         root._pooled = true;
         root.visible = false;
+        root.clearCellTip();
     }
     ListView.onReused: {
         root._pooled = false;
         root.visible = true;
         root.opacity = 1;
+        root.clearCellTip();
     }
+    property bool _pooled: false
+    property string _tipText: ""
+    property var _tipCell: null
 
     height: root.rowHeight + (isExpanded && details.item ? details.item.implicitHeight + Theme.spacingXS + Theme.spacingS : 0)
     // No clip: a clip rectangle that changes every frame makes the scene graph rebatch the whole strip each frame.
@@ -77,19 +129,80 @@ DListItem {
         details.keepAlive = true;
         Qt.callLater(details.release);
     }
+    Accessible.role: Accessible.ListItem
+    Accessible.selected: isSelected
     Accessible.name: paused ? nameText.text + ", " + I18n.tr("Paused", "process state: stopped by the user") : nameText.text
     Accessible.description: fullCommand
 
     Rectangle {
-        width: parent.width
-        height: root.rowHeight
+        anchors.fill: parent
         topLeftRadius: root.topLeftRadius
         topRightRadius: root.topRightRadius
-        bottomLeftRadius: root.height > root.rowHeight ? root.radius : root.bottomLeftRadius
-        bottomRightRadius: bottomLeftRadius
+        bottomLeftRadius: root.bottomLeftRadius
+        bottomRightRadius: root.bottomRightRadius
         color: Theme.selectedContainer
         visible: root.isSelected || root.visualFocus
     }
+
+    Rectangle {
+        anchors.fill: parent
+        topLeftRadius: root.topLeftRadius
+        topRightRadius: root.topRightRadius
+        bottomLeftRadius: root.bottomLeftRadius
+        bottomRightRadius: root.bottomRightRadius
+        color: DCommon.Style.withAlpha(root.contentColor, DCommon.Style.stateLayerHover)
+        visible: rowMouse.containsMouse && !root.isSelected && !root.visualFocus
+    }
+
+    MouseArea {
+        id: rowMouse
+        anchors.fill: parent
+        acceptedButtons: Qt.LeftButton | Qt.RightButton
+        hoverEnabled: true
+        cursorShape: Qt.PointingHandCursor
+
+        function updateCellTip(mouseX, mouseY) {
+            if (!containsMouse || mouseY >= root.rowHeight) {
+                root.clearCellTip();
+                return;
+            }
+            for (let i = 0; i < cells.children.length; ++i) {
+                const item = cells.children[i];
+                if (!item || !item.isCell || !item.absent)
+                    continue;
+                const left = cells.x + item.x;
+                if (mouseX >= left && mouseX <= left + item.width) {
+                    if (root._tipCell === item)
+                        return;
+                    root._tipCell = item;
+                    root._tipText = ProcessListMetrics.absentTip(item.modelData, root.process);
+                    return;
+                }
+            }
+            root.clearCellTip();
+        }
+        onPositionChanged: mouse => updateCellTip(mouse.x, mouse.y)
+        onExited: root.clearCellTip()
+        onContainsMouseChanged: {
+            if (!containsMouse)
+                root.clearCellTip();
+        }
+        onClicked: mouse => {
+            if (mouse.button === Qt.RightButton)
+                root.contextMenuRequested(mouse.x, mouse.y);
+            else
+                root.clicked();
+        }
+    }
+
+    function clearCellTip() {
+        if (root._tipText.length > 0) {
+            root._tipText = "";
+            root._tipCell = null;
+        }
+    }
+
+    Keys.forwardTo: root.keyForwardTargets
 
     Loader {
         id: expandButton
@@ -148,13 +261,17 @@ DListItem {
             }
         }
 
-        StyledText {
+        Text {
             id: nameText
             width: root.nameWidth
             height: root.rowHeight
             verticalAlignment: Text.AlignVCenter
             text: root.childCount > 0 ? root.displayName + " (" + (root.childCount + 1) + ")" : root.displayName
             font.pixelSize: Theme.fontSizeMedium
+            font.family: root.uiFont
+            font.weight: root.uiWeight
+            renderType: root.uiTextRenderType
+            renderTypeQuality: root.uiTextRenderQuality
             color: root.contentColor
             textFormat: Text.PlainText
             maximumLineCount: 1
@@ -164,10 +281,11 @@ DListItem {
         Repeater {
             model: root.columns
 
-            StyledText {
+            Text {
                 id: cell
 
                 required property string modelData
+                property bool isCell: true
                 readonly property var col: ProcessColumns.column(modelData) ?? ({})
                 readonly property var rawValue: ProcessSort.rawValue(modelData, root.process ?? ({}))
                 readonly property string raw: ProcessColumns.formatRaw(modelData, root.process ?? ({}), rawValue)
@@ -183,55 +301,27 @@ DListItem {
                 elide: Text.ElideRight
                 wrapMode: Text.NoWrap
                 maximumLineCount: 1
-                font.features: {
-                    "tnum": 1
-                }
-                text: cell.waiting ? "" : cell.absent ? "—" : cell.modelData === "nice" ? ProcessActions.priorityPreset(Number(cell.raw)).label : cell.modelData === "status" ? ProcessListMetrics.statusLabel(cell.raw) : cell.raw
                 font.pixelSize: Theme.fontSizeSmall
+                font.family: root.uiFont
+                font.weight: root.uiWeight
+                font.features: root.tnumFeatures
+                renderType: root.uiTextRenderType
+                renderTypeQuality: root.uiTextRenderQuality
                 color: cell.absent || cell.zero ? Theme.surfaceVariantText : cell.col.meter ? root.contentColor : root.supportingContentColor
-
-                MouseArea {
-                    id: absentArea
-                    anchors.fill: parent
-                    enabled: cell.absent
-                    hoverEnabled: cell.absent
-                    acceptedButtons: Qt.NoButton
-                    cursorShape: cell.absent ? Qt.PointingHandCursor : Qt.ArrowCursor
-                    onContainsMouseChanged: {
-                        if (!cell.absent)
-                            return;
-                        if (containsMouse) {
-                            rowTip.text = ProcessListMetrics.absentTip(cell.modelData, root.process);
-                            rowTip.target = cell;
-                            rowTip.hoverArea = absentArea;
-                        } else if (rowTip.hoverArea === absentArea) {
-                            rowTip.hoverArea = null;
-                        }
-                    }
-                    Component.onDestruction: {
-                        if (rowTip && rowTip.hoverArea === absentArea)
-                            rowTip.hoverArea = null;
-                    }
-                }
-
-                Loader {
-                    anchors.right: parent.right
-                    anchors.rightMargin: Theme.spacingS
-                    anchors.verticalCenter: parent.verticalCenter
-                    active: cell.waiting
-                    sourceComponent: DSpinner {
-                        size: Theme.fontSizeSmall
-                        running: true
-                    }
-                }
+                text: cell.waiting ? "" : cell.absent ? "—" : cell.modelData === "nice" ? ProcessActions.priorityPreset(Number(cell.raw)).label : cell.modelData === "status" ? ProcessListMetrics.statusLabel(cell.raw) : cell.raw
             }
         }
     }
 
-    // One tooltip per row, created on first hover: building one up front for every row made sorting slow.
-    DTooltipHost {
-        id: rowTip
-        multiline: true
+    Loader {
+        id: rowTipLoader
+        active: root._tipText.length > 0
+        sourceComponent: DTooltipHost {
+            text: root._tipText
+            multiline: true
+            target: root._tipCell ?? root
+            hoverArea: rowMouse
+        }
     }
 
     Loader {

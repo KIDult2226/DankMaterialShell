@@ -93,6 +93,10 @@ Singleton {
     property int processUpdateHoldCount: 0
     property var _heldProcesses: null
     property string _heldProcessCursor: ""
+    // A full process scan is expensive (hundreds of /proc entries plus rates), so while a process list is open
+    // poll it infrequently instead of every update tick; opening the list still requests a fresh sample at once.
+    property int processSampleInterval: 30000
+    property real _nextProcessSampleAt: 0
     property string currentSort: "cpu"
     property bool sortAscending: false
     property var availableGpus: []
@@ -247,6 +251,11 @@ Singleton {
         return hasModule(module) || hasModule(module + "-usage");
     }
 
+
+    function isProcessModule(module) {
+        return module === "processes" || module === "process-members" || module === "process-gpu" || module === "process-io" || module === "process-net";
+    }
+
     function releaseUnusedData() {
         if (!wantsUsage("cpu")) {
             cpuCursor = "";
@@ -289,6 +298,7 @@ Singleton {
             processUpdateHoldCount = 0;
             _heldProcesses = null;
             _heldProcessCursor = "";
+            _nextProcessSampleAt = 0;
             allProcesses = [];
             processes = [];
             processRevision++;
@@ -446,11 +456,16 @@ Singleton {
             return;
         }
 
+        const asksForProcesses = params.modules.includes("all") || params.modules.some(module => isProcessModule(module));
+        if (asksForProcesses)
+            _nextProcessSampleAt = Date.now() + processSampleInterval;
         isUpdating = true;
         const generation = subscriptionGeneration;
         const asRoot = unlocked;
         request("dgop.meta", params, response => {
             if (!response.result) {
+                if (asksForProcesses)
+                    _nextProcessSampleAt = 0;
                 log.warn("dgop.meta failed:", response.error || "empty result");
             } else if (pollingActive && generation === subscriptionGeneration) {
                 parseData(response.result);
@@ -666,11 +681,21 @@ Singleton {
 
         const usageOnly = ["cpu", "memory"].filter(module => !hasModule(module) && wantsUsage(module));
         const wanted = enabledModules.filter(module => !module.endsWith("-usage")).concat(usageOnly);
+        const wantsAll = enabledModules.indexOf("all") !== -1;
+        const wantsProcesses = wantsAll || enabledModules.indexOf("processes") !== -1;
+        const includeProcesses = wantsProcesses && (wantsAll || Date.now() >= _nextProcessSampleAt);
+
         // Without enabled GPUs the gpu module adds nothing to the identity list fetched once by initializeGpuMetadata.
-        const finalModules = wanted.filter(module => ((module !== "gpu" && module !== "process-gpu") || gpuPciIds.length > 0) && (module === "all" || isModuleAvailable(module)));
+        const finalModules = wanted.filter(module => {
+            if (module === "all")
+                return true;
+            if (!includeProcesses && isProcessModule(module))
+                return false;
+            return ((module !== "gpu" && module !== "process-gpu") || gpuPciIds.length > 0) && isModuleAvailable(module);
+        });
 
         const params = {};
-        if (enabledModules.indexOf("all") !== -1) {
+        if (wantsAll) {
             params.modules = ["all"];
         } else if (finalModules.length > 0) {
             params.modules = finalModules;
@@ -685,7 +710,7 @@ Singleton {
         if (wantsUsage("cpu") && cpuCursor) {
             params.cpuCursor = cpuCursor;
         }
-        if ((enabledModules.includes("processes") || enabledModules.includes("all")) && procCursor) {
+        if (includeProcesses && procCursor) {
             params.procCursor = procCursor;
         }
         if (enabledModules.includes("disk-rate") && diskRateCursor) {
@@ -703,7 +728,7 @@ Singleton {
 
         params.gpuPciIds = gpuPciIds;
 
-        if (enabledModules.indexOf("processes") !== -1 || enabledModules.indexOf("all") !== -1) {
+        if (includeProcesses) {
             const sort = dgopSort();
             params.sort = sort || "cpu";
             // 0 means no limit in dgop
