@@ -22,7 +22,11 @@ Rectangle {
     readonly property var processFilterTypes: CacheData.processFilterTypes
     readonly property bool onlineOnly: ProcessListMetrics.onlineOnly
     readonly property bool filtered: searchText.length > 0 || processFilterTypes.length === 1 || onlineOnly
-    readonly property int processCount: filtered ? cachedProcesses.filter(p => p.memberOf === undefined).length : Math.max(DgopService.processCount, cachedProcesses.length)
+    readonly property int processCount: filtered ? Math.max(processTotal, cachedProcesses.filter(p => p.memberOf === undefined).length) : Math.max(DgopService.processCount, cachedProcesses.length)
+    property bool hasAppliedSample: false
+    property int processTotal: 0
+    property int pageOffset: 0
+    property int pageSize: 0
     readonly property string processCountText: processCount === 1 ? I18n.tr("%1 process", "process count, singular, %1 is 1").arg(1) : I18n.tr("%1 processes", "process count, plural, %1 is a number").arg(processCount)
     readonly property real rowHeight: ProcessListMetrics.rowHeight
     property bool active: visible
@@ -42,10 +46,12 @@ Rectangle {
             return;
         }
         reconcileSort();
-        if (cachedProcesses.length === 0)
+        if (cachedProcesses.length === 0) {
+            hasAppliedSample = false;
             scheduleApply(0);
-        else if (DgopService.allProcesses && DgopService.allProcesses.length > 0)
+        } else if (DgopService.allProcesses && DgopService.allProcesses.length > 0) {
             scheduleApply();
+        }
     }
     onSearchTextChanged: refreshFilter()
 
@@ -87,6 +93,7 @@ Rectangle {
     property bool _deferredUpdate: false
     property bool _holdingUpdates: false
     property bool _flushing: false
+    property int _queryGeneration: 0
 
     readonly property bool scrolling: processListView.moving || processListView.flicking || processListView.isUserScrolling || processListView.isMomentumActive
 
@@ -116,6 +123,8 @@ Rectangle {
         if (!root.active || root._flushing)
             return;
         root._deferredUpdate = true;
+        // Any in-flight reply describes an older sample or filter; drop it.
+        root._queryGeneration++;
         if (root.scrolling) {
             root.holdProcessUpdates();
             return;
@@ -125,38 +134,45 @@ Rectangle {
             deferredApply.restart();
     }
 
-    function computeFilteredProcesses() {
-        const all = DgopService.allProcesses;
-        if (!root.active || !all || all.length === 0)
-            return root.filteredProcesses;
+    function processQueryOptions() {
+        return {
+            "sort": DgopService.currentSort,
+            "sortAscending": DgopService.sortAscending,
+            "search": root.searchText,
+            "filters": root.processFilterTypes,
+            "online": root.onlineOnly,
+            "user": UserInfoService.username,
+            "group": root.searchText.length === 0,
+            "windowApps": ProcessListMetrics.windowAppIds(),
+            "offset": root.pageOffset,
+            "limit": root.pageSize
+        };
+    }
 
-        // A search lists every match on its own, so a process inside a group is not hidden behind it.
-        let procs = root.searchText.length > 0 ? all.slice() : ProcessListMetrics.appGroups(all);
-        // App names only matter for searching and sorting by name; looking them up for every row each sample is wasted.
-        if (root.searchText.length > 0 || DgopService.currentSort === "name")
-            procs = procs.map(p => Object.assign({}, p, {
-                    "appName": ProcessListMetrics.appEntry(p)?.name ?? ""
-                }));
-
-        if (root.processFilterTypes.length === 1)
-            procs = procs.filter(p => root.processFilterTypes.includes(p.username === UserInfoService.username ? "user" : "system"));
-        if (root.onlineOnly)
-            procs = procs.filter(p => (p.connections ?? 0) > 0);
-
-        if (root.searchText.length > 0) {
-            const search = root.searchText.toLowerCase();
-            procs = procs.filter(p => {
-                const cmd = (p.command || "").toLowerCase();
-                const app = (p.appName || "").toLowerCase();
-                const fullCmd = (p.fullCommand || "").toLowerCase();
-                const pid = p.pid.toString();
-                return cmd.includes(search) || app.includes(search) || fullCmd.includes(search) || pid.includes(search);
-            });
-        }
-
-        procs.sort(DgopService.processComparator());
-
-        return procs;
+    function requestFilteredProcesses() {
+        if (!root.active)
+            return;
+        const generation = ++root._queryGeneration;
+        DgopService.queryProcesses(root.processQueryOptions(), response => {
+            if (generation !== root._queryGeneration || !root.active || root.scrolling)
+                return;
+            if (!response)
+                return;
+            if (!response.hasSample) {
+                root.hasAppliedSample = false;
+                return;
+            }
+            root.filteredProcesses = response.processes;
+            root.processTotal = response.total;
+            root.hasAppliedSample = true;
+            if (!root.shouldUpdate) {
+                root.refreshValues();
+                return;
+            }
+            root.updateProcesses();
+            if (root.forceRefreshCount > 0)
+                root.forceRefreshCount--;
+        });
     }
 
     function flushPending() {
@@ -169,16 +185,11 @@ Rectangle {
         root._flushing = true;
         DgopService.flushHeldProcessUpdates();
         root._flushing = false;
-        if (!DgopService.allProcesses || DgopService.allProcesses.length === 0)
-            return;
-        root.filteredProcesses = root.computeFilteredProcesses();
-        if (!root.shouldUpdate) {
-            root.refreshValues();
+        if (!DgopService.allProcesses || DgopService.allProcesses.length === 0) {
+            root.hasAppliedSample = false;
             return;
         }
-        root.updateProcesses();
-        if (root.forceRefreshCount > 0)
-            root.forceRefreshCount--;
+        root.requestFilteredProcesses();
     }
 
     onScrollingChanged: {
@@ -759,14 +770,14 @@ Rectangle {
                         anchors.centerIn: parent
                         text: I18n.tr("No matching processes", "empty state in process list")
                         color: Theme.onSurfaceVariant
-                        visible: processListView.count === 0 && !listSpinner.visible
+                        visible: processListView.count === 0 && root.hasAppliedSample
                     }
 
                     DSpinner {
                         id: listSpinner
                         anchors.centerIn: parent
                         size: Theme.iconSize
-                        visible: processListView.count === 0 && DgopService.allProcesses.length === 0
+                        visible: processListView.count === 0 && !root.hasAppliedSample
                     }
                 }
             }

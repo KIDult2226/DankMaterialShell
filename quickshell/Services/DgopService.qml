@@ -11,6 +11,7 @@ import "Drives.js" as Drives
 import "SysmonDevices.js" as SysmonDevices
 import "SysmonHistory.js" as SysmonHistory
 import "ProcessSort.js" as ProcessSort
+import "ProcessQuery.js" as ProcessQuery
 
 Singleton {
     id: root
@@ -507,6 +508,26 @@ Singleton {
             // A poll may have answered first with live stats; this identity-only list would blank them.
             if (availableGpus.length === 0)
                 parseData(response.result);
+        });
+    }
+
+    // Filtered, grouped, sorted page of the latest process sample, computed by the dgop backend.
+    function queryProcesses(query, callback) {
+        request("dgop.processList", ProcessQuery.params(query), response => {
+            if (!response || response.error || !response.result) {
+                if (response?.error)
+                    log.warn("dgop.processList failed:", response.error);
+                callback(null);
+                return;
+            }
+            const result = response.result;
+            callback({
+                "processes": ProcessQuery.rows(result.processes, gpuPciIds.length > 0),
+                "total": result.total ?? 0,
+                "hasMore": result.hasMore ?? false,
+                "hasSample": result.hasSample ?? false,
+                "revision": result.revision ?? 0
+            });
         });
     }
 
@@ -1163,8 +1184,7 @@ Singleton {
         if (!allProcesses || allProcesses.length === 0)
             return;
 
-        const sorted = allProcesses.slice().sort(processComparator());
-        processes = sorted.slice(0, processLimit);
+        processes = allProcesses.slice(0, processLimit);
     }
 
     Timer {

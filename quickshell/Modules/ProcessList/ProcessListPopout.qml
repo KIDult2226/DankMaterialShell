@@ -85,8 +85,6 @@ DPopout {
             clip: true
             focus: true
 
-            property Item seenItem: null
-
             // Some view styles focus their own item.
             function focusInitial() {
                 for (let item = Window.activeFocusItem; item; item = item.parent) {
@@ -108,24 +106,19 @@ DPopout {
                     item.blurSearch();
             }
 
-            // An item that has been on screen is replaced, so every open and retarget starts with fresh state.
-            function renewIfSeen() {
-                if (styleLoader.item !== seenItem)
-                    return;
-                styleLoader.active = false;
-                styleLoader.active = true;
-            }
-
-            function markSeen() {
-                if (processListPopout.shouldBeVisible)
-                    seenItem = styleLoader.item;
+            // Reset the existing view instead of tearing the loader down and rebuilding its subtree.
+            function resetView() {
+                processContextMenu.dismiss();
+                blurSearch();
+                const item = styleLoader.item;
+                if (item && typeof item.resetForOpen === "function")
+                    item.resetForOpen();
             }
 
             function retarget() {
                 if (!processListPopout.shouldBeVisible)
                     return;
-                renewIfSeen();
-                markSeen();
+                resetView();
             }
 
             Component.onCompleted: {
@@ -136,16 +129,15 @@ DPopout {
             Connections {
                 target: processListPopout
                 function onOpened() {
-                    Qt.callLater(processListContent.markSeen);
                     Qt.callLater(processListContent.focusOverview);
                 }
                 // Deferred: a click on the open row configures first and only then closes.
                 function onConfigured() {
                     Qt.callLater(processListContent.retarget);
                 }
-                // Before the contents turn active, so a reused item never requests data.
+                // An attached popout keeps its content between opens, so clear what the last open left behind.
                 function onPresenting() {
-                    processListContent.renewIfSeen();
+                    processListContent.resetView();
                 }
                 function onShouldBeVisibleChanged() {
                     if (!processListPopout.shouldBeVisible)
@@ -278,6 +270,15 @@ DPopout {
                         if (searchField.composing)
                             Qt.inputMethod.reset();
                         searchField.setFocus(false);
+                    }
+
+                    function resetForOpen() {
+                        if (searchField.composing)
+                            Qt.inputMethod.reset();
+                        if (searchField.text.length > 0)
+                            searchField.text = "";
+                        searchField.cursorPosition = 0;
+                        processesView.scrollToTop();
                     }
 
                     spacing: PopoutMetrics.contentGap

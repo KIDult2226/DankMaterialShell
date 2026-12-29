@@ -1,5 +1,6 @@
 import QtQuick
 import qs.Common
+import "../../DCommon/Widgets/ScrollConstants.js" as Scroll
 
 Item {
     id: root
@@ -10,6 +11,7 @@ Item {
     property bool pooled: false
     property bool dismissing: false
     property int dismissDirection: 1
+    property var dragSamples: []
     property real topRoundness: roundness(true)
     property real bottomRoundness: roundness(false)
     readonly property real offset: motion.value
@@ -68,12 +70,37 @@ Item {
         return slot(NotificationMetrics.swipePull, distance) * group.translation;
     }
 
-    function springTo(spring, target) {
+    function _clearDragSamples() {
+        dragSamples = [];
+    }
+
+    function _sampleDrag(value) {
+        const now = Date.now();
+        const samples = dragSamples.filter(sample => now - sample.time < Scroll.velocitySampleWindowMs);
+        samples.push({
+            "value": value,
+            "time": now
+        });
+        dragSamples = samples;
+    }
+
+    function _dragVelocity() {
+        const now = Date.now();
+        const samples = dragSamples.filter(sample => now - sample.time < Scroll.velocitySampleWindowMs);
+        if (samples.length < 2)
+            return 0;
+        const oldest = samples[0];
+        const newest = samples[samples.length - 1];
+        const span = newest.time - oldest.time;
+        return span > 0 ? (newest.value - oldest.value) / span * 1000 : 0;
+    }
+
+    function springTo(spring, target, velocity = 0) {
         if (pooled || dismissing)
             return;
         motion.stiffness = spring.stiffness;
         motion.damping = spring.damping;
-        motion.retarget(target);
+        motion.retargetWithVelocity(target, velocity);
     }
 
     function release(velocity = 0) {
@@ -86,8 +113,11 @@ Item {
             motion.snapTo(motion.value);
             dismissAnimation.to = dismissDirection * (width + bleed);
             dismissAnimation.start();
+            group.end(root);
+            return;
         }
         group.end(root);
+        springTo(NotificationMetrics.swipeSnapSpring, 0, velocity);
     }
 
     onMagnetTranslationChanged: {
@@ -158,12 +188,19 @@ Item {
         grabPermissions: PointerHandler.CanTakeOverFromItems | PointerHandler.CanTakeOverFromHandlersOfDifferentType
         onActiveChanged: {
             if (active) {
+                root._clearDragSamples();
+                root._sampleDrag(0);
                 root.group.begin(root);
                 return;
             }
-            root.release();
+            const velocity = root._dragVelocity();
+            root._clearDragSamples();
+            root.release(velocity);
         }
-        onTranslationChanged: root.group?.drag(root, translation.x)
+        onTranslationChanged: {
+            root._sampleDrag(translation.x);
+            root.group?.drag(root, translation.x);
+        }
     }
 
     NotificationSwipeWheel {
