@@ -37,6 +37,8 @@ Rectangle {
     }
     readonly property int processRevision: DgopService.processRevision
     onProcessRevisionChanged: scheduleApply()
+    readonly property int processQueryRevision: DgopService.processQueryRevision
+    onProcessQueryRevisionChanged: applyPiggybackedProcessList()
     onActiveChanged: {
         if (!active) {
             openGroups = ({});
@@ -192,7 +194,7 @@ Rectangle {
         });
     }
 
-    onProcessQueryRevisionChanged: {
+    function applyPiggybackedProcessList() {
         const result = DgopService.lastProcessList;
         if (!root.active || !result || !result.hasSample || result.queryToken !== root.queryToken || root.scrolling)
             return;

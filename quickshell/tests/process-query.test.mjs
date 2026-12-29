@@ -6,6 +6,7 @@ import { loadScript } from "./qml-script.mjs";
 
 const ProcessQuery = loadScript(new URL("../Services/ProcessQuery.js", import.meta.url));
 const dgopSource = readFileSync(new URL("../Services/DgopService.qml", import.meta.url), "utf8");
+const processesViewSource = readFileSync(new URL("../Modules/ProcessList/ProcessesView.qml", import.meta.url), "utf8");
 
 function extract(context, name) {
     const match = dgopSource.match(new RegExp("^    function " + name + "\\([^\\n]*\\) \\{\\n[\\s\\S]*?^    \\}", "m"));
@@ -25,6 +26,13 @@ function service(gpuPciIds) {
     extract(context, "queryProcesses");
     return { context, requests };
 }
+
+test("ProcessesView listens to DgopService revisions through local typed properties", () => {
+    assert.match(dgopSource, /property int processRevision: 0/);
+    assert.match(dgopSource, /property int processQueryRevision: 0/);
+    assert.match(processesViewSource, /readonly property int processRevision: DgopService\.processRevision\s*\n\s*onProcessRevisionChanged:/);
+    assert.match(processesViewSource, /readonly property int processQueryRevision: DgopService\.processQueryRevision\s*\n\s*onProcessQueryRevisionChanged:/);
+});
 
 test("process query params map UI state to the backend query", () => {
     const params = ProcessQuery.params({
