@@ -20,7 +20,13 @@ function service() {
         diskRateCursor: "",
         netRateCursor: "",
         gpuCursor: "",
-        _nextProcessSampleAt: 0
+        _nextProcessSampleAt: 0,
+        hasModule(module) {
+            return context.enabledModules.includes(module) || context.enabledModules.includes("all");
+        },
+        wantsUsage(module) {
+            return context.hasModule(module) || context.hasModule(module + "-usage");
+        }
     });
     const methods = ["isProcessModule", "buildMetaParams", "dgopSort", "isModuleAvailable"];
     const found = [];

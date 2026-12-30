@@ -161,7 +161,10 @@ test("a sample reply carrying processList applies its rows in the same pass", ()
             context.processRevision++;
         },
         hasModule(module) {
-            return context.refCount > 0 && context.enabledModules.includes(module);
+            return context.refCount > 0 && (context.enabledModules.includes(module) || context.enabledModules.includes("all"));
+        },
+        wantsUsage(module) {
+            return context.hasModule(module) || context.hasModule(module + "-usage");
         }
     });
     extract(context, "processListFromResult");
