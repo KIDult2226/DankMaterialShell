@@ -71,6 +71,7 @@ test("focusNiriOutputForScreen focuses only a different niri output", () => {
 test("launcher, popout and island triggers focus the clicked output before requesting keys", () => {
     assert.match(functionBody(launcherHost, "_openCommon"), /KeyboardFocus\.focusNiriOutputForScreen\(targetScreen\);/);
     assert.match(functionBody(popoutHost, "open"), /KeyboardFocus\.focusNiriOutputForScreen\(screen\);/);
-    assert.match(functionBody(launcherIsland, "_openIsland"), /KeyboardFocus\.focusNiriOutputForScreen\(screen\);/);
+    assert.match(launcherIsland, /openHost:[\s\S]*?KeyboardFocus\.focusNiriOutputForScreen\(screen\);/);
+    assert.match(launcherIsland, /toggleHost:[\s\S]*?KeyboardFocus\.focusNiriOutputForScreen\(screen\);/);
     assert.match(functionBody(popoutService, "_routeSharedLauncher"), /KeyboardFocus\.focusNiriOutputForScreen\(shared\.screen\);/);
 });
