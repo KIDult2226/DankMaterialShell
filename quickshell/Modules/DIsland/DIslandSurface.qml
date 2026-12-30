@@ -204,6 +204,23 @@ Item {
         openWindow.restart();
     }
 
+    function screenshotCommand(mode) {
+        switch (mode) {
+        case "full":
+            return ["mark-shot", "-m", "--fullscreen"];
+        case "window":
+            return ["mark-shot", "-w", "-t", "c"];
+        case "all":
+            return ["mark-shot", "--all-outputs", "--fullscreen"];
+        case "scroll":
+            return ["mark-shot", "--scroll"];
+        case "draw":
+        case "region":
+        default:
+            return ["mark-shot"];
+        }
+    }
+
     DeferredAction {
         id: openWindow
 
@@ -226,7 +243,7 @@ Item {
                 if (root.requestedScreenshotMode) {
                     const mode = root.requestedScreenshotMode;
                     root.requestedScreenshotMode = "";
-                    Quickshell.execDetached([Proc.dmsBin, "screenshot", mode]);
+                    Quickshell.execDetached(root.screenshotCommand(mode));
                 }
                 break;
             }
