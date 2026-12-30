@@ -33,7 +33,7 @@ Variants {
         // the covering wallpaper layer on every damaged frame. Map once while
         // loading so the backdrop is ready before the first overview.
         // Read the reactive property directly so the binding updates when overview toggles.
-        visible: !root.surfaceBounce && (!root.contentReady || CompositorService.inOverview)
+        visible: root.enabled && !root.surfaceBounce && (!root.contentReady || CompositorService.inOverview)
 
         mask: Region {
             item: Item {}
@@ -54,6 +54,7 @@ Variants {
                 return "file://" + path.split('/').map(s => encodeURIComponent(s)).join('/');
             }
 
+            readonly property bool enabled: SettingsData.blurredWallpaperLayer && CompositorService.isNiri
             property string source: SessionData.getMonitorWallpaperImage(modelData.name) || ""
             readonly property bool isColorSource: source.startsWith("#")
             readonly property string displaySource: {
@@ -107,19 +108,43 @@ Variants {
             readonly property int textureWidth: Math.min(modelData.width, maxTextureSize)
             readonly property int textureHeight: Math.min(modelData.height, maxTextureSize)
 
-            Component.onCompleted: {
-                _initialized = true;
+            function activate() {
+                if (!enabled || liveActive || frozenValid)
+                    return;
+                loadFailed = false;
+                _freezeWaitFrames = 0;
                 if (!displaySource) {
                     contentReady = true;
                     return;
                 }
+                contentReady = false;
                 liveActive = true;
+            }
+
+            Component.onCompleted: {
+                _initialized = true;
+                activate();
+            }
+
+            onEnabledChanged: {
+                if (!enabled) {
+                    liveActive = false;
+                    frozenValid = false;
+                    _frozenSource = "";
+                    contentReady = false;
+                    _freezeWaitFrames = 0;
+                    loadFailed = false;
+                    return;
+                }
+                activate();
             }
 
             onDisplaySourceChanged: {
                 invalidate();
                 loadFailed = false;
                 _freezeWaitFrames = 0;
+                if (!enabled)
+                    return;
                 if (!displaySource) {
                     liveActive = false;
                     frozenValid = false;
@@ -277,7 +302,7 @@ Variants {
             Loader {
                 id: backdropLoader
                 anchors.fill: parent
-                active: root.showsBackdrop
+                active: root.enabled && root.showsBackdrop
                 asynchronous: true
 
                 sourceComponent: DBackdrop {

@@ -63,11 +63,10 @@ ShellRoot {
             WallpaperBackground {}
             LockPlacementPreparer {}
 
-            Loader {
-                active: SettingsData.blurredWallpaperLayer && CompositorService.isNiri
-                asynchronous: false
-                sourceComponent: BlurredWallpaperBackground {}
-            }
+            // Instantiate directly rather than through a startup Loader.active
+            // transition: the backdrop must exist before the first overview even
+            // when the blur setting and compositor detection settle at different times.
+            BlurredWallpaperBackground {}
         }
     }
 
