@@ -41,8 +41,11 @@ if [ -z "$dank_content" ] || [ "$cur_override" != "$dank_content" ]; then
   exit 0
 fi
 
-# DMS's gtk-3.0/gtk.css import shadows theme colours and stays cached in
-# running GTK/Chromium processes; remove it so the fresh theme copy is used.
+# GTK3 loads gtk-3.0/gtk.css only once per process, so a Chromium that
+# started while DMS still injected the import keeps the old palette at user
+# provider priority even after the file is gone. Drop the import for future
+# processes; inline the current palette in the theme copy below so already
+# running ones stop resolving the stale @define-color values.
 gtk3_css="$home/.config/gtk-3.0/gtk.css"
 if [ -f "$gtk3_css" ] && grep -q 'dank-colors.css' "$gtk3_css" 2>/dev/null; then
   rm -f "$gtk3_css"
@@ -55,6 +58,38 @@ name="adw-gtk3-dms-$(date +%s%N)-$([ "$mode" = light ] && echo light || echo dar
 dst="$home/.local/share/themes/$name"
 rm -rf "$dst"
 cp -a "$base_dir" "$dst"
+
+# Inline @define-color references from the DMS override as literal colours.
+# User-level gtk.css at priority USER outranks the theme provider, so a stale
+# palette cached at Chromium startup otherwise wins over the new theme copy.
+declare -A colors=()
+while IFS= read -r line; do
+  if [[ $line =~ ^@define-color[[:space:]]+([A-Za-z0-9_]+)[[:space:]]+([^;]+)\; ]]; then
+    colors[${BASH_REMATCH[1]}]="${BASH_REMATCH[2]// /}"
+  fi
+done <"$dank"
+for _ in $(seq 1 8); do
+  for key in "${!colors[@]}"; do
+    val="${colors[$key]}"
+    if [[ $val == @* && -n "${colors[${val#@}]:-}" ]]; then
+      colors[$key]="${colors[${val#@}]}"
+    fi
+  done
+done
+sed_expr=$(mktemp)
+for key in $(printf '%s\n' "${!colors[@]}" | awk '{print length, $0}' | sort -rn | cut -d' ' -f2-); do
+  val="${colors[$key]}"
+  [[ $val =~ ^#[0-9A-Fa-f]{6}$ ]] || continue
+  printf 's|@%s\\b|%s|g\n' "$key" "$val" >>"$sed_expr"
+done
+for css in gtk.css gtk-dark.css; do
+  if [ -f "$dst/gtk-3.0/$css" ]; then
+    sed -i -f "$sed_expr" "$dst/gtk-3.0/$css"
+  fi
+done
+rm -f "$sed_expr"
+unset colors
+
 # Preserve DMS's GTK role separation (PR #4739): headerbar_bg_color is
 # surface_container_highest for the Chromium frame/tab strip, while
 # window_bg_color is surface_container for the active tab/toolbar. This keeps
