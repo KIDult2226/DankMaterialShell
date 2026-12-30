@@ -1436,7 +1436,7 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
         _restoreIdleInhibit();
     }
 
-    Component.onCompleted: _initSessionService()
+    Component.onCompleted: Qt.callLater(_initSessionService)
 
     function enableIdleInhibit(durationMinutes) {
         SessionData.setIdleInhibited(true, durationMinutes);
