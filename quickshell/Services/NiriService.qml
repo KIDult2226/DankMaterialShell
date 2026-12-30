@@ -1857,10 +1857,6 @@ window-rule {
         return Math.round(nits * 100) / 100;
     }
 
-    function kdlString(value) {
-        return JSON.stringify(String(value));
-    }
-
     function buildOutputsConfig(outputsData, niriSettings) {
         const data = outputsData || outputs;
         if (!data || Object.keys(data).length === 0)
