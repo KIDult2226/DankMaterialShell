@@ -43,41 +43,132 @@ while [ "$#" -gt 0 ]; do
 done
 
 # Defaults mirror the gestures that shipped with the tablet patchset.
-# Only the master switch and the OSD toggle remain configurable; the action
-# bindings are fixed by the compositor policy and emitted below.
+# Core multi-finger / edge actions are fixed by the compositor policy; the
+# master switch, OSD toggle, 4 diagonal corner shortcuts, and fullscreen
+# passthrough exemption whitelist remain configurable.
 enabled=true
 osdEnabled=true
+cornerTopLeft=""
+cornerTopRight=""
+cornerBottomLeft=""
+cornerBottomRight=""
+exemptApps=""
 
 load_settings() {
     [ -r "$config" ] || return 0
     while IFS='=' read -r key value; do
-        case "$key:$value" in
-        enabled:true | enabled:false | osdEnabled:true | osdEnabled:false)
-            case $key in
-            enabled) enabled=$value ;;
-            osdEnabled) osdEnabled=$value ;;
-            esac
+        case $key in
+        enabled)
+            case $value in true | false) enabled=$value ;; esac
+            ;;
+        osdEnabled)
+            case $value in true | false) osdEnabled=$value ;; esac
+            ;;
+        cornerTopLeft) cornerTopLeft=$value ;;
+        cornerTopRight) cornerTopRight=$value ;;
+        cornerBottomLeft) cornerBottomLeft=$value ;;
+        cornerBottomRight) cornerBottomRight=$value ;;
+        exemptApp)
+            [ -n "$value" ] && exemptApps="${exemptApps}${exemptApps:+
+}${value}"
             ;;
         esac
     done <<EOF
 $(
         awk '
-            {
-                line = $0
-                sub(/^[ \t]+/, "", line)
-                if (line !~ /^"[A-Za-z0-9_]+"[ \t]*:/)
-                    next
-                key = line
-                sub(/^"/, "", key)
-                sub(/".*/, "", key)
-                rest = line
-                sub(/^"[A-Za-z0-9_]+"[ \t]*:[ \t]*/, "", rest)
-                sub(/[ \t]*,[ \t]*$/, "", rest)
-                if (rest ~ /^".*"$/) {
-                    sub(/^"/, "", rest)
-                    sub(/"$/, "", rest)
+            function skip_ws() {
+                while (pos <= len && substr(buf, pos, 1) ~ /[ \t\r\n]/) pos++
+            }
+            function read_string(    s, ch, esc) {
+                if (substr(buf, pos, 1) != "\"") return ""
+                pos++
+                s = ""
+                while (pos <= len) {
+                    ch = substr(buf, pos, 1)
+                    pos++
+                    if (ch == "\\") {
+                        esc = substr(buf, pos, 1)
+                        pos++
+                        if (esc == "\"" || esc == "\\" || esc == "/") s = s esc
+                        else if (esc == "n") s = s "\n"
+                        else if (esc == "r") s = s "\r"
+                        else if (esc == "t") s = s "\t"
+                        else s = s esc
+                    } else if (ch == "\"") {
+                        return s
+                    } else {
+                        s = s ch
+                    }
                 }
-                print key "=" rest
+                return s
+            }
+            function read_token(    s, ch) {
+                s = ""
+                while (pos <= len) {
+                    ch = substr(buf, pos, 1)
+                    if (ch ~ /[ \t\r\n,}\]]/) break
+                    s = s ch
+                    pos++
+                }
+                return s
+            }
+            {
+                buf = buf (NR == 1 ? "" : "\n") $0
+            }
+            END {
+                len = length(buf)
+                pos = 1
+                skip_ws()
+                if (substr(buf, pos, 1) != "{") exit 0
+                pos++
+                while (pos <= len) {
+                    skip_ws()
+                    ch = substr(buf, pos, 1)
+                    if (ch == "}") break
+                    if (ch == "," || ch != "\"") { pos++; continue }
+                    key = read_string()
+                    skip_ws()
+                    if (substr(buf, pos, 1) != ":") continue
+                    pos++
+                    skip_ws()
+                    vch = substr(buf, pos, 1)
+                    if (vch == "[") {
+                        pos++
+                        while (pos <= len) {
+                            skip_ws()
+                            ach = substr(buf, pos, 1)
+                            if (ach == "]") { pos++; break }
+                            if (ach == ",") { pos++; continue }
+                            if (ach == "\"") {
+                                item = read_string()
+                                if (key == "fullscreenExemptApps" && item != "") {
+                                    gsub(/[\r\n]/, "", item)
+                                    print "exemptApp=" item
+                                }
+                            } else {
+                                tok = read_token()
+                                if (tok == "") pos++
+                            }
+                        }
+                    } else if (vch == "{") {
+                        depth = 1
+                        pos++
+                        while (pos <= len && depth > 0) {
+                            och = substr(buf, pos, 1)
+                            pos++
+                            if (och == "\"") { pos--; read_string() }
+                            else if (och == "{") depth++
+                            else if (och == "}") depth--
+                        }
+                    } else if (vch == "\"") {
+                        val = read_string()
+                        gsub(/[\r\n]/, "", val)
+                        if (key != "") print key "=" val
+                    } else {
+                        val = read_token()
+                        if (key != "" && val != "") print key "=" val
+                    }
+                }
             }
         ' "$config"
     )
@@ -153,10 +244,51 @@ action_line() {
     printf ' }\n'
 }
 
+corner_body() {
+    case $1 in
+    mark-shot)
+        printf 'spawn "mark-shot";'
+        ;;
+    mark-shot-fullscreen)
+        printf 'spawn "mark-shot" "-m" "--fullscreen";'
+        ;;
+    transfer-shelf)
+        printf 'spawn "dms" "ipc" "call" "transferShelf" "toggle";'
+        ;;
+    virtual-keyboard)
+        printf 'spawn "dms" "ipc" "call" "virtualKeyboard" "toggle";'
+        ;;
+    clipboard)
+        printf 'spawn "dms" "ipc" "call" "clipboard" "toggle";'
+        ;;
+    notification-center)
+        printf 'spawn "dms" "ipc" "call" "notification-center" "toggle";'
+        ;;
+    control-center)
+        printf 'spawn "dms" "ipc" "call" "control-center" "toggle";'
+        ;;
+    launcher)
+        printf 'spawn "dms" "ipc" "call" "spotlight" "toggle";'
+        ;;
+    toggle-overview | close-window | fullscreen-window | maximize-column)
+        action_body "$1"
+        ;;
+    *)
+        return 1
+        ;;
+    esac
+}
+
+corner_line() {
+    [ -n "$2" ] || return 0
+    body=$(corner_body "$2") || return 0
+    printf '        %s { %s }\n' "$1" "$body"
+}
+
 build_gestures() {
-    # Touch gestures are fixed by the compositor policy. This file only carries
-    # the master enable state; all action bindings below are static fallbacks
-    # for older niri builds (new niri implements the fixed table natively).
+    # Core touch gestures are fixed by the compositor policy. This file carries
+    # the master enable state, optional 4-corner diagonal shortcuts, and the
+    # fullscreen multi-finger passthrough exemption whitelist.
     if [ "$enabled" != true ]; then
         printf 'gestures {\n'
         printf '    touchscreen-swipe {\n'
@@ -167,18 +299,49 @@ build_gestures() {
     fi
     printf 'gestures {\n'
     printf '    show-touch-points "gestures"\n'
+    if [ -n "$exemptApps" ]; then
+        printf '%s\n' "$exemptApps" | while IFS= read -r app_id; do
+            [ -n "$app_id" ] || continue
+            printf '    fullscreen-passthrough-exempt-app "%s"\n' "$(kdl_quote "$app_id")"
+        done
+    fi
     printf '    touchscreen-swipe {\n'
     printf '        fingers 3\n'
     action_line '        ' tap maximize-column
     action_line '        ' tap-more maximize-column
     action_line '        ' swipe-more-up fullscreen-window
     action_line '        ' swipe-more-down close-window
+    printf '        hold {\n'
+    action_line '            ' left move-column-left
+    action_line '            ' right move-column-right
+    action_line '            ' up move-window-to-workspace-up
+    action_line '            ' down move-window-to-workspace-down
+    printf '        }\n'
     printf '    }\n'
     printf '    touchscreen-edge-swipe {\n'
     printf '        continuous-overview true\n'
     action_line '        ' left focus-column-left
     action_line '        ' right focus-column-right
     printf '    }\n'
+    if [ -n "$cornerTopLeft$cornerTopRight$cornerBottomLeft$cornerBottomRight" ]; then
+        corner_block=""
+        for pair in \
+            "top-left:$cornerTopLeft" \
+            "top-right:$cornerTopRight" \
+            "bottom-left:$cornerBottomLeft" \
+            "bottom-right:$cornerBottomRight"; do
+            ckey=${pair%%:*}
+            cval=${pair#*:}
+            cline=$(corner_line "$ckey" "$cval") || continue
+            [ -n "$cline" ] && corner_block="${corner_block}${cline}
+"
+        done
+        if [ -n "$corner_block" ]; then
+            printf '    touchscreen-corner-swipe {\n'
+            printf '%s' "$corner_block"
+            printf '    }\n'
+        fi
+    fi
     printf '}\n'
 }
 

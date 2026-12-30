@@ -60,6 +60,8 @@ Item {
     function summaryFor(target) {
         SettingsData.dockConfigs;
         SettingsData.barConfigs;
+        if (!target.enabled && target.position === SettingsData.Position.Bottom)
+            return "已折叠为小白条（长按呼出 Dock）" + " • " + displaySummaryFor(target);
         const blockedBy = target.enabled ? SettingsData.dockAssignmentConflict(target.id, target.screenPreferences, target.position) : "";
         if (blockedBy)
             return I18n.tr("%1 holds this edge, so the dock stays hidden there", "dock settings status line, %1 is a bar or dock name").arg(blockedBy);

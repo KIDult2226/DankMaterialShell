@@ -63,7 +63,7 @@ Variants {
         readonly property bool mapHeldByFullscreen: !fullscreenMapReleased && WlrLayershell.layer === WlrLayer.Top && CompositorService.fullscreenCoversTopLayer(dock.targetScreen)
         onMapHeldByFullscreenChanged: if (!mapHeldByFullscreen)
             fullscreenMapReleased = true
-        visible: !mapHeldByFullscreen && !!resolvedConfig && (resolvedConfig.enabled || (resolvedConfig.openOnOverview && CompositorService.supportsNativeOverview))
+        visible: !mapHeldByFullscreen && !!resolvedConfig && (resolvedConfig.enabled || resolvedConfig.position === SettingsData.Position.Bottom || (resolvedConfig.openOnOverview && CompositorService.supportsNativeOverview))
         WlrLayershell.keyboardFocus: PopoutManager.screenshotActive ? WlrKeyboardFocus.None : (body.editMode || body.launcherOpen) ? WlrKeyboardFocus.Exclusive : body.interactionActive ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
 
         implicitWidth: body.surfaceImplicitWidth

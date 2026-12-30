@@ -73,6 +73,8 @@ Singleton {
     property bool touchpadEnabled: true
     property bool _touchpadStateInitialized: false
     signal touchpadToggled
+    signal edgeGestureHintReceived(string output, string zone, string hint)
+    signal dockRevealRequested(string output)
 
 signal windowPending(var data)
 
@@ -533,6 +535,12 @@ signal windowPending(var data)
         case 'EdgeGestureProgress':
             handleEdgeGestureProgress(event.EdgeGestureProgress);
             break;
+        case 'EdgeGestureHint':
+            handleEdgeGestureHint(event.EdgeGestureHint);
+            break;
+        case 'DockRevealRequested':
+            handleDockRevealRequested(event.DockRevealRequested);
+            break;
         case 'SsdZonePickerRequested':
             root.ssdZonePickerRequested(event.SsdZonePickerRequested || {});
             break;
@@ -839,6 +847,20 @@ signal windowPending(var data)
         edgeGestureZone = data.zone ?? "";
         edgeGestureOutput = data.output ?? "";
         edgeGestureUpdated();
+    }
+
+    function handleEdgeGestureHint(data) {
+        const output = data?.output ?? "";
+        const zone = data?.zone ?? "";
+        const hint = data?.hint ?? "";
+        edgeGestureHintReceived(output, zone, hint);
+        if (hint === "fullscreen-overview-confirm") {
+            GestureOsdService.show("再上滑一次进入概览", "swipe_up", output);
+        }
+    }
+
+    function handleDockRevealRequested(data) {
+        dockRevealRequested(data?.output ?? "");
     }
 
     // Bottom-edge hot zones owned by this shell. Coordinates are output-local

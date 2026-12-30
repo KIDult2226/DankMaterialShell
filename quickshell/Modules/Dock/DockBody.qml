@@ -99,14 +99,14 @@ FocusScope {
     function _finishLauncherClose() {
         _launcherClosing = false;
         _launcherSavedPrimary = 0;
-        if (autoHide || smartAutoHideActive) {
+        if (effectiveAutoHide || smartAutoHideActive) {
             revealSticky = true;
             revealHold.restart();
         }
     }
 
     function openLauncher(query, mode) {
-        if (!hasApps || !config?.enabled || usesConnectedFrameChrome || hiddenForFullscreen)
+        if (!hasApps || (!config?.enabled && !pillCollapsedMode) || usesConnectedFrameChrome || hiddenForFullscreen)
             return false;
         if (expansionOwner)
             closeExpansion();
@@ -280,7 +280,9 @@ FocusScope {
     readonly property bool isVertical: dock.config.position === SettingsData.Position.Left || dock.config.position === SettingsData.Position.Right
 
     readonly property bool smartAutoHideActive: dock.config.smartAutoHide && CompositorService.supportsSmartDock
+    readonly property bool pillCollapsedMode: !dock.config.enabled && dock.config.position === SettingsData.Position.Bottom
     property bool autoHide: dock.config.autoHide || smartAutoHideActive
+    readonly property bool effectiveAutoHide: dock.autoHide || dock.pillCollapsedMode
     property real backgroundTransparency: SettingsData.barTransparency(dock.config)
     property bool groupByApp: dock.config.groupByApp
     readonly property bool notch: SettingsData.dockUsesNotch(dock.screen, dock.config)
@@ -537,17 +539,49 @@ FocusScope {
     // region was the 1px sliver the retracted body leaves. The peek pill at the screen
     // edge is a real touch target that latches a reveal, and the latch expires a beat
     // after the last interaction so a launched app or a tap outside retracts the dock.
+    // Bottom dock cannot be completely removed: disabling it collapses it to a persistent pill.
+    property bool fullscreenHintVisible: false
+
+    Timer {
+        id: fullscreenHintTimer
+        interval: 2000
+        repeat: false
+        onTriggered: dock.fullscreenHintVisible = false
+    }
+
+    Connections {
+        target: NiriService
+        function onDockRevealRequested(output) {
+            if (output && output !== dock._dockScreenName)
+                return;
+            if (!dock.effectiveAutoHide || dock.fullscreenOnScreen)
+                return;
+            dock.holdTouchReveal();
+            dock.releaseTouchReveal(4000);
+        }
+        function onEdgeGestureHintReceived(output, zone, hint) {
+            if (output && output !== dock._dockScreenName)
+                return;
+            if (dock.config.position !== SettingsData.Position.Bottom)
+                return;
+            if (hint === "fullscreen-overview-confirm") {
+                dock.fullscreenHintVisible = true;
+                fullscreenHintTimer.restart();
+            }
+        }
+    }
+
     property bool touchReveal: false
 
     function holdTouchReveal() {
-        if (!autoHide)
+        if (!effectiveAutoHide)
             return;
         touchReveal = true;
         touchRevealHold.stop();
     }
 
     function releaseTouchReveal(graceMs) {
-        if (!autoHide)
+        if (!effectiveAutoHide)
             return;
         touchReveal = true;
         touchRevealHold.interval = graceMs > 0 ? graceMs : Timing.hold;
@@ -596,7 +630,9 @@ FocusScope {
 
     readonly property real peekThickness: 3
     readonly property real peekLength: 56
-    readonly property bool peekVisible: autoHide && !reveal && startupRevealDone && dock.config.enabled && !hiddenForFullscreen && dock.hasApps && !_modalRetractActive
+    readonly property bool isBottomDock: !isVertical && dock.config.position === SettingsData.Position.Bottom
+    // Fullscreen hides the pill completely; only a first upward swipe briefly reveals it via fullscreenHintVisible.
+    readonly property bool peekVisible: effectiveAutoHide && !reveal && startupRevealDone && !hiddenForFullscreen && !fullscreenOnScreen && dock.hasApps && !_modalRetractActive
     readonly property real peekX: isVertical ? (dock.config.position === SettingsData.Position.Right ? width - peekThickness - 2 : 2) : Math.round((width - peekLength) / 2)
     readonly property real peekY: isVertical ? Math.round((height - peekLength) / 2) : (dock.config.position === SettingsData.Position.Top ? 2 : height - peekThickness - 2)
     readonly property real peekWidth: isVertical ? peekThickness : peekLength
@@ -653,12 +689,15 @@ FocusScope {
         }
     }
 
-    // Tell niri where the peek strip is, so bottom-edge overview swipes start only outside it.
+    // Tell niri where the bottom pill is. Niri owns bottom-edge touch gestures
+    // (swipe up Overview, pill L/R single-step switch, pill long-press reveal,
+    // and two-finger bottom-edge virtual keyboard), clearing the zone when revealed
+    // or in fullscreen.
     function _syncPeekZone() {
         const screenName = dock.screen?.name ?? "";
         if (!screenName)
             return;
-        const active = dock.peekVisible && dock.config.position === SettingsData.Position.Bottom && dock.autoHide;
+        const active = dock.peekVisible && dock.config.position === SettingsData.Position.Bottom && dock.effectiveAutoHide;
         NiriService.setDockPeekZone(screenName, dock.peekX, dock.peekX + dock.peekWidth, active);
     }
 
@@ -666,6 +705,12 @@ FocusScope {
     onPeekXChanged: dock._syncPeekZone()
     onPeekWidthChanged: dock._syncPeekZone()
     onAutoHideChanged: dock._syncPeekZone()
+    onEffectiveAutoHideChanged: dock._syncPeekZone()
+    onFullscreenOnScreenChanged: {
+        if (!fullscreenOnScreen)
+            dock.fullscreenHintVisible = false;
+        dock._syncPeekZone();
+    }
 
 
     onOverviewRevealChanged: {
@@ -687,8 +732,11 @@ FocusScope {
         if (overviewReveal)
             return true;
 
-        if (hiddenForFullscreen || !dock.config.enabled)
+        if (hiddenForFullscreen)
             return false;
+
+        if (!dock.config.enabled)
+            return dock.pillCollapsedMode && dock.touchReveal;
 
         if (_launcherMorphActive || dockLauncherExpanded)
             return true;
@@ -916,7 +964,7 @@ FocusScope {
         readonly property real peekInputY: Math.max(0, dock.peekY - (dock.isVertical ? peekPadLong : peekPadShort))
         readonly property real peekInputW: Math.min(dock.width, dock.peekX + dock.peekWidth + (dock.isVertical ? peekPadShort : peekPadLong)) - peekInputX
         readonly property real peekInputH: Math.min(dock.height, dock.peekY + dock.peekHeight + (dock.isVertical ? peekPadLong : peekPadShort)) - peekInputY
-        readonly property bool unionWithPeek: dock.peekVisible && !expanded
+        readonly property bool unionWithPeek: dock.peekVisible && !expanded && !dock.isBottomDock
         x: unionWithPeek ? Math.min(bodyMaskX, peekInputX) : bodyMaskX
         y: unionWithPeek ? Math.min(bodyMaskY, peekInputY) : bodyMaskY
         width: unionWithPeek ? Math.max(bodyMaskX + bodyMaskWidth, peekInputX + peekInputW) - x : bodyMaskWidth
@@ -999,7 +1047,7 @@ FocusScope {
         height: dock.peekHeight
         radius: Math.min(width, height) / 2
         color: Theme.primary
-        opacity: dock.peekVisible || peekArea.pressed ? (peekArea.pressed ? 1 : 0.85) : 0
+        opacity: (dock.peekVisible || dock.fullscreenHintVisible || peekArea.pressed) ? (peekArea.pressed ? 1 : (dock.peekVisible ? 0.85 : 0.55)) : 0
         visible: opacity > 0 || peekArea.pressed
         z: 20
 
@@ -1015,6 +1063,9 @@ FocusScope {
             id: peekArea
 
             anchors.fill: parent
+            // Bottom dock touch gestures are owned directly by niri so there is no
+            // grab conflict with Overview swipe-up, pill L/R switching, or long-press reveal.
+            enabled: !dock.isBottomDock
             // A thumb is much wider than the 3px strip: widen the hit area as far as the
             // input mask goes so the one touch target of a hidden dock is actually usable.
             anchors.margins: -Theme.spacingM

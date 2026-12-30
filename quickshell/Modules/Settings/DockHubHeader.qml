@@ -81,6 +81,12 @@ Column {
                     onDeleteRequested: root.removeDock(modelData.id)
                 }
             }
+
+            SettingsNoteRow {
+                width: parent.width
+                paintBackground: false
+                text: "底部 Dock 关闭后不会彻底消失，而是折叠为底边小白条：长按小白条呼出 Dock，左右滑动切换窗口，上滑呼出概览（全屏时小白条隐藏，需连续上滑两次）。"
+            }
         }
     }
 

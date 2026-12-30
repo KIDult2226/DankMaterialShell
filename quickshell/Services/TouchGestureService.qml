@@ -37,6 +37,24 @@ Singleton {
         })
     readonly property var actionNames: Object.keys(actionLabels)
 
+    // Configurable 45-degree inward corner swipe actions (kept separate from fixed gestures).
+    readonly property var cornerActionLabels: ({
+            "": "无",
+            "mark-shot": "区域截屏 (mark-shot)",
+            "mark-shot-fullscreen": "全屏截屏 (mark-shot)",
+            "transfer-shelf": "中转站 (Transfer Shelf)",
+            "virtual-keyboard": "虚拟键盘",
+            "clipboard": "剪贴板",
+            "notification-center": "通知中心",
+            "control-center": "控制中心",
+            "launcher": "应用启动器",
+            "toggle-overview": "切换概览",
+            "close-window": "关闭窗口",
+            "fullscreen-window": "全屏窗口",
+            "maximize-column": "最大化列"
+        })
+    readonly property var cornerActionNames: Object.keys(cornerActionLabels)
+
     property bool enabled: true
     property bool osdEnabled: true
     property bool autoRotate: false
@@ -61,6 +79,9 @@ Singleton {
     property string cornerTopRight: ""
     property string cornerBottomLeft: ""
     property string cornerBottomRight: ""
+    // App IDs exempted from fullscreen multi-finger passthrough (case-insensitive,
+    // optional `.desktop` suffix stripped).
+    property var fullscreenExemptApps: []
 
     // Live niri-rotate.service state, only queried when the settings page opens.
     property bool autoRotateActive: false
@@ -75,6 +96,31 @@ Singleton {
         if (text === "")
             return allowEmpty ? "" : fallback;
         return root.actionNames.includes(text) ? text : fallback;
+    }
+
+    function _validCornerAction(value) {
+        const text = value === undefined || value === null ? "" : String(value);
+        return root.cornerActionNames.includes(text) ? text : "";
+    }
+
+    function _normalizeAppId(appId) {
+        return String(appId ?? "").trim().replace(/\.desktop$/i, "").toLowerCase();
+    }
+
+    function _normalizeExemptList(list) {
+        if (!Array.isArray(list))
+            return [];
+        const seen = {};
+        const out = [];
+        for (let i = 0; i < list.length; i++) {
+            const raw = String(list[i] ?? "").trim().replace(/\.desktop$/i, "");
+            const key = raw.toLowerCase();
+            if (!key || seen[key])
+                continue;
+            seen[key] = true;
+            out.push(raw);
+        }
+        return out;
     }
 
     function _applyLoaded() {
@@ -96,10 +142,11 @@ Singleton {
         root.edgeTop = root._validAction(adapter.edgeTop, "", true);
         root.edgeBottom = root._validAction(adapter.edgeBottom, "", true);
         root.edgeBottomContinuous = adapter.edgeBottomContinuous !== false;
-        root.cornerTopLeft = root._validAction(adapter.cornerTopLeft, "", true);
-        root.cornerTopRight = root._validAction(adapter.cornerTopRight, "", true);
-        root.cornerBottomLeft = root._validAction(adapter.cornerBottomLeft, "", true);
-        root.cornerBottomRight = root._validAction(adapter.cornerBottomRight, "", true);
+        root.cornerTopLeft = root._validCornerAction(adapter.cornerTopLeft);
+        root.cornerTopRight = root._validCornerAction(adapter.cornerTopRight);
+        root.cornerBottomLeft = root._validCornerAction(adapter.cornerBottomLeft);
+        root.cornerBottomRight = root._validCornerAction(adapter.cornerBottomRight);
+        root.fullscreenExemptApps = root._normalizeExemptList(adapter.fullscreenExemptApps);
         if (!root.autoRotateKnown)
             root.autoRotateActive = root.autoRotate;
     }
@@ -127,6 +174,7 @@ Singleton {
         adapter.cornerTopRight = root.cornerTopRight;
         adapter.cornerBottomLeft = root.cornerBottomLeft;
         adapter.cornerBottomRight = root.cornerBottomRight;
+        adapter.fullscreenExemptApps = root.fullscreenExemptApps.slice();
         fileView.writeAdapter();
     }
 
@@ -174,6 +222,39 @@ Singleton {
         if (root[key] === value)
             return;
         root[key] = value;
+        root._persist();
+        root.scheduleApply();
+    }
+
+    function setCornerAction(key, action) {
+        const allowed = ["cornerTopLeft", "cornerTopRight", "cornerBottomLeft", "cornerBottomRight"];
+        if (!allowed.includes(key))
+            return;
+        const value = root._validCornerAction(action);
+        if (root[key] === value)
+            return;
+        root[key] = value;
+        root._persist();
+        root.scheduleApply();
+    }
+
+    function isFullscreenExempt(appId) {
+        const key = root._normalizeAppId(appId);
+        if (!key)
+            return false;
+        return root.fullscreenExemptApps.some(item => root._normalizeAppId(item) === key);
+    }
+
+    function setFullscreenExempt(appId, exempt) {
+        const cleaned = String(appId ?? "").trim().replace(/\.desktop$/i, "");
+        const key = cleaned.toLowerCase();
+        if (!key)
+            return;
+        const filtered = root.fullscreenExemptApps.filter(item => root._normalizeAppId(item) !== key);
+        const next = exempt ? filtered.concat([cleaned]) : filtered;
+        if (JSON.stringify(next) === JSON.stringify(root.fullscreenExemptApps))
+            return;
+        root.fullscreenExemptApps = next;
         root._persist();
         root.scheduleApply();
     }
@@ -246,6 +327,7 @@ Singleton {
             property string cornerTopRight: ""
             property string cornerBottomLeft: ""
             property string cornerBottomRight: ""
+            property var fullscreenExemptApps: []
         }
     }
 

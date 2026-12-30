@@ -67,8 +67,23 @@ test("pull progress is clamped so overshoot cannot translate past the dock", () 
 
 test("peek hot zone is registered only for an auto-hidden bottom dock", () => {
     const sync = functionBody(dockBody, "_syncPeekZone");
-    assert.match(sync, /dock\.peekVisible && dock\.config\.position === SettingsData\.Position\.Bottom && dock\.autoHide/);
+    assert.match(sync, /dock\.peekVisible && dock\.config\.position === SettingsData\.Position\.Bottom && dock\.effectiveAutoHide/);
     assert.match(sync, /NiriService\.setDockPeekZone\(screenName, dock\.peekX, dock\.peekX \+ dock\.peekWidth, active\)/);
+});
+
+test("bottom dock collapses to pill, hides pill in fullscreen, and hands touch to niri", () => {
+    const dockQml = readFileSync(new URL("../Modules/Dock/Dock.qml", import.meta.url), "utf8");
+    assert.match(dockQml, /resolvedConfig\.position === SettingsData\.Position\.Bottom/);
+    assert.match(dockBody, /readonly property bool pillCollapsedMode:/);
+    assert.match(dockBody, /readonly property bool peekVisible:[^\n]*!fullscreenOnScreen/);
+    assert.match(dockBody, /hint === "fullscreen-overview-confirm"[\s\S]*dock\.fullscreenHintVisible = true;/);
+    assert.match(dockBody, /function onDockRevealRequested\(/);
+    assert.match(dockBody, /readonly property bool unionWithPeek:[^\n]*!dock\.isBottomDock/);
+    assert.match(dockBody, /id: peekArea[\s\S]*enabled:\s*!dock\.isBottomDock/);
+    assert.match(niriService, /case 'EdgeGestureHint':/);
+    assert.match(niriService, /case 'DockRevealRequested':/);
+    assert.match(niriService, /signal edgeGestureHintReceived\(/);
+    assert.match(niriService, /signal dockRevealRequested\(/);
 });
 
 test("dock edge zones are one bottom zone per output and stay stable across updates", () => {
