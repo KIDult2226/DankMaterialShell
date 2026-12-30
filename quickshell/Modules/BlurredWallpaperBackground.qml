@@ -32,7 +32,8 @@ Variants {
         // keeping this full-screen surface mapped on the desktop only duplicates
         // the covering wallpaper layer on every damaged frame. Map once while
         // loading so the backdrop is ready before the first overview.
-        visible: !root.surfaceBounce && (!root.contentReady || CompositorService.overviewActiveOnScreen(modelData))
+        // Read the reactive property directly so the binding updates when overview toggles.
+        visible: !root.surfaceBounce && (!root.contentReady || CompositorService.inOverview)
 
         mask: Region {
             item: Item {}

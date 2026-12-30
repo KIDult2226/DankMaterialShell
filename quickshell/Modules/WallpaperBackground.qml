@@ -273,6 +273,8 @@ Variants {
             property int _freezeWaitFrames: 0
             property size _frozenTextureSize: Qt.size(Math.max(1, root.textureWidth), Math.max(1, root.textureHeight))
             readonly property bool overviewBlurActive: SettingsData.blurWallpaperOnOverview && CompositorService.overviewActiveOnScreen(modelData) && (currentSource !== "" || showsBackdrop)
+            // Direct property read: the overview transition must invalidate this binding.
+            readonly property bool overviewBlurActive: SettingsData.blurWallpaperOnOverview && CompositorService.inOverview && CompositorService.overviewActiveOnScreen(modelData) && (currentSource !== "" || showsBackdrop)
             readonly property var backingWindow: Window.window
             readonly property bool showsBackdrop: !source || isColorSource || currentWallpaper.status === Image.Error
 
