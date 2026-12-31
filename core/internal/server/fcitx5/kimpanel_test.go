@@ -11,7 +11,7 @@ func openTestPanel(t *testing.T) *kimPanel {
 	t.Helper()
 	p := &kimPanel{}
 	vkMu.Lock()
-	activeKim, vkState = p, VKState{Active: true}
+	activeKim, vkState = p, VKState{Active: true, Visible: true}
 	vkMu.Unlock()
 	t.Cleanup(func() {
 		vkMu.Lock()
@@ -60,8 +60,15 @@ func TestKimPreeditAndVisibility(t *testing.T) {
 		t.Fatalf("table should outlive preedit: %+v", s)
 	}
 	p.receive("ShowLookupTable", false)
-	if s := VKSnapshot(); s.Visible || s.HasNext || len(s.Candidates) != 0 {
-		t.Fatalf("candidates left after focus loss: %+v", s)
+	if s := VKSnapshot(); !s.Visible || s.HasNext || len(s.Candidates) != 0 {
+		t.Fatalf("candidate updates hid the keyboard or left candidates: %+v", s)
+	}
+	if err := (&vkPanel{}).HideVirtualKeyboard(); err != nil {
+		t.Fatal(err)
+	}
+	p.receive("UpdatePreeditText", "x", "")
+	if s := VKSnapshot(); s.Visible || s.Preedit != "x" {
+		t.Fatalf("candidate updates overrode explicit hide: %+v", s)
 	}
 }
 

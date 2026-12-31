@@ -25,7 +25,8 @@ const (
 
 // VKState is what the shell renders above the on-screen keyboard.
 type VKState struct {
-	Active     bool     `json:"active"`
+	Active bool `json:"active"`
+	// Visible is fcitx's virtual-keyboard show/hide request, not candidate presence.
 	Visible    bool     `json:"visible"`
 	Preedit    string   `json:"preedit"`
 	Caret      int32    `json:"caret"`

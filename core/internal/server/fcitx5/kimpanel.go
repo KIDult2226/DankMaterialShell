@@ -78,7 +78,6 @@ func (p *kimPanel) signal(sig *dbus.Signal) {
 	default:
 		return
 	}
-	vkState.Visible = vkState.Preedit != "" || len(vkState.Candidates) != 0
 	publishVK()
 }
 
@@ -103,7 +102,6 @@ func (p *kimPanel) SetLookupTable(labels, texts, _ []string, prev, next bool, cu
 	defer vkMu.Unlock()
 	if activeKim == p {
 		p.setTable(labels, texts, prev, next, cursor)
-		vkState.Visible = vkState.Preedit != "" || len(vkState.Candidates) != 0
 		publishVK()
 	}
 	return nil
