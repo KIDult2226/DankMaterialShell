@@ -200,6 +200,7 @@ FocusScope {
             closeExpansion();
         if (!config?.enabled && launcherOpen)
             closeLauncher();
+        dock._resetDockPillGesture();
         dock._syncPeekZone();
     }
     AxisContext {
@@ -554,10 +555,14 @@ FocusScope {
         function onDockRevealRequested(output) {
             if (output && output !== dock._dockScreenName)
                 return;
+            dock._resetDockPillGesture();
             if (!dock.effectiveAutoHide || dock.fullscreenOnScreen)
                 return;
             dock.holdTouchReveal();
             dock.releaseTouchReveal(4000);
+        }
+        function onDockPillGesture(output, kind, phase, progress) {
+            dock._handleDockPillGesture(output, kind, phase, progress);
         }
         function onEdgeGestureHintReceived(output, zone, hint) {
             if (output && output !== dock._dockScreenName)
@@ -628,8 +633,16 @@ FocusScope {
     // so a root-level hover would report true anywhere and the dock would never hide.
     readonly property bool pointerHovered: dockMouseArea.pointerHovered
 
-    readonly property real peekThickness: 3
-    readonly property real peekLength: 56
+    function _clampPillValue(value, fallback, minimum, maximum) {
+        const number = Number(value);
+        return Number.isFinite(number) ? Math.max(minimum, Math.min(maximum, number)) : fallback;
+    }
+
+    readonly property real pillWidthValue: dock._clampPillValue(dock.config?.pillWidth, 56, 24, 120)
+    readonly property real pillHeightValue: dock._clampPillValue(dock.config?.pillHeight, 3, 2, 24)
+    readonly property real pillReserveSpaceValue: dock._clampPillValue(dock.config?.pillReserveSpace, 8, 0, 128)
+    readonly property real peekThickness: dock.pillHeightValue
+    readonly property real peekLength: dock.pillWidthValue
     readonly property bool isBottomDock: !isVertical && dock.config.position === SettingsData.Position.Bottom
     // Fullscreen hides the pill completely; only a first upward swipe briefly reveals it via fullscreenHintVisible.
     readonly property bool peekVisible: effectiveAutoHide && !reveal && startupRevealDone && !hiddenForFullscreen && !fullscreenOnScreen && dock.hasApps && !_modalRetractActive
@@ -689,6 +702,92 @@ FocusScope {
         }
     }
 
+    property bool dockPillGestureActive: false
+    property string dockPillGestureKind: ""
+    property string dockPillGesturePhase: ""
+    property real dockPillGestureProgress: 0
+    property real pillHoldProgress: 0
+    property real pillUpProgress: 0
+    property real pillSideOffset: 0
+
+    function _resetDockPillGesture() {
+        dock.dockPillGestureActive = false;
+        dock.dockPillGestureKind = "";
+        dock.dockPillGesturePhase = "";
+        dock.dockPillGestureProgress = 0;
+        dock.pillHoldProgress = 0;
+        dock.pillUpProgress = 0;
+        dock.pillSideOffset = 0;
+    }
+
+    function _handleDockPillGesture(output, kind, phase, progress) {
+        if (!dock.isBottomDock || output !== dock._dockScreenName)
+            return;
+        if (!dock.peekVisible) {
+            dock._resetDockPillGesture();
+            return;
+        }
+        const raw = Number(progress);
+        const value = Number.isFinite(raw) ? Math.max(0, Math.min(1, raw)) : 0;
+        if (phase === "end" || phase === "cancel" || (phase !== "begin" && phase !== "update")) {
+            dock._resetDockPillGesture();
+            return;
+        }
+        if (kind !== "hold" && kind !== "up" && kind !== "left" && kind !== "right") {
+            dock._resetDockPillGesture();
+            return;
+        }
+        dock.dockPillGestureActive = true;
+        dock.dockPillGestureKind = kind;
+        dock.dockPillGesturePhase = phase;
+        dock.dockPillGestureProgress = value;
+        if (kind === "hold") {
+            dock.pillHoldProgress = value;
+            dock.pillUpProgress = 0;
+            dock.pillSideOffset = 0;
+        } else if (kind === "up") {
+            dock.pillHoldProgress = 0;
+            dock.pillSideOffset = 0;
+            dock.pillUpProgress = value;
+        } else {
+            dock.pillHoldProgress = 0;
+            dock.pillUpProgress = 0;
+            dock.pillSideOffset = value === 0 ? 0 : (kind === "left" ? -1 : 1) * value * 22;
+        }
+    }
+
+    Behavior on pillHoldProgress {
+        enabled: !Theme.reduceMotion
+        NumberAnimation {
+            duration: dock.dockPillGestureActive ? 70 : 220
+            easing.type: Easing.OutCubic
+        }
+    }
+
+    Behavior on pillUpProgress {
+        enabled: !Theme.reduceMotion
+        NumberAnimation {
+            duration: dock.dockPillGestureActive ? 40 : 180
+            easing.type: Easing.OutCubic
+        }
+    }
+
+    Behavior on pillSideOffset {
+        enabled: !Theme.reduceMotion
+        NumberAnimation {
+            duration: dock.dockPillGestureActive ? 45 : 260
+            easing.type: dock.dockPillGestureActive ? Easing.OutCubic : Easing.OutBack
+            easing.overshoot: 1.4
+        }
+    }
+
+    readonly property real pillHoldScale: Theme.reduceMotion ? 1 : 1 + 0.65 * dock.pillHoldProgress
+    readonly property real pillScaleX: Theme.reduceMotion ? 1 : dock.pillHoldScale * (1 + 0.55 * dock.pillUpProgress)
+    readonly property real pillScaleY: Theme.reduceMotion ? 1 : dock.pillHoldScale * (1 - 0.2 * dock.pillUpProgress)
+    readonly property real pillLift: Theme.reduceMotion ? 0 : 18 * dock.pillUpProgress
+    readonly property real pillGestureOpacity: Theme.reduceMotion ? 1 : Math.max(0, 1 - dock.pillUpProgress)
+    readonly property real pillSideTilt: Theme.reduceMotion ? 0 : Math.max(-14, Math.min(14, dock.pillSideOffset * 0.6))
+
     // Tell niri where the bottom pill is. Niri owns bottom-edge touch gestures
     // (swipe up Overview, pill L/R single-step switch, pill long-press reveal,
     // and two-finger bottom-edge virtual keyboard), clearing the zone when revealed
@@ -701,19 +800,33 @@ FocusScope {
         NiriService.setDockPeekZone(screenName, dock.peekX, dock.peekX + dock.peekWidth, active);
     }
 
-    onPeekVisibleChanged: dock._syncPeekZone()
+    onPeekVisibleChanged: {
+        dock._syncPeekZone();
+        if (!peekVisible)
+            dock._resetDockPillGesture();
+    }
     onPeekXChanged: dock._syncPeekZone()
+    onPeekYChanged: dock._syncPeekZone()
     onPeekWidthChanged: dock._syncPeekZone()
+    onPeekHeightChanged: dock._syncPeekZone()
+    onPeekLengthChanged: dock._syncPeekZone()
+    onPeekThicknessChanged: dock._syncPeekZone()
     onAutoHideChanged: dock._syncPeekZone()
-    onEffectiveAutoHideChanged: dock._syncPeekZone()
+    onEffectiveAutoHideChanged: {
+        dock._syncPeekZone();
+        dock._resetDockPillGesture();
+    }
     onFullscreenOnScreenChanged: {
         if (!fullscreenOnScreen)
             dock.fullscreenHintVisible = false;
+        dock._resetDockPillGesture();
         dock._syncPeekZone();
     }
 
 
     onOverviewRevealChanged: {
+        if (overviewReveal)
+            dock._resetDockPillGesture();
         _overviewSnapPending = overviewReveal && usesConnectedFrameChrome && !reveal && !_modalRetractActive
         if (overviewReveal && usesConnectedFrameChrome) {
             slideXSpring.snapTo(dockSlide.targetX);
@@ -772,6 +885,8 @@ FocusScope {
         dock._syncActivePopout();
     }
     onRevealChanged: {
+        if (reveal)
+            dock._resetDockPillGesture();
         if (!reveal)
             editMode = false;
         dockChromeSync.schedule();
@@ -827,8 +942,10 @@ FocusScope {
         dock._syncDockChromeState();
     }
 
-    readonly property real dockReserveZone: dockGeometry.reserveZone
-    readonly property bool shouldReserveDockSpace: dock.config.enabled && dockGeometry.shouldReserveSpace
+    readonly property bool pillReserveActive: dock.isBottomDock && dock.effectiveAutoHide && !dock.usesConnectedFrameChrome && !dock.frameDockExclusionActive && dock.pillReserveSpaceValue > 0
+    readonly property real pillReserveThickness: Theme.px(dock.pillReserveSpaceValue, dock._dpr)
+    readonly property real dockReserveZone: dock.pillReserveActive ? dock.pillReserveThickness : dockGeometry.reserveZone
+    readonly property bool shouldReserveDockSpace: dock.pillReserveActive || (dock.config.enabled && !dock.effectiveAutoHide && dockGeometry.shouldReserveSpace)
 
     readonly property real surfaceExclusiveZone: {
         if (!dock.shouldReserveDockSpace)
@@ -1047,16 +1164,59 @@ FocusScope {
         height: dock.peekHeight
         radius: Math.min(width, height) / 2
         color: Theme.primary
-        opacity: (dock.peekVisible || dock.fullscreenHintVisible || peekArea.pressed) ? (peekArea.pressed ? 1 : (dock.peekVisible ? 0.85 : 0.55)) : 0
+        opacity: ((dock.peekVisible || dock.fullscreenHintVisible || peekArea.pressed) ? (peekArea.pressed ? 1 : (dock.peekVisible ? 0.85 : 0.55)) : 0) * dock.pillGestureOpacity
         visible: opacity > 0 || peekArea.pressed
         z: 20
 
+        transform: [
+            Translate {
+                x: dock.pillSideOffset
+                y: -dock.pillLift
+            },
+            Scale {
+                origin.x: peekPill.width / 2
+                origin.y: peekPill.height / 2
+                xScale: dock.pillScaleX
+                yScale: dock.pillScaleY
+            },
+            Rotation {
+                origin.x: peekPill.width / 2
+                origin.y: peekPill.height / 2
+                angle: dock.pillSideTilt
+            }
+        ]
+
         Behavior on opacity {
             NumberAnimation {
-                duration: Theme.expressiveDurations.expressiveFastEffects
+                duration: Theme.reduceMotion ? 0 : Theme.expressiveDurations.expressiveFastEffects
                 easing.type: Easing.BezierSpline
                 easing.bezierCurve: Theme.expressiveCurves.expressiveFastEffects
             }
+        }
+
+        Rectangle {
+            id: peekPillGlow
+
+            anchors.fill: parent
+            anchors.margins: -(4 + 8 * dock.pillHoldProgress)
+            radius: height / 2
+            color: Theme.withAlpha(Theme.primary, 0.35)
+            opacity: Math.min(1, dock.pillHoldProgress)
+            visible: opacity > 0
+            z: -1
+        }
+
+        Rectangle {
+            id: peekPillFill
+
+            anchors.verticalCenter: parent.verticalCenter
+            anchors.left: parent.left
+            width: parent.width * (0.25 + 0.75 * dock.pillHoldProgress)
+            height: parent.height
+            radius: height / 2
+            color: Theme.withAlpha(Theme.onPrimary, 0.55)
+            opacity: dock.pillHoldProgress
+            visible: opacity > 0
         }
 
         MouseArea {

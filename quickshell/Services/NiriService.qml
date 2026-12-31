@@ -75,6 +75,7 @@ Singleton {
     signal touchpadToggled
     signal edgeGestureHintReceived(string output, string zone, string hint)
     signal dockRevealRequested(string output)
+    signal dockPillGesture(string output, string kind, string phase, real progress)
 
 signal windowPending(var data)
 
@@ -546,6 +547,9 @@ signal windowPending(var data)
         case 'DockRevealRequested':
             handleDockRevealRequested(event.DockRevealRequested);
             break;
+        case 'DockPillGesture':
+            handleDockPillGesture(event.DockPillGesture);
+            break;
         case 'SsdZonePickerRequested':
             root.ssdZonePickerRequested(event.SsdZonePickerRequested || {});
             break;
@@ -868,6 +872,12 @@ signal windowPending(var data)
 
     function handleDockRevealRequested(data) {
         dockRevealRequested(data?.output ?? "");
+    }
+
+    function handleDockPillGesture(data) {
+        const raw = Number(data?.progress ?? 0);
+        const progress = Number.isFinite(raw) ? Math.max(0, Math.min(1, raw)) : 0;
+        dockPillGesture(data?.output ?? "", data?.kind ?? "", data?.phase ?? "update", progress);
     }
 
     // Bottom-edge hot zones owned by this shell. Coordinates are output-local

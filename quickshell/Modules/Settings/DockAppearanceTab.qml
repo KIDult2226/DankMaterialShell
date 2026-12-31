@@ -125,6 +125,61 @@ Item {
         SettingsDeferred {
             when: dock.hasConfig
 
+            SettingsCard {
+                width: parent.width
+                iconName: "horizontal_rule"
+                title: I18n.tr("Collapsed pill", "dock setting: collapsed pill size and reserved space")
+                settingKey: "dockCollapsedPill"
+                tags: ["dock", "pill", "collapsed", "width", "height", "reserve", "auto-hide", "disabled"]
+
+                SettingsSliderRow {
+                    settingKey: "dockPillWidth"
+                    tags: ["dock", "pill", "collapsed", "width", "length"]
+                    resetStore: dock
+                    resetKeys: ["pillWidth"]
+                    text: I18n.tr("Pill width", "dock collapsed pill length along the edge")
+                    value: dock.config?.pillWidth ?? SettingsData.dockConfigDefaults().pillWidth
+                    minimum: 24
+                    maximum: 120
+                    step: 1
+                    unit: "px"
+                    onSliderValueChanged: value => dock.setOption("pillWidth", value)
+                }
+
+                SettingsSliderRow {
+                    settingKey: "dockPillHeight"
+                    tags: ["dock", "pill", "collapsed", "height", "thickness"]
+                    resetStore: dock
+                    resetKeys: ["pillHeight"]
+                    text: I18n.tr("Pill thickness", "dock collapsed pill thickness")
+                    value: dock.config?.pillHeight ?? SettingsData.dockConfigDefaults().pillHeight
+                    minimum: 2
+                    maximum: 24
+                    step: 1
+                    unit: "px"
+                    onSliderValueChanged: value => dock.setOption("pillHeight", value)
+                }
+
+                SettingsSliderRow {
+                    settingKey: "dockPillReserveSpace"
+                    tags: ["dock", "pill", "collapsed", "reserve", "space", "window", "bottom"]
+                    resetStore: dock
+                    resetKeys: ["pillReserveSpace"]
+                    text: I18n.tr("Reserved space", "dock collapsed pill reserved bottom space")
+                    description: I18n.tr("Raises the bottom of app windows by this amount so they stay clear of the collapsed pill.", "dock collapsed pill reserved space description")
+                    value: dock.config?.pillReserveSpace ?? SettingsData.dockConfigDefaults().pillReserveSpace
+                    minimum: 0
+                    maximum: 64
+                    step: 1
+                    unit: "px"
+                    onSliderValueChanged: value => dock.setOption("pillReserveSpace", value)
+                }
+            }
+        }
+
+        SettingsDeferred {
+            when: dock.hasConfig
+
             SettingsToggleCard {
                 width: parent.width
                 iconName: "zoom_in"

@@ -27,6 +27,9 @@ function create(id, name) {
         margin: 8,
         notch: false,
         bottomGap: 0,
+        pillWidth: 56,
+        pillHeight: 3,
+        pillReserveSpace: 8,
         transparency: 1,
         followInterfaceStyle: true,
         autoHide: false,
@@ -113,6 +116,9 @@ function normalize(configs, presets) {
         for (const key of ["spacing", "margin"])
             result[key] = bounded(result[key], defaults[key], 0, 128);
         result.bottomGap = bounded(result.bottomGap, defaults.bottomGap, -128, 128);
+        result.pillWidth = bounded(result.pillWidth, defaults.pillWidth, 24, 120);
+        result.pillHeight = bounded(result.pillHeight, defaults.pillHeight, 2, 24);
+        result.pillReserveSpace = bounded(result.pillReserveSpace, defaults.pillReserveSpace, 0, 128);
         for (const key of ["transparency", "borderOpacity", "launcherLogoBrightness"])
             result[key] = bounded(result[key], 1, 0, 1);
         for (const key of ["maxVisibleApps", "maxVisibleRunningApps"])

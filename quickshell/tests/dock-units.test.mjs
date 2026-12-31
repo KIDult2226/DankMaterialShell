@@ -159,3 +159,82 @@ test("both dock endpoints leave a gap between the press ring and the frame at re
     assert.equal(config.haloDiameter(32, { ...dock, spacing: 0 }, 12, 2), 32);
     assert.equal(config.haloDiameter(32, { ...dock, itemSpacing: 0 }, 12, 2), 32);
 });
+
+test("collapsed pill defaults normalize into bounded width, height and reserve values", () => {
+    const dock = config.create("dock", "Dock");
+    assert.equal(dock.pillWidth, 56);
+    assert.equal(dock.pillHeight, 3);
+    assert.equal(dock.pillReserveSpace, 8);
+
+    const [clamped] = plain(config.normalize([{ id: "high", pillWidth: 999, pillHeight: 999, pillReserveSpace: 999 }]));
+    assert.equal(clamped.pillWidth, 120);
+    assert.equal(clamped.pillHeight, 24);
+    assert.equal(clamped.pillReserveSpace, 128);
+    const [low] = plain(config.normalize([{ id: "low", pillWidth: -1, pillHeight: 1, pillReserveSpace: -3 }]));
+    assert.equal(low.pillWidth, 24);
+    assert.equal(low.pillHeight, 2);
+    assert.equal(low.pillReserveSpace, 0);
+    const [fallback] = plain(config.normalize([{ id: "bad", pillWidth: "wide", pillHeight: "tall", pillReserveSpace: null }]));
+    assert.equal(fallback.pillWidth, 56);
+    assert.equal(fallback.pillHeight, 3);
+    assert.equal(fallback.pillReserveSpace, 0);
+    const [legacy] = plain(config.normalize([{ id: "legacy", enabled: false, position: 1 }]));
+    assert.equal(legacy.pillWidth, 56);
+    assert.equal(legacy.pillHeight, 3);
+    assert.equal(legacy.pillReserveSpace, 8);
+    const [custom] = plain(config.normalize([{ id: "custom", pillWidth: 80, pillHeight: 6, pillReserveSpace: 0 }]));
+    assert.deepEqual([custom.pillWidth, custom.pillHeight, custom.pillReserveSpace], [80, 6, 0]);
+});
+
+test("bottom-dock pill reservation replaces normal reservation in auto-hide and disabled pill modes", () => {
+    const source = readFileSync(new URL("../Common/SettingsData.qml", import.meta.url), "utf8");
+    const code = source.slice(source.indexOf("    function dockUsesNotch("), source.indexOf("    function _screensCoveredBy("));
+    const settings = vm.createContext({ DockConfig: config, framed: [], connectedFrame: [], side: "bottom", dock: null });
+    settings.CompositorService = {
+        supportsSmartDock: true,
+        frameWindowVisibleForScreen: screen => settings.framed.includes(screen),
+        usesConnectedFrameChromeForScreen: screen => settings.connectedFrame.includes(screen)
+    };
+    settings.dockConfigForScreenEdge = (screen, side) => side === settings.side ? settings.dock : null;
+    vm.runInContext(code, settings);
+    const reserved = (overrides = {}, { screen = "open", side = "bottom" } = {}) => {
+        settings.side = side;
+        settings.dock = Object.assign({
+            enabled: true,
+            position: 1,
+            mode: "compact",
+            notch: true,
+            iconSize: 40,
+            spacing: 8,
+            margin: 12,
+            bottomGap: 4,
+            autoHide: false,
+            smartAutoHide: false,
+            useOverlayLayer: false,
+            pillReserveSpace: 8
+        }, overrides);
+        return settings.dockReservationForEdge(screen, side);
+    };
+
+    // A visible dock keeps its normal reservation and ignores the pill setting.
+    assert.equal(reserved(), 60);
+    assert.equal(reserved({ pillReserveSpace: 64 }), 60);
+    // Auto-hide replaces the normal reservation instead of stacking on top of it.
+    assert.equal(reserved({ autoHide: true }), 8);
+    assert.equal(reserved({ autoHide: true, pillReserveSpace: 24 }), 24);
+    assert.equal(reserved({ autoHide: true, pillReserveSpace: 0 }), 0);
+    // Smart auto-hide on a compositor with smart dock support is also pill mode.
+    assert.equal(reserved({ smartAutoHide: true, pillReserveSpace: 16 }), 16);
+    // A disabled bottom dock collapses to a pill, and its reserve can be zero.
+    assert.equal(reserved({ enabled: false }), 8);
+    assert.equal(reserved({ enabled: false, pillReserveSpace: 0 }), 0);
+    // Only the bottom edge and non-frame surfaces reserve collapsed pill space.
+    assert.equal(reserved({ autoHide: true }, { side: "left" }), 0);
+    assert.equal(reserved({ enabled: false, position: 3 }, { side: "left" }), 0);
+    settings.framed = ["framed"];
+    assert.equal(reserved({ autoHide: true }, { screen: "framed" }), 0);
+    settings.framed = [];
+    settings.connectedFrame = ["joined"];
+    assert.equal(reserved({ autoHide: true }, { screen: "joined" }), 0);
+    assert.equal(reserved({ autoHide: true, useOverlayLayer: true }, { screen: "joined" }), 8);
+});
