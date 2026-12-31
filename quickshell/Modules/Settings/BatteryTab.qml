@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell.Io
 import qs.Common
 import qs.Services
+import "../../Common/BatteryChargeLimit.js" as ChargeLimit
 import qs.DCommon.Widgets
 import qs.Modules.Settings.Widgets
 import qs.Modules.DBar.Popouts
@@ -26,16 +27,220 @@ Item {
     // Match by type: macsmc-battery isn't named BAT*, and scope=Device skips peripherals.
     readonly property string systemBatteries: "for bat in /sys/class/power_supply/*; do [ \"$(cat \"$bat/type\" 2>/dev/null)\" = Battery ] || continue; [ \"$(cat \"$bat/scope\" 2>/dev/null)\" = Device ] && continue; "
 
-    property bool chargeLimitSupported: Qt.platform.os === "linux"
+    property string chargeLimitBackend: Qt.platform.os === "linux" ? "detecting" : "unsupported"
+    property bool chargeLimitSupported: false
+    property string y900ChargeLimitStatus: "checking"
+    property string y900ReadError: ""
+    property string y900ApplyStatus: ""
+    property int appliedChargeLimit: -1
+    property int y900RequestedLimit: -1
+    property bool boardProbeTimedOut: false
+    property bool y900ReadTimedOut: false
+    property bool y900ApplyTimedOut: false
+    readonly property bool y900Busy: y900LimitRead.running || y900ApplyLimitProcess.running
 
-    Component.onCompleted: BatteryService.addRef()
+    function readY900Limit() {
+        if (y900LimitRead.running)
+            return;
+        y900ReadTimedOut = false;
+        y900ReadError = "";
+        if (y900ChargeLimitStatus !== "configured") {
+            y900ChargeLimitStatus = "checking";
+            chargeLimitSupported = false;
+            appliedChargeLimit = -1;
+        }
+        y900LimitRead.running = true;
+    }
+
+    function y900ApplyNote() {
+        if (y900ApplyStatus === "pending")
+            return I18n.tr("The new limit is saved, but PM5 verification or the protection service is not ready yet.", "Y900 charge limit is saved but PM5/service is not ready");
+        if (y900ApplyStatus === "cancelled")
+            return I18n.tr("Authentication was cancelled; the current stored value is shown.", "Y900 charge limit apply was cancelled at the authentication prompt");
+        if (y900ApplyStatus === "denied")
+            return I18n.tr("This change requires the active local desktop session; the current stored value is shown.", "Y900 charge limit helper rejected the desktop session caller");
+        if (y900ApplyStatus === "timeout")
+            return I18n.tr("The request timed out; the current stored value is shown.", "Y900 charge limit apply timed out");
+        if (y900ApplyStatus === "crashed" || y900ApplyStatus === "missing" || y900ApplyStatus === "failed")
+            return I18n.tr("The last apply failed; the current stored value is shown.", "Y900 charge limit apply failed; show the stored value from the helper");
+        return "";
+    }
+
+    function y900StatusText() {
+        if (y900ChargeLimitStatus === "checking")
+            return I18n.tr("Reading the applied Y900 hardware charge limit…", "battery settings: Y900 charge limit is being read");
+        const lines = [];
+        if (y900ChargeLimitStatus === "unavailable") {
+            if (y900ReadError === "timeout")
+                lines.push(I18n.tr("The Y900 charge-limit helper is unavailable or did not respond in time. Hardware writes are disabled; no generic sysfs fallback is used. Install or update the Y900 system services to enable this feature.", "battery settings: Y900 helper missing or unresponsive, explicitly no generic sysfs fallback"));
+            else if (y900ReadError === "crashed")
+                lines.push(I18n.tr("The Y900 charge-limit helper stopped unexpectedly. Hardware writes are disabled; no generic sysfs fallback is used.", "battery settings: Y900 helper crashed while reading, explicitly no generic sysfs fallback"));
+            else
+                lines.push(I18n.tr("The Y900 charge-limit helper is unavailable. Hardware writes are disabled; no generic sysfs fallback is used. Install or update the Y900 system services to enable this feature.", "battery settings: Y900 helper missing or older version, explicitly no generic sysfs fallback"));
+            if (y900ApplyStatus === "ready")
+                lines.push(I18n.tr("The last apply completed, but the stored value could not be read back.", "battery settings: Y900 charge limit readback failed"));
+        } else if (y900ChargeLimitStatus === "invalid") {
+            lines.push(I18n.tr("The Y900 charge-limit helper returned an invalid stored value. Hardware writes are disabled; no generic sysfs fallback is used.", "battery settings: malformed Y900 configured-limit response"));
+            if (y900ApplyStatus === "ready")
+                lines.push(I18n.tr("The last apply completed, but the stored value could not be read back.", "battery settings: Y900 charge limit readback failed"));
+        } else {
+            lines.push(I18n.tr("Applied hardware charge limit: %1%", "battery settings: actual applied Y900 hardware charge limit, not the scaled display percentage").arg(appliedChargeLimit));
+            if (SettingsData.batteryChargeLimit !== appliedChargeLimit)
+                lines.push(I18n.tr("Selected limit %1% has not been applied yet. Press Apply to hardware to apply it.", "battery settings: slider selection differs from the applied Y900 hardware limit").arg(SettingsData.batteryChargeLimit));
+            lines.push(I18n.tr("Automatic bypass starts when the battery reaches this limit (including 100%) and releases 5 percentage points below it.", "Y900 charge-limit policy: automatic bypass starts at the applied limit and releases at a five-point hysteresis"));
+        }
+        const note = y900ApplyNote();
+        if (note !== "")
+            lines.push(note);
+        return lines.join("\n");
+    }
+
+    function finishY900Apply(outcome, limit, detail) {
+        y900ApplyStatus = outcome;
+        if (outcome === "ready") {
+            ToastService.showInfo(I18n.tr("Charge limit applied successfully"), I18n.tr("Limit set to %1%", "charge limit toast detail, %1 is a percentage number").arg(limit));
+        } else if (outcome === "pending") {
+            ToastService.showInfo(I18n.tr("Charge limit saved; protection is not ready yet", "Y900 charge limit was saved, but PM5 verification or its service is not ready"), I18n.tr("Limit set to %1%", "charge limit toast detail, %1 is a percentage number").arg(limit));
+        } else if (outcome === "cancelled") {
+            ToastService.showError(I18n.tr("Authentication was cancelled", "Y900 charge limit toast title when the authentication prompt is dismissed"), I18n.tr("The charge limit was not changed.", "Y900 charge limit toast detail when authentication is cancelled"));
+        } else if (outcome === "denied") {
+            ToastService.showError(I18n.tr("Charge limit change was rejected", "Y900 charge limit toast title when the helper rejects the session"), I18n.tr("Change the charge limit from the active local desktop session.", "Y900 charge limit toast detail for helper exit 65"));
+        } else if (outcome === "missing") {
+            ToastService.showError(I18n.tr("Y900 charge-limit helper is unavailable", "Y900 charge limit toast title when the fixed helper path cannot be executed"), I18n.tr("Install or update the Y900 system services to enable charge limit changes.", "Y900 charge limit toast detail for a missing helper"));
+        } else if (outcome === "timeout") {
+            ToastService.showError(I18n.tr("Applying the charge limit timed out", "Y900 charge limit toast title when the apply request exceeded its time limit"), I18n.tr("The current stored value will be read again.", "Y900 charge limit toast detail after an apply timeout"));
+        } else if (outcome === "crashed") {
+            ToastService.showError(I18n.tr("Failed to apply charge limit to system"), I18n.tr("The charge-limit helper stopped unexpectedly.", "Y900 charge limit toast detail when the helper crashed"));
+        } else {
+            ToastService.showError(I18n.tr("Failed to apply charge limit to system"), detail);
+        }
+        readY900Limit();
+    }
+
+    function applyY900Limit() {
+        if (!ChargeLimit.canApply(chargeLimitBackend, y900ChargeLimitStatus, chargeLimitSupported, y900Busy))
+            return;
+        const command = ChargeLimit.y900SetCommand(SettingsData.batteryChargeLimit);
+        if (command === null)
+            return;
+        y900RequestedLimit = Number(SettingsData.batteryChargeLimit);
+        y900ApplyStatus = "";
+        y900ApplyTimedOut = false;
+        y900ApplyLimitProcess.command = command;
+        y900ApplyLimitProcess.running = true;
+    }
+
+    Component.onCompleted: {
+        BatteryService.addRef();
+        if (Qt.platform.os === "linux")
+            boardProbe.running = true;
+    }
     Component.onDestruction: BatteryService.removeRef()
 
     Process {
+        id: boardProbe
+        running: false
+        command: ChargeLimit.boardProbeCommand()
+        stdout: StdioCollector { id: boardOutput }
+        onExited: (exitCode, exitStatus) => {
+            if (root.boardProbeTimedOut) {
+                root.boardProbeTimedOut = false;
+                return;
+            }
+            root.chargeLimitBackend = ChargeLimit.backendFor(Qt.platform.os, exitCode, boardOutput.text, exitStatus);
+            if (root.chargeLimitBackend === "y900")
+                root.readY900Limit();
+            else if (root.chargeLimitBackend === "sysfs")
+                thresholdProbe.running = true;
+        }
+    }
+
+    Timer {
+        id: boardProbeTimeout
+        interval: 5000
+        repeat: false
+        running: boardProbe.running
+        onTriggered: {
+            if (!boardProbe.running)
+                return;
+            root.boardProbeTimedOut = true;
+            boardProbe.running = false;
+            root.chargeLimitBackend = "unknown";
+        }
+    }
+
+    Process {
+        id: y900LimitRead
+        command: ChargeLimit.y900GetCommand()
+        running: false
+        stdout: StdioCollector { id: y900LimitOutput }
+        onExited: (exitCode, exitStatus) => {
+            if (root.y900ReadTimedOut) {
+                root.y900ReadTimedOut = false;
+                return;
+            }
+            const result = ChargeLimit.readResult(exitCode, y900LimitOutput.text, exitStatus);
+            root.y900ChargeLimitStatus = result.status;
+            root.y900ReadError = result.reason || "";
+            root.chargeLimitSupported = result.status === "configured";
+            root.appliedChargeLimit = result.status === "configured" ? result.limit : -1;
+        }
+    }
+
+    Timer {
+        id: y900ReadTimeout
+        interval: 10000
+        repeat: false
+        running: y900LimitRead.running
+        onTriggered: {
+            if (!y900LimitRead.running)
+                return;
+            root.y900ReadTimedOut = true;
+            y900LimitRead.running = false;
+            root.y900ChargeLimitStatus = "unavailable";
+            root.y900ReadError = "timeout";
+            root.chargeLimitSupported = false;
+            root.appliedChargeLimit = -1;
+        }
+    }
+
+    Process {
         id: thresholdProbe
-        running: Qt.platform.os === "linux"
+        running: false
         command: ["sh", "-c", root.systemBatteries + "for file in " + root.thresholdFileList + "; do [ -f \"$bat/$file\" ] && exit 0; done; done; exit 1"]
         onExited: exitCode => root.chargeLimitSupported = exitCode === 0
+    }
+
+    Process {
+        id: y900ApplyLimitProcess
+        command: []
+        running: false
+        stderr: StdioCollector { id: y900ApplyErrorOutput }
+        onExited: (exitCode, exitStatus) => {
+            if (root.y900ApplyTimedOut) {
+                root.y900ApplyTimedOut = false;
+                return;
+            }
+            const outcome = ChargeLimit.applyOutcome(exitCode, exitStatus, false);
+            let detail = (y900ApplyErrorOutput.text || "").trim();
+            if (outcome === "failed" && detail === "")
+                detail = I18n.tr("Process exited with code %1", "charge limit error toast detail, %1 is the exit code").arg(exitCode);
+            root.finishY900Apply(outcome, root.y900RequestedLimit, detail);
+        }
+    }
+
+    Timer {
+        id: y900ApplyTimeout
+        interval: 120000
+        repeat: false
+        running: y900ApplyLimitProcess.running
+        onTriggered: {
+            if (!y900ApplyLimitProcess.running)
+                return;
+            root.y900ApplyTimedOut = true;
+            y900ApplyLimitProcess.running = false;
+            root.finishY900Apply("timeout", root.y900RequestedLimit, "");
+        }
     }
 
     Process {
@@ -250,7 +455,7 @@ done
                 SettingsToggleRow {
                     settingKey: "batteryScaleToChargeLimit"
                     text: I18n.tr("Scale battery level to charge limit", "battery settings: toggle to scale the displayed percentage so the charge limit represents 100%")
-                    description: I18n.tr("Scale the displayed battery level to the configured charge limit", "battery settings: explains that the displayed battery percentage is scaled relative to the charge limit")
+                    description: I18n.tr("Only scales the displayed battery percentage; it does not change the hardware charge limit", "battery settings: display scaling is separate from the hardware charge limit")
                     checked: SettingsData.batteryScaleToChargeLimit
                     onToggled: checked => SettingsData.set("batteryScaleToChargeLimit", checked)
                 }
@@ -265,7 +470,18 @@ done
                 }
 
                 SettingsRow {
-                    visible: Qt.platform.os === "linux" && BatteryService.batteryAvailable && !root.chargeLimitSupported
+                    visible: Qt.platform.os === "linux" && BatteryService.batteryAvailable && root.chargeLimitBackend === "unknown"
+                    body: StyledText {
+                        width: parent.width
+                        text: I18n.tr("Could not identify this system's battery-limit backend. Hardware writes are disabled.", "battery settings: board identity detection failed, disable writes safely")
+                        wrapMode: Text.WordWrap
+                        color: Theme.surfaceVariantText
+                        font.pixelSize: Theme.fontSizeMedium
+                    }
+                }
+
+                SettingsRow {
+                    visible: Qt.platform.os === "linux" && BatteryService.batteryAvailable && root.chargeLimitBackend === "sysfs" && !root.chargeLimitSupported
                     body: StyledText {
                         width: parent.width
                         text: I18n.tr("No writable charge threshold file was found under /sys/class/power_supply.", "battery settings: why the charge limit could not be applied")
@@ -276,9 +492,19 @@ done
                 }
 
                 SettingsRow {
-                    visible: Qt.platform.os === "linux" && BatteryService.batteryAvailable && root.chargeLimitSupported
+                    visible: Qt.platform.os === "linux" && BatteryService.batteryAvailable && root.chargeLimitBackend === "y900"
+                    body: StyledText {
+                        width: parent.width
+                        text: root.y900StatusText()
+                        wrapMode: Text.WordWrap
+                        color: Theme.surfaceVariantText
+                        font.pixelSize: Theme.fontSizeMedium
+                    }
+                }
+
+                SettingsRow {
+                    visible: Qt.platform.os === "linux" && BatteryService.batteryAvailable && root.chargeLimitSupported && (root.chargeLimitBackend === "sysfs" || root.chargeLimitBackend === "y900")
                     body: Row {
-                        // charge_control_* live in Linux sysfs; no BSD equivalent
                         width: parent.width
                         height: applyButton.height
                         layoutDirection: I18n.isRtl ? Qt.LeftToRight : Qt.RightToLeft
@@ -292,8 +518,12 @@ done
                             id: applyButton
                             text: I18n.tr("Apply to hardware")
                             iconName: "lock"
+                            enabled: ChargeLimit.canApply(root.chargeLimitBackend, root.y900ChargeLimitStatus, root.chargeLimitSupported, root.y900Busy || applyLimitProcess.running)
                             onClicked: {
-                                applyLimitProcess.running = true;
+                                if (root.chargeLimitBackend === "y900")
+                                    root.applyY900Limit();
+                                else if (ChargeLimit.canApply(root.chargeLimitBackend, root.y900ChargeLimitStatus, root.chargeLimitSupported, applyLimitProcess.running))
+                                    applyLimitProcess.running = true;
                             }
                         }
                     }
