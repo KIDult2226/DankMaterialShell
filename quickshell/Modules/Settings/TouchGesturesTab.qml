@@ -9,7 +9,82 @@ import qs.Modules.Settings.Widgets
 Item {
     id: root
 
-    property string appSearchQuery: ""
+    property var parentModal: null
+    property bool pageActive: visible
+
+    readonly property bool touchPreviewTop: TouchGestureService.enabled
+    readonly property bool touchPreviewBottom: TouchGestureService.enabled
+    readonly property bool touchPreviewLeft: TouchGestureService.enabled
+    readonly property bool touchPreviewRight: TouchGestureService.enabled
+    readonly property bool touchPreviewCornerTopLeft: TouchGestureService.enabled && TouchGestureService.cornerTopLeft !== ""
+    readonly property bool touchPreviewCornerTopRight: TouchGestureService.enabled && TouchGestureService.cornerTopRight !== ""
+    readonly property bool touchPreviewCornerBottomLeft: TouchGestureService.enabled && TouchGestureService.cornerBottomLeft !== ""
+    readonly property bool touchPreviewCornerBottomRight: TouchGestureService.enabled && TouchGestureService.cornerBottomRight !== ""
+    readonly property bool touchPreviewAny: touchPreviewTop || touchPreviewBottom || touchPreviewLeft || touchPreviewRight || touchPreviewCornerTopLeft || touchPreviewCornerTopRight || touchPreviewCornerBottomLeft || touchPreviewCornerBottomRight
+    readonly property bool touchPreviewDrawable: root.pageActive && touchPreviewAny && root._edgePreviewWidth > 0
+
+    property bool _edgePreviewHeld: false
+    property bool _edgePreviewActive: false
+    property real _edgePreviewOpacity: 0
+    property real _edgePreviewWidth: 0
+
+    function _holdEdgePreview() {
+        if (!root.pageActive)
+            return;
+        edgePreviewHoldTimer.stop();
+        edgePreviewFade.stop();
+        root._edgePreviewHeld = true;
+        root._edgePreviewActive = true;
+        root._edgePreviewOpacity = 1;
+    }
+
+    function _flashEdgePreview() {
+        edgePreviewHoldTimer.stop();
+        edgePreviewFade.stop();
+        root._edgePreviewHeld = false;
+        if (!root.touchPreviewDrawable) {
+            root._edgePreviewActive = false;
+            root._edgePreviewOpacity = 0;
+            return;
+        }
+        root._edgePreviewActive = true;
+        root._edgePreviewOpacity = 1;
+        edgePreviewHoldTimer.restart();
+    }
+
+    function _dismissEdgePreview() {
+        edgePreviewHoldTimer.stop();
+        edgePreviewFade.stop();
+        root._edgePreviewHeld = false;
+        root._edgePreviewActive = false;
+        root._edgePreviewOpacity = 0;
+    }
+
+    readonly property var edgeZoneStore: ({
+            "hasSetting": key => key === "edgeZoneWidth",
+            "isDefault": keys => keys.every(key => key !== "edgeZoneWidth" || TouchGestureService.edgeZoneWidth === TouchGestureService.defaultEdgeZoneWidth),
+            "resetToDefault": keys => keys.forEach(key => {
+                if (key === "edgeZoneWidth") {
+                    TouchGestureService.setEdgeZoneWidth(TouchGestureService.defaultEdgeZoneWidth);
+                    root._flashEdgePreview();
+                }
+            })
+        })
+
+    onPageActiveChanged: {
+        if (!pageActive)
+            root._dismissEdgePreview();
+    }
+
+    onVisibleChanged: {
+        if (!visible)
+            root._dismissEdgePreview();
+    }
+
+    onTouchPreviewDrawableChanged: {
+        if (!touchPreviewDrawable && !root._edgePreviewHeld)
+            root._dismissEdgePreview();
+    }
 
     readonly property var cornerOptions: TouchGestureService.cornerActionNames.map(name => ({
                 "value": name,
@@ -37,7 +112,7 @@ Item {
                     "fingers": 3,
                     "badge": "3指",
                     "title": "三指上下滑动 · 工作区滚动",
-                    "description": "上下滑动切换工作区，反方向滑回可以取消。"
+                    "description": "三指上滑到下一个工作区，下滑返回。松手前滑回原位可取消。"
                 },
                 {
                     "kind": "holdmove",
@@ -51,7 +126,7 @@ Item {
                     "fingers": 3,
                     "badge": "3指捏合",
                     "title": "三指捏合 · 连续展开概览",
-                    "description": "非全屏桌面任意位置三指向内捏合，跟手展开概览。"
+                    "description": "三指分开落下，再向中间收拢约四分之一。中指可以停在原位。"
                 },
                 {
                     "kind": "resize",
@@ -72,14 +147,14 @@ Item {
                     "fingers": 4,
                     "badge": "4-5指",
                     "title": "四指 / 五指下滑 · 渐进关闭 / 退全屏",
-                    "description": "窗口随手指进度实时缩小淡出；松手提交时无缝衔接关闭动画，反向滑回取消。"
+                    "description": "下滑关闭窗口，松手前滑回可取消；全屏时先退回普通窗口，再下滑关闭。"
                 },
                 {
                     "kind": "pinch",
                     "fingers": 4,
                     "badge": "4-5指",
                     "title": "四指 / 五指向内收拢、向外扩张",
-                    "description": "收拢渐进关闭窗口（全屏时退出全屏），扩张进入全屏。"
+                    "description": "收拢关闭窗口（全屏时先退回窗口），张开设全屏。"
                 },
                 {
                     "kind": "tap",
@@ -93,7 +168,7 @@ Item {
                     "fingers": 4,
                     "badge": "4指",
                     "title": "四指双击 · 浮动 / 退出浮动",
-                    "description": "四指快速双击窗口，在浮动与平铺间切换。"
+                    "description": "四指一起轻点两次，间隔不超过约 0.38 秒，在浮动与平铺间切换。"
                 }
             ]
         },
@@ -105,10 +180,11 @@ Item {
             "items": [
                 {
                     "kind": "pinchoverview",
+                    "outward": true,
                     "fingers": 3,
                     "badge": "3指张开",
                     "title": "三指向外张开 · 退出概览",
-                    "description": "在概览内三指向外张开，跟手返回桌面。"
+                    "description": "三指靠拢落下，再向外张开约四分之一，返回桌面。"
                 },
                 {
                     "kind": "overviewclose2",
@@ -122,7 +198,7 @@ Item {
                     "fingers": 4,
                     "badge": "4-5指",
                     "title": "四指 / 五指关闭概览窗口",
-                    "description": "在概览卡片区域下滑或向内收拢，直接关闭手指下的目标窗口。"
+                    "description": "在概览卡片区域下滑或向内收拢约四分之一，松手关闭卡片，滑回可取消。"
                 }
             ]
         },
@@ -137,14 +213,14 @@ Item {
                     "fingers": 1,
                     "badge": "底边",
                     "title": "底部边缘上滑 · 连续呼出概览",
-                    "description": "非全屏及 Dock 折叠态下均生效，上滑跟手展开概览。"
+                    "description": "从屏幕底边向上滑。Dock 展开时，从图标两侧的空白处起滑。"
                 },
                 {
                     "kind": "bottomdouble",
                     "fingers": 1,
                     "badge": "全屏底边",
                     "title": "全屏两次底边上滑 · 进入概览",
-                    "description": "全屏默认透传 3/4/5 指给应用且隐藏小白条；首次上滑显示提示，2 秒内再滑进入概览。"
+                    "description": "全屏时隐藏小白条；首次上滑显示提示，2 秒内再滑进入概览。"
                 },
                 {
                     "kind": "pilldock",
@@ -157,7 +233,7 @@ Item {
                     "kind": "pillswitch",
                     "fingers": 1,
                     "badge": "小白条",
-                    "title": "小白条左右滑 · 自然拖动切窗",
+                    "title": "小白条左右滑 · 切换相邻列",
                     "description": "滑一次切换一次：左滑把右边窗口向左拉进来，右滑切回左边窗口。"
                 },
                 {
@@ -178,63 +254,12 @@ Item {
                     "kind": "top",
                     "fingers": 1,
                     "badge": "全屏顶边",
-                    "title": "顶部边缘下滑 · 仅全屏时生效",
-                    "description": "全屏时左半下滑打开通知中心，右半下滑打开控制中心。"
+                    "title": "全屏顶边两次下滑 · 显示顶栏",
+                    "description": "第一次下滑出现提示，2 秒内再次下滑显示顶栏；顶栏停留 5 秒，期间可点击胶囊按钮。"
                 }
             ]
         }
     ]
-
-    readonly property var exemptAppRows: {
-        // React to DesktopEntries additions/removals and saved whitelist changes.
-        const entries = DesktopEntries.applications?.values ?? [];
-        const saved = TouchGestureService.fullscreenExemptApps ?? [];
-        const query = root.appSearchQuery.trim().toLowerCase();
-        const byId = {};
-
-        for (let i = 0; i < entries.length; i++) {
-            const entry = entries[i];
-            if (!entry)
-                continue;
-            const rawId = String(entry.id ?? "").trim().replace(/\.desktop$/i, "");
-            const key = rawId.toLowerCase();
-            if (!key || byId[key])
-                continue;
-            byId[key] = {
-                "id": rawId,
-                "name": String(entry.name || rawId),
-                "icon": String(entry.icon || ""),
-                "exempt": TouchGestureService.isFullscreenExempt(rawId)
-            };
-        }
-
-        // Preserve saved IDs even if a .desktop file is missing or not installed.
-        for (let j = 0; j < saved.length; j++) {
-            const rawId = String(saved[j] ?? "").trim().replace(/\.desktop$/i, "");
-            const key = rawId.toLowerCase();
-            if (!key || byId[key])
-                continue;
-            byId[key] = {
-                "id": rawId,
-                "name": rawId,
-                "icon": "",
-                "exempt": true
-            };
-        }
-
-        const list = Object.keys(byId).map(key => byId[key]).filter(item => {
-            if (!query)
-                return true;
-            return item.name.toLowerCase().includes(query) || item.id.toLowerCase().includes(query);
-        });
-
-        list.sort((a, b) => {
-            if (a.exempt !== b.exempt)
-                return a.exempt ? -1 : 1;
-            return a.name.localeCompare(b.name);
-        });
-        return list;
-    }
 
     SettingsPage {
         id: settingsColumn
@@ -269,7 +294,7 @@ Item {
                     settingKey: "touchGesturesOsd"
                     resetKeys: []
                     text: "显示手势提示"
-                    description: "在手势执行时短暂显示动作提示（OSD）"
+                    description: "显示全屏再次上滑提示和支持提示的四角动作"
                     checked: TouchGestureService.osdEnabled
                     onToggled: checked => TouchGestureService.setOsdEnabled(checked)
                 }
@@ -277,7 +302,7 @@ Item {
                 SettingsRow {
                     tags: ["touch", "gesture", "apply", "niri", "config", "reload"]
                     title: "应用到 niri"
-                    subtitle: "更改会自动应用；固定手势、四角动作与全屏豁免名单将同步写入 %1".arg(Paths.shortenHome(TouchGestureService.niriConfigPath))
+                    subtitle: "更改会自动应用；手势开关、四角动作与全屏多指透传白名单将同步写入 %1".arg(Paths.shortenHome(TouchGestureService.niriConfigPath))
                     clickable: true
                     showChevron: true
                     onClicked: TouchGestureService.apply()
@@ -288,8 +313,50 @@ Item {
         SettingsDeferred {
             SettingsCard {
                 tab: "touch_gestures"
+                tags: ["touch", "gesture", "edge", "corner", "zone", "hot", "width", "logical", "pixel", "reserve", "priority", "dock", "keyboard"]
+                title: "屏幕边缘热区"
+                settingKey: "touchGesturesEdges"
+                iconName: "border_style"
+                enabled: TouchGestureService.enabled
+
+                SettingsSliderRow {
+                    id: edgeZoneRow
+
+                    tags: ["touch", "gesture", "edge", "corner", "zone", "hot", "width", "logical", "pixel", "reserve", "priority", "dock", "keyboard"]
+                    settingKey: "touchGesturesEdgeZoneWidth"
+                    resetStore: root.edgeZoneStore
+                    resetKeys: ["edgeZoneWidth"]
+                    text: "边缘热区宽度"
+                    description: "已绑定的屏幕边缘和角落优先占用从边缘向内的逻辑像素，全屏顶边手势也使用此宽度；0 关闭边缘/角落识别但保留绑定，默认 12 px。"
+                    minimumLabel: "关闭"
+                    unit: " px"
+                    minimum: 0
+                    maximum: 48
+                    step: 1
+                    value: TouchGestureService.edgeZoneWidth
+                    Component.onCompleted: root._edgePreviewWidth = currentValue
+                    onCurrentValueChanged: root._edgePreviewWidth = currentValue
+                    onSliderValueChanged: value => TouchGestureService.setEdgeZoneWidth(value, false)
+                    onSliderDragFinished: value => {
+                        TouchGestureService.setEdgeZoneWidth(value);
+                        if (!root._edgePreviewHeld)
+                            root._flashEdgePreview();
+                    }
+                    onDraggingChanged: {
+                        if (dragging)
+                            root._holdEdgePreview();
+                        else if (root._edgePreviewHeld)
+                            root._flashEdgePreview();
+                    }
+                }
+            }
+        }
+
+        SettingsDeferred {
+            SettingsCard {
+                tab: "touch_gestures"
                 tags: ["touch", "gesture", "corner", "diagonal", "mark-shot", "transfer"]
-                title: "四角 45° 斜向内滑快捷动作"
+                title: "单指从任一角斜向内滑（需先选择动作）"
                 settingKey: "touchGesturesCorners"
                 iconName: "crop_free"
 
@@ -297,12 +364,13 @@ Item {
                     width: parent ? parent.width : 282
                     height: 120
                     kind: "corner"
-                    fingerCount: 4
+                    fingerCount: 1
                 }
 
                 SettingsDropdownRow {
                     text: "左上角斜向内滑"
                     description: "从左上角向右下 45° 滑入"
+                    emptyText: "无"
                     options: root.cornerOptionLabels
                     optionValues: root.cornerOptionValues
                     currentValue: TouchGestureService.cornerTopLeft
@@ -312,6 +380,7 @@ Item {
                 SettingsDropdownRow {
                     text: "右上角斜向内滑"
                     description: "从右上角向左下 45° 滑入"
+                    emptyText: "无"
                     options: root.cornerOptionLabels
                     optionValues: root.cornerOptionValues
                     currentValue: TouchGestureService.cornerTopRight
@@ -321,6 +390,7 @@ Item {
                 SettingsDropdownRow {
                     text: "左下角斜向内滑"
                     description: "从左下角向右上 45° 滑入"
+                    emptyText: "无"
                     options: root.cornerOptionLabels
                     optionValues: root.cornerOptionValues
                     currentValue: TouchGestureService.cornerBottomLeft
@@ -330,6 +400,7 @@ Item {
                 SettingsDropdownRow {
                     text: "右下角斜向内滑"
                     description: "从右下角向左上 45° 滑入"
+                    emptyText: "无"
                     options: root.cornerOptionLabels
                     optionValues: root.cornerOptionValues
                     currentValue: TouchGestureService.cornerBottomRight
@@ -341,110 +412,24 @@ Item {
         SettingsDeferred {
             SettingsCard {
                 tab: "touch_gestures"
-                tags: ["touch", "gesture", "fullscreen", "passthrough", "exempt", "whitelist", "desktop"]
-                title: "全屏多指透传豁免（应用白名单）"
-                settingKey: "touchGesturesFullscreenExempt"
+                tags: ["touch", "gesture", "fullscreen", "passthrough", "whitelist", "desktop"]
+                title: "全屏多指透传白名单"
+                settingKey: "touchGesturesFullscreenPassthrough"
                 iconName: "fullscreen"
 
                 SettingsNoteRow {
                     width: parent.width
                     paintBackground: false
-                    text: "默认全屏时将 3/4/5 指手势完整透传给应用（例如画板、游戏）。开启某个应用的开关后，该应用全屏时仍由 niri 接管多指手势；新添加的 .desktop 应用会自动出现在此列表中。"
+                    text: "说明：默认全屏时由 niri 接管 3/4/5 指手势（方便随时退出全屏）；下方白名单默认关闭，开启某个应用后，该应用全屏时才将 3/4/5 指触摸手势完整透传给应用（适合画板、游戏等使用原生多指手势）。"
                 }
 
-                DTextField {
-                    id: appSearchField
-
-                    width: parent ? parent.width : 0
-                    outlined: true
-                    labelText: "搜索应用名称或 App ID"
-                    text: root.appSearchQuery
-                    onTextEdited: root.appSearchQuery = appSearchField.text
-                }
-
-                DListView {
-                    id: exemptListView
-
-                    width: parent ? parent.width : 0
-                    height: Math.min(contentHeight, 360)
-                    clip: true
-                    spacing: Theme.spacingXS
-                    fadeEdges: false
-                    rowFadeEnabled: false
-                    model: root.exemptAppRows
-
-                    delegate: Rectangle {
-                        id: appRow
-
-                        required property var modelData
-
-                        width: exemptListView.width
-                        height: 52
-                        radius: Theme.cornerRadiusM
-                        color: modelData.exempt ? Theme.withAlpha(Theme.primary, 0.08) : Theme.surfaceContainerLow
-                        border.width: 1
-                        border.color: modelData.exempt ? Theme.withAlpha(Theme.primary, 0.35) : Theme.outlineVariant
-
-                        Row {
-                            anchors.fill: parent
-                            anchors.leftMargin: Theme.spacingM
-                            anchors.rightMargin: Theme.spacingM
-                            spacing: Theme.spacingM
-
-                            Item {
-                                width: 28
-                                height: 28
-                                anchors.verticalCenter: parent.verticalCenter
-
-                                IconImage {
-                                    id: appIcon
-
-                                    anchors.fill: parent
-                                    implicitSize: 28
-                                    source: appRow.modelData.icon ? Paths.resolveIconPath(appRow.modelData.icon) : ""
-                                    asynchronous: true
-                                    visible: appRow.modelData.icon !== "" && status === Image.Ready
-                                }
-
-                                DIcon {
-                                    anchors.centerIn: parent
-                                    visible: !appIcon.visible
-                                    name: "apps"
-                                    size: 20
-                                    color: Theme.onSurfaceVariant
-                                }
-                            }
-
-                            Column {
-                                width: Math.max(0, parent.width - 28 - 52 - Theme.spacingM * 2)
-                                anchors.verticalCenter: parent.verticalCenter
-                                spacing: 1
-
-                                Text {
-                                    width: parent.width
-                                    text: appRow.modelData.name
-                                    elide: Text.ElideRight
-                                    font.pixelSize: Theme.fontSizeMedium
-                                    font.weight: Font.Medium
-                                    color: Theme.onSurface
-                                }
-
-                                Text {
-                                    width: parent.width
-                                    text: appRow.modelData.id
-                                    elide: Text.ElideRight
-                                    font.pixelSize: Theme.fontSizeSmall
-                                    color: Theme.onSurfaceVariant
-                                }
-                            }
-
-                            DToggle {
-                                anchors.verticalCenter: parent.verticalCenter
-                                checked: appRow.modelData.exempt
-                                onToggled: checked => TouchGestureService.setFullscreenExempt(appRow.modelData.id, checked)
-                            }
-                        }
-                    }
+                SettingsNavRow {
+                    iconName: "fullscreen"
+                    title: "全屏多指透传白名单"
+                    hint: (TouchGestureService.fullscreenPassthroughApps?.length ?? 0) > 0
+                        ? "点击进入管理白名单（当前透传 %1 个应用）".arg(TouchGestureService.fullscreenPassthroughApps.length)
+                        : "点击进入选择全屏时透传 3/4/5 指触摸的应用（当前未开启透传）"
+                    onClicked: keyboard => root.parentModal?.navigateTo("touch_gestures_exempt", keyboard)
                 }
             }
         }
@@ -505,6 +490,7 @@ Item {
                                         width: parent.width
                                         height: 140
                                         kind: guideCard.modelData.kind
+                                        outward: guideCard.modelData.outward ?? false
                                         fingerCount: guideCard.modelData.fingers
                                     }
 
@@ -566,7 +552,59 @@ Item {
         SettingsNoteRow {
             width: parent.width
             paintBackground: false
-            text: "以上核心手势为固定行为，分栏展示便于快速查阅；四角斜向动作与全屏豁免名单可按需配置。点击任意示意卡片可重播动画。"
+            text: "以上核心手势为固定行为，分栏展示便于快速查阅；边缘热区宽度、四角斜向动作与全屏多指透传白名单可按需配置。点击任意示意卡片可重播动画。"
+        }
+    }
+
+    Loader {
+        id: edgePreviewLoader
+
+        active: root._edgePreviewActive && root.touchPreviewDrawable
+
+        sourceComponent: TouchEdgePreviewOverlay {
+            zoneWidth: root._edgePreviewWidth
+            previewOpacity: root._edgePreviewOpacity
+            edgeTop: root.touchPreviewTop
+            edgeBottom: root.touchPreviewBottom
+            edgeLeft: root.touchPreviewLeft
+            edgeRight: root.touchPreviewRight
+            cornerTopLeft: root.touchPreviewCornerTopLeft
+            cornerTopRight: root.touchPreviewCornerTopRight
+            cornerBottomLeft: root.touchPreviewCornerBottomLeft
+            cornerBottomRight: root.touchPreviewCornerBottomRight
+        }
+    }
+
+    Timer {
+        id: edgePreviewHoldTimer
+
+        interval: Timing.settleLong
+        repeat: false
+        onTriggered: {
+            if (root._edgePreviewHeld || !root._edgePreviewActive)
+                return;
+            if (Theme.expressiveDurations.expressiveEffects <= 0) {
+                root._dismissEdgePreview();
+                return;
+            }
+            edgePreviewFade.start();
+        }
+    }
+
+    NumberAnimation {
+        id: edgePreviewFade
+
+        target: root
+        property: "_edgePreviewOpacity"
+        to: 0
+        duration: Theme.expressiveDurations.expressiveEffects
+        easing.type: Easing.BezierSpline
+        easing.bezierCurve: Theme.expressiveCurves.expressiveEffects
+        onFinished: {
+            if (root._edgePreviewHeld)
+                return;
+            root._edgePreviewActive = false;
+            root._edgePreviewOpacity = 0;
         }
     }
 }

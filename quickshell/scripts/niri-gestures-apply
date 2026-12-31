@@ -44,15 +44,16 @@ done
 
 # Defaults mirror the gestures that shipped with the tablet patchset.
 # Core multi-finger / edge actions are fixed by the compositor policy; the
-# master switch, OSD toggle, 4 diagonal corner shortcuts, and fullscreen
-# passthrough exemption whitelist remain configurable.
+# master switch, OSD toggle, 4 diagonal corner shortcuts, edge zone width,
+# and fullscreen multi-finger passthrough whitelist remain configurable.
 enabled=true
 osdEnabled=true
+edgeZoneWidth=12
 cornerTopLeft=""
 cornerTopRight=""
 cornerBottomLeft=""
 cornerBottomRight=""
-exemptApps=""
+passthroughApps=""
 
 load_settings() {
     [ -r "$config" ] || return 0
@@ -64,12 +65,18 @@ load_settings() {
         osdEnabled)
             case $value in true | false) osdEnabled=$value ;; esac
             ;;
+        edgeZoneWidth)
+            case $value in
+            [0-9] | [1-3][0-9] | 4[0-8]) edgeZoneWidth=$value ;;
+            *) edgeZoneWidth=12 ;;
+            esac
+            ;;
         cornerTopLeft) cornerTopLeft=$value ;;
         cornerTopRight) cornerTopRight=$value ;;
         cornerBottomLeft) cornerBottomLeft=$value ;;
         cornerBottomRight) cornerBottomRight=$value ;;
-        exemptApp)
-            [ -n "$value" ] && exemptApps="${exemptApps}${exemptApps:+
+        passthroughApp)
+            [ -n "$value" ] && passthroughApps="${passthroughApps}${passthroughApps:+
 }${value}"
             ;;
         esac
@@ -141,9 +148,9 @@ $(
                             if (ach == ",") { pos++; continue }
                             if (ach == "\"") {
                                 item = read_string()
-                                if (key == "fullscreenExemptApps" && item != "") {
+                                if (key == "fullscreenPassthroughApps" && item != "") {
                                     gsub(/[\r\n]/, "", item)
-                                    print "exemptApp=" item
+                                    print "passthroughApp=" item
                                 }
                             } else {
                                 tok = read_token()
@@ -163,7 +170,8 @@ $(
                     } else if (vch == "\"") {
                         val = read_string()
                         gsub(/[\r\n]/, "", val)
-                        if (key != "") print key "=" val
+                        if (key == "edgeZoneWidth") print key "=\"" val "\""
+                        else if (key != "") print key "=" val
                     } else {
                         val = read_token()
                         if (key != "" && val != "") print key "=" val
@@ -288,9 +296,10 @@ corner_line() {
 build_gestures() {
     # Core touch gestures are fixed by the compositor policy. This file carries
     # the master enable state, optional 4-corner diagonal shortcuts, and the
-    # fullscreen multi-finger passthrough exemption whitelist.
+    # fullscreen multi-finger passthrough whitelist.
     if [ "$enabled" != true ]; then
         printf 'gestures {\n'
+        printf '    touchscreen-edge-zone-width 0\n'
         printf '    touchscreen-swipe {\n'
         printf '        off\n'
         printf '    }\n'
@@ -298,11 +307,12 @@ build_gestures() {
         return
     fi
     printf 'gestures {\n'
+    printf '    touchscreen-edge-zone-width %s\n' "$edgeZoneWidth"
     printf '    show-touch-points "gestures"\n'
-    if [ -n "$exemptApps" ]; then
-        printf '%s\n' "$exemptApps" | while IFS= read -r app_id; do
+    if [ -n "$passthroughApps" ]; then
+        printf '%s\n' "$passthroughApps" | while IFS= read -r app_id; do
             [ -n "$app_id" ] || continue
-            printf '    fullscreen-passthrough-exempt-app "%s"\n' "$(kdl_quote "$app_id")"
+            printf '    fullscreen-passthrough-app "%s"\n' "$(kdl_quote "$app_id")"
         done
     fi
     printf '    touchscreen-swipe {\n'

@@ -374,6 +374,11 @@ signal windowPending(var data)
         id: requestSocket
         path: root.socketPath
         connected: CompositorService.isNiri
+        // niri drops this client's registered zones on disconnect.
+        onConnectionStateChanged: {
+            if (linkUp && root.dockEdgeZones.length)
+                root._sendDockEdgeZones();
+        }
     }
 
     Loader {
@@ -856,6 +861,8 @@ signal windowPending(var data)
         edgeGestureHintReceived(output, zone, hint);
         if (hint === "fullscreen-overview-confirm") {
             GestureOsdService.show("再上滑一次进入概览", "swipe_up", output);
+        } else if (hint === "fullscreen-bar-confirm") {
+            GestureOsdService.show("再下滑一次显示顶栏", "swipe_down", output);
         }
     }
 
@@ -868,8 +875,7 @@ signal windowPending(var data)
     property var dockEdgeZones: []
     property var _dockPeekZones: ({})
 
-    // A hidden auto-hide dock registers the strip its peek pill occupies, so niri
-    // leaves those touches alone and the dock can drag itself out with the finger.
+    // niri uses the hidden Dock's pill bounds for long press and column switching.
     function setDockPeekZone(output, start, end, active) {
         if (!output)
             return;
@@ -907,9 +913,13 @@ signal windowPending(var data)
         if (JSON.stringify(dockEdgeZones) === JSON.stringify(zones))
             return;
         dockEdgeZones = zones;
+        _sendDockEdgeZones();
+    }
+
+    function _sendDockEdgeZones() {
         send({
             "SetDockEdgeZones": {
-                "zones": zones
+                "zones": dockEdgeZones
             }
         });
     }

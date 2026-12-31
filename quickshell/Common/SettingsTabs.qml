@@ -337,7 +337,19 @@ Singleton {
             "text": I18n.tr("Touch gestures", "settings page title for touchscreen gestures"),
             "icon": "touch_app",
             "tabIndex": 97,
-            "hint": I18n.tr("Edge swipes, multi-finger taps", "settings sidebar hint for the touch gestures page")
+            "hubHeader": "TouchGesturesTab",
+            "hint": I18n.tr("Edge swipes, multi-finger taps", "settings sidebar hint for the touch gestures page"),
+            "children": [
+                {
+                    "id": "touch_gestures_exempt",
+                    "hidden": true,
+                    "aliases": ["touch_gestures_whitelist", "fullscreen_exempt"],
+                    "text": "全屏多指透传白名单",
+                    "icon": "fullscreen",
+                    "tabIndex": 98,
+                    "hint": "选择全屏时透传 3/4/5 指触摸的应用（默认由 niri 接管）"
+                }
+            ]
         },
         {
             "id": "wellbeing",

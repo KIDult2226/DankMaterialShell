@@ -122,7 +122,10 @@ Item {
     property var surfaceScreen: null
     readonly property bool frameGapStandaloneActive: CompositorService.frameConfiguredForScreen(screen) && !CompositorService.usesConnectedFrameChromeForScreen(screen)
     readonly property bool directionalRevealActive: Theme.isDirectionalEffect || joinsBar
-    readonly property var effectivePopoutLayer: LayerShell.fromEnv("DMS_POPOUT_LAYER", (root.joinsBar ? root.joinsOverlayBar : root.triggerUsesOverlayLayer) ? WlrLayer.Overlay : WlrLayer.Top, {
+    // A Top surface hidden behind a niri fullscreen window may never receive
+    // the frame needed to finish opening. Keep the override per output.
+    readonly property bool niriFullscreen: !!root.screen && CompositorService.visibleNiriFullscreenToplevelOnScreen(root.screen)
+    readonly property var effectivePopoutLayer: LayerShell.fromEnv("DMS_POPOUT_LAYER", (root.niriFullscreen || (root.joinsBar ? root.joinsOverlayBar : root.triggerUsesOverlayLayer)) ? WlrLayer.Overlay : WlrLayer.Top, {
         "allow": ["top", "overlay"],
         "invalidLayer": WlrLayer.Top,
         "label": "popouts"

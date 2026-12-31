@@ -31,7 +31,9 @@ Item {
     property string _attachedScreenName: ""
     readonly property var surface: IdleSurfaces.surfaceFor("osd", _attachedScreenName)
     readonly property bool attached: _attachedScreenName !== ""
-    readonly property Item maskItem: sheetLoader.item ?? bgShadowLayer
+    // Pure hint OSDs (enableMouseInteraction=false, e.g. LabelOSD/GestureOSD/IconOSD)
+    // must expose an empty Wayland input region so they can never swallow touches.
+    readonly property Item maskItem: root.enableMouseInteraction ? (sheetLoader.item ?? bgShadowLayer) : null
     readonly property int surfaceKeyboardFocus: sheetLoader.item?.keyboardFocus ?? WlrKeyboardFocus.None
     readonly property var blurRegion: sheetLoader.item?.blurRegion ?? blur.effectiveRegion
 

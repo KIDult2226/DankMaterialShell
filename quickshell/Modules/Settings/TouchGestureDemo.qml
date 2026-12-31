@@ -9,11 +9,12 @@ Item {
     property string kind: "columns"
     property int fingerCount: 3
     property real progress: 0
+    property bool outward: false
     readonly property color accent: Theme.primary
     readonly property color cardColor: Theme.surfaceContainerHigh
     readonly property color windowColor: Theme.primary
     readonly property color lineColor: Theme.outlineVariant
-    readonly property real t: progress
+    readonly property real t: outward ? 1 - progress : progress
     // Base logical canvas matches the original 282x156 artwork and scales cleanly
     // inside both 2-column grid cards and full-width previews.
     readonly property real canvasWidth: 282
@@ -44,7 +45,7 @@ Item {
         }
 
         PauseAnimation {
-            duration: 240
+            duration: root.kind === "top" ? 1600 : 240
         }
 
         NumberAnimation {
@@ -52,7 +53,7 @@ Item {
             property: "progress"
             from: 1
             to: 0
-            duration: 780
+            duration: root.kind === "pinch" ? 780 : 0
             easing.type: Easing.InOutCubic
         }
 
@@ -147,7 +148,7 @@ Item {
         case "bottomkbd":
             return center + (i === 0 ? -16 : 16);
         case "top":
-            return 84 + 96 * (i % 2);
+            return center;
         case "corner": {
             const left = i % 2 === 0;
             return left ? (18 + 38 * p) : (264 - 38 * p);
@@ -199,8 +200,11 @@ Item {
             return 132;
         case "bottomkbd":
             return 134 - 54 * p;
-        case "top":
-            return 12 + 48 * p;
+        case "top": {
+            const first = Math.min(1, p / 0.30);
+            const second = Math.max(0, Math.min(1, (p - 0.55) / 0.27));
+            return 4 + 44 * (p < 0.45 ? first : second);
+        }
         case "corner": {
             const top = i < 2;
             return top ? (18 + 30 * p) : (138 - 30 * p);
@@ -691,59 +695,81 @@ Item {
                     }
                 }
 
-                // Fullscreen top-edge widgets (notifications left, quick tiles right).
+                // Fullscreen top-edge double swipe reveals the top bar after a confirmation hint.
                 Item {
                     anchors.fill: parent
                     visible: root.kind === "top"
 
+                    readonly property real barShown: Math.max(0, Math.min(1, (root.t - 0.68) / 0.14))
+                    readonly property real hintShown: root.t > 0.16 && root.t < 0.55
+                        ? Math.min(1, (root.t - 0.16) / 0.06) * Math.min(1, (0.55 - root.t) / 0.06)
+                        : 0
+
                     Rectangle {
+                        id: topBarPreview
+
                         anchors.left: parent.left
-                        anchors.right: parent.horizontalCenter
-                        anchors.top: parent.top
-                        anchors.margins: 8
-                        height: 38 * root.t
-                        radius: 8
-                        color: Theme.withAlpha(root.accent, 0.55)
-                        border.width: 1
-                        border.color: root.accent
-                        clip: true
-
-                        Rectangle {
-                            width: 68
-                            height: 6
-                            radius: 3
-                            anchors.centerIn: parent
-                            color: Theme.onPrimary
-                        }
-                    }
-
-                    Rectangle {
-                        anchors.left: parent.horizontalCenter
                         anchors.right: parent.right
                         anchors.top: parent.top
                         anchors.margins: 8
-                        height: 38 * root.t
-                        radius: 8
-                        color: Theme.withAlpha(Theme.secondary, 0.55)
+                        height: 34 * parent.barShown
+                        radius: 9
+                        color: Theme.surfaceContainerHighest
                         border.width: 1
-                        border.color: Theme.secondary
+                        border.color: root.accent
+                        opacity: parent.barShown
                         clip: true
 
                         Row {
                             anchors.centerIn: parent
-                            spacing: 4
+                            spacing: 8
 
                             Repeater {
                                 model: 3
 
                                 Rectangle {
-                                    width: 12
-                                    height: 12
-                                    radius: 3
-                                    color: Theme.onPrimary
+                                    required property int index
+
+                                    width: index === 1 ? 62 : 44
+                                    height: 18
+                                    radius: 9
+                                    color: index === 1 ? Theme.withAlpha(root.accent, 0.65) : Theme.withAlpha(root.accent, 0.22)
+                                    border.width: 1
+                                    border.color: index === 1 ? root.accent : Theme.withAlpha(root.accent, 0.45)
                                 }
                             }
                         }
+                    }
+
+                    Rectangle {
+                        visible: parent.hintShown > 0
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.top: parent.top
+                        anchors.topMargin: 14
+                        opacity: parent.hintShown
+                        width: 128
+                        height: 24
+                        radius: 12
+                        color: Theme.surfaceContainerHighest
+                        border.width: 1
+                        border.color: root.accent
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: "再下滑一次显示顶栏"
+                            font.pixelSize: 10
+                            color: Theme.onSurface
+                        }
+                    }
+
+                    Text {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.top: parent.top
+                        anchors.topMargin: 48
+                        text: "顶栏停留 5 秒 · 可点胶囊"
+                        font.pixelSize: 10
+                        color: Theme.onSurfaceVariant
+                        opacity: parent.barShown
                     }
                 }
 
@@ -776,7 +802,7 @@ Item {
 
             // Touch point indicators.
             Repeater {
-                model: root.kind === "corner" ? 4 : root.fingerCount
+                model: root.fingerCount
 
                 Rectangle {
                     required property int index
@@ -793,7 +819,7 @@ Item {
                     border.width: 2
                     border.color: Theme.primary
                     opacity: root.kind === "tap" || root.kind === "doubletap"
-                        ? 0.55 + 0.45 * Math.abs(Math.sin(root.t * Math.PI * 2))
+                        ? Math.abs(Math.sin(root.t * Math.PI * (root.kind === "doubletap" ? 2 : 1)))
                         : 0.92
                 }
             }

@@ -201,6 +201,18 @@ Item {
         }
         if (enableBackgroundHover)
             triggerRipple(source, mouse.x, mouse.y);
+        // niri may still take this touch for a corner gesture. Keep the ripple
+        // immediate, but only activate synthesized touch clicks after release.
+        if (mouse.source !== Qt.MouseEventSynthesizedByQt)
+            activateAt(mouse, source);
+    }
+
+    function handleClick(mouse, source) {
+        if (mouse.button === Qt.LeftButton && mouse.source === Qt.MouseEventSynthesizedByQt)
+            activateAt(mouse, source);
+    }
+
+    function activateAt(mouse, source) {
         const rootPos = source.mapToItem(root, mouse.x, mouse.y);
         root.pressedAt(rootPos.x, rootPos.y);
         if (popoutTarget) {
@@ -374,6 +386,7 @@ Item {
                     disabled: !root.enableBackgroundHover || root.noBackground
                     cursorShape: root.enableCursor ? Qt.PointingHandCursor : Qt.ArrowCursor
                     onPressed: mouse => root.handlePress(mouse, stateLayer)
+                    onClicked: mouse => root.handleClick(mouse, stateLayer)
                 }
 
                 DRipple {
@@ -413,6 +426,7 @@ Item {
         cursorShape: root.enableCursor ? Qt.PointingHandCursor : Qt.ArrowCursor
         acceptedButtons: Qt.LeftButton | Qt.RightButton | (root.acceptMiddleClick ? Qt.MiddleButton : Qt.NoButton)
         onPressed: mouse => root.handlePress(mouse, mouseArea)
+        onClicked: mouse => root.handleClick(mouse, mouseArea)
         onWheel: wheelEvent => {
             wheelEvent.accepted = false;
             root.wheel(wheelEvent);

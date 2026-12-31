@@ -129,6 +129,7 @@ TAB_INDEX_MAP = {
     "NetworkFirewallTab.qml": 92,
     "NetworkFirewallRuleTab.qml": 93,
     "TouchGesturesTab.qml": 97,
+    "TouchGesturesExemptTab.qml": 98,
     "PrinterTab.qml": 8,
     "LauncherTab.qml": 9,
     "ThemeColorsTab.qml": 10,

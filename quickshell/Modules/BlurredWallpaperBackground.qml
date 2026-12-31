@@ -33,7 +33,7 @@ Variants {
         // the covering wallpaper layer on every damaged frame. Map once while
         // loading so the backdrop is ready before the first overview.
         // Read the reactive property directly so the binding updates when overview toggles.
-        visible: root.enabled && !root.surfaceBounce && (!root.contentReady || CompositorService.inOverview)
+        visible: root.revealsBackdrop
 
         mask: Region {
             item: Item {}
@@ -55,6 +55,13 @@ Variants {
             }
 
             readonly property bool enabled: SettingsData.blurredWallpaperLayer && CompositorService.isNiri
+            readonly property bool revealsBackdrop: enabled && !surfaceBounce && (!contentReady || CompositorService.inOverview)
+            // A hidden layershell surface keeps its old scene when remapped; request a
+            // full repaint or render control commits no buffer and the layer stays unmapped.
+            onRevealsBackdropChanged: {
+                if (revealsBackdrop)
+                    invalidate();
+            }
             property string source: SessionData.getMonitorWallpaperImage(modelData.name) || ""
             readonly property bool isColorSource: source.startsWith("#")
             readonly property string displaySource: {

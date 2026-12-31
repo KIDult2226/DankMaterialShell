@@ -75,19 +75,25 @@ Singleton {
     // Bottom-edge swipe drives the Overview continuously (finger-following) instead of
     // firing the bound action once past the trigger distance.
     property bool edgeBottomContinuous: true
+    // Logical pixels from a bound edge or corner where touches belong to the edge gesture first.
+    // 0 disables edge/corner recognition while keeping the bindings.
+    readonly property int defaultEdgeZoneWidth: 12
+    property int edgeZoneWidth: 12
+    property bool _edgeZoneDirty: false
     property string cornerTopLeft: ""
     property string cornerTopRight: ""
     property string cornerBottomLeft: ""
     property string cornerBottomRight: ""
-    // App IDs exempted from fullscreen multi-finger passthrough (case-insensitive,
-    // optional `.desktop` suffix stripped).
-    property var fullscreenExemptApps: []
+    // App IDs that receive native fullscreen multi-finger touches (case-insensitive,
+    // optional `.desktop` suffix stripped). Empty means niri keeps handling them.
+    property var fullscreenPassthroughApps: []
 
     // Live niri-rotate.service state, only queried when the settings page opens.
     property bool autoRotateActive: false
     property bool autoRotateKnown: false
 
     property bool _applyQueued: false
+    property bool _needsPersist: false
     property string _rotateStatus: ""
     property string _applyError: ""
 
@@ -107,7 +113,7 @@ Singleton {
         return String(appId ?? "").trim().replace(/\.desktop$/i, "").toLowerCase();
     }
 
-    function _normalizeExemptList(list) {
+    function _normalizePassthroughList(list) {
         if (!Array.isArray(list))
             return [];
         const seen = {};
@@ -123,7 +129,60 @@ Singleton {
         return out;
     }
 
-    function _applyLoaded() {
+    function _edgeZoneFromText(rawText) {
+        try {
+            const data = JSON.parse(rawText);
+            if (data && typeof data === "object" && !Array.isArray(data) && Object.prototype.hasOwnProperty.call(data, "edgeZoneWidth")) {
+                const width = data.edgeZoneWidth;
+                if (typeof width === "number" && Number.isInteger(width) && width >= 0 && width <= 48)
+                    return {
+                        "width": width,
+                        "valid": true
+                    };
+            }
+        } catch (e) {}
+        return {
+            "width": root.defaultEdgeZoneWidth,
+            "valid": false
+        };
+    }
+
+    function _validEdgeZoneWidth(value) {
+        return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 48 ? value : root.defaultEdgeZoneWidth;
+    }
+
+    function _fullscreenPassthroughFromText(rawText) {
+        try {
+            const data = JSON.parse(rawText);
+            if (data && typeof data === "object" && !Array.isArray(data) && Object.prototype.hasOwnProperty.call(data, "fullscreenPassthroughApps") && Array.isArray(data.fullscreenPassthroughApps))
+                return {
+                    "apps": root._normalizePassthroughList(data.fullscreenPassthroughApps),
+                    "valid": true
+                };
+        } catch (e) {}
+        return {
+            "apps": [],
+            "valid": false
+        };
+    }
+
+    function _applyLoaded(rawText) {
+        const raw = rawText === undefined ? "" : rawText;
+        const zone = root._edgeZoneFromText(raw);
+        root.edgeZoneWidth = zone.width;
+        root._edgeZoneDirty = false;
+        if (!zone.valid) {
+            root._needsPersist = true;
+            adapter.edgeZoneWidth = zone.width;
+        }
+        const passthrough = root._fullscreenPassthroughFromText(raw);
+        root.fullscreenPassthroughApps = passthrough.valid
+            ? passthrough.apps
+            : (rawText === undefined ? root._normalizePassthroughList(adapter.fullscreenPassthroughApps) : []);
+        if (!passthrough.valid) {
+            root._needsPersist = true;
+            adapter.fullscreenPassthroughApps = root.fullscreenPassthroughApps.slice();
+        }
         root.enabled = adapter.enabled !== false;
         root.osdEnabled = adapter.osdEnabled !== false;
         root.autoRotate = adapter.autoRotate === true;
@@ -146,7 +205,6 @@ Singleton {
         root.cornerTopRight = root._validCornerAction(adapter.cornerTopRight);
         root.cornerBottomLeft = root._validCornerAction(adapter.cornerBottomLeft);
         root.cornerBottomRight = root._validCornerAction(adapter.cornerBottomRight);
-        root.fullscreenExemptApps = root._normalizeExemptList(adapter.fullscreenExemptApps);
         if (!root.autoRotateKnown)
             root.autoRotateActive = root.autoRotate;
     }
@@ -174,7 +232,8 @@ Singleton {
         adapter.cornerTopRight = root.cornerTopRight;
         adapter.cornerBottomLeft = root.cornerBottomLeft;
         adapter.cornerBottomRight = root.cornerBottomRight;
-        adapter.fullscreenExemptApps = root.fullscreenExemptApps.slice();
+        adapter.edgeZoneWidth = root.edgeZoneWidth;
+        adapter.fullscreenPassthroughApps = root.fullscreenPassthroughApps.slice();
         fileView.writeAdapter();
     }
 
@@ -238,23 +297,42 @@ Singleton {
         root.scheduleApply();
     }
 
-    function isFullscreenExempt(appId) {
+    function isFullscreenPassthrough(appId) {
         const key = root._normalizeAppId(appId);
         if (!key)
             return false;
-        return root.fullscreenExemptApps.some(item => root._normalizeAppId(item) === key);
+        return root.fullscreenPassthroughApps.some(item => root._normalizeAppId(item) === key);
     }
 
-    function setFullscreenExempt(appId, exempt) {
+    function setFullscreenPassthrough(appId, passthrough) {
         const cleaned = String(appId ?? "").trim().replace(/\.desktop$/i, "");
         const key = cleaned.toLowerCase();
         if (!key)
             return;
-        const filtered = root.fullscreenExemptApps.filter(item => root._normalizeAppId(item) !== key);
-        const next = exempt ? filtered.concat([cleaned]) : filtered;
-        if (JSON.stringify(next) === JSON.stringify(root.fullscreenExemptApps))
+        const filtered = root.fullscreenPassthroughApps.filter(item => root._normalizeAppId(item) !== key);
+        const next = passthrough ? filtered.concat([cleaned]) : filtered;
+        if (JSON.stringify(next) === JSON.stringify(root.fullscreenPassthroughApps))
             return;
-        root.fullscreenExemptApps = next;
+        root.fullscreenPassthroughApps = next;
+        root._persist();
+        root.scheduleApply();
+    }
+
+    function setEdgeZoneWidth(value, live) {
+        const width = root._validEdgeZoneWidth(value);
+        if (live === false) {
+            if (root.edgeZoneWidth === width)
+                return;
+            root.edgeZoneWidth = width;
+            root._edgeZoneDirty = true;
+            edgeZoneCommitTimer.restart();
+            return;
+        }
+        edgeZoneCommitTimer.stop();
+        if (root.edgeZoneWidth === width && !root._edgeZoneDirty)
+            return;
+        root.edgeZoneWidth = width;
+        root._edgeZoneDirty = false;
         root._persist();
         root.scheduleApply();
     }
@@ -295,7 +373,13 @@ Singleton {
 
         path: root.configPath
         printErrors: false
-        onLoaded: root._applyLoaded()
+        onLoaded: {
+            root._applyLoaded(fileView.text());
+            if (root._needsPersist) {
+                root._needsPersist = false;
+                root._persist();
+            }
+        }
         onLoadFailed: error => {
             if (error !== 2)
                 return;
@@ -327,7 +411,8 @@ Singleton {
             property string cornerTopRight: ""
             property string cornerBottomLeft: ""
             property string cornerBottomRight: ""
-            property var fullscreenExemptApps: []
+            property int edgeZoneWidth: 12
+            property var fullscreenPassthroughApps: []
         }
     }
 
@@ -337,6 +422,14 @@ Singleton {
         interval: 120
         repeat: false
         onTriggered: root.apply()
+    }
+
+    Timer {
+        id: edgeZoneCommitTimer
+
+        interval: 250
+        repeat: false
+        onTriggered: root.setEdgeZoneWidth(root.edgeZoneWidth)
     }
 
     Process {

@@ -25,7 +25,38 @@ Item {
     // Not editMode: SurfaceContext forwards that name to the dock strip's own edit chrome.
     readonly property bool editingWidgets: !isIsland && BarWidgetService.editingBarId === _barId && BarWidgetService.editingScreenName === screenName
     readonly property bool autoHideActive: topBarCore.autoHide
-    readonly property bool fullscreenAutoHide: !barWindow.isIsland && !usesFrameBarChrome && (barConfig?.hideOnFullscreen ?? false) && hostWindow?.dBarLayer === WlrLayer.Overlay && CompositorService.isNiri && !CompositorService.overviewActiveOnScreen(screenName) && CompositorService.visibleNiriFullscreenToplevelOnScreen(screen)
+    readonly property bool niriTopBar: CompositorService.isNiri && !barWindow.isIsland && !usesFrameBarChrome && (barConfig?.position ?? SettingsData.Position.Top) === SettingsData.Position.Top
+    readonly property bool fullscreenAutoHide: !barWindow.isIsland && !usesFrameBarChrome && CompositorService.isNiri && !CompositorService.overviewActiveOnScreen(screenName) && CompositorService.visibleNiriFullscreenToplevelOnScreen(screen) && (niriTopBar || ((barConfig?.hideOnFullscreen ?? false) && hostWindow?.dBarLayer === WlrLayer.Overlay))
+
+    readonly property bool niriFullscreenActive: CompositorService.isNiri && !CompositorService.overviewActiveOnScreen(screenName) && CompositorService.visibleNiriFullscreenToplevelOnScreen(screen)
+
+    function _handleEdgeGestureHint(output, hint) {
+        if (hint !== "fullscreen-bar-reveal" || output !== barWindow.screenName)
+            return;
+        if ((barConfig?.position ?? SettingsData.Position.Top) !== SettingsData.Position.Top)
+            return;
+        SettingsData.setBarIpcReveal(barWindow._barId, true);
+        fullscreenRevealTimer.restart();
+    }
+
+    onNiriFullscreenActiveChanged: {
+        fullscreenRevealTimer.stop();
+        SettingsData.setBarIpcReveal(barWindow._barId, false);
+    }
+
+    Timer {
+        id: fullscreenRevealTimer
+        interval: 5000
+        repeat: false
+        onTriggered: SettingsData.setBarIpcReveal(barWindow._barId, false)
+    }
+
+    Connections {
+        target: NiriService
+        function onEdgeGestureHintReceived(output, zone, hint) {
+            barWindow._handleEdgeGestureHint(output, hint);
+        }
+    }
 
     readonly property bool isIsland: barConfig?.island === true
     // Resolver-owned so the body, the frame and the dismiss window agree during the frame latch.
@@ -1568,6 +1599,7 @@ Item {
                         acceptedButtons: Qt.LeftButton | Qt.RightButton
                         cursorShape: (edgeItem?.enableCursor ?? false) ? Qt.PointingHandCursor : Qt.ArrowCursor
                         onPressed: mouse => edgeItem.handlePress(mouse, edgeStrip)
+                        onClicked: mouse => edgeItem?.handleClick?.(mouse, edgeStrip)
                         onWheel: wheelEvent => {
                             wheelEvent.accepted = false;
                             edgeItem.wheel(wheelEvent);
