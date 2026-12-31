@@ -3907,6 +3907,15 @@
     ]
   },
   {
+    "term": "Automatically reserved: 3 × thickness.",
+    "context": "Automatically reserved: 3 × thickness.",
+    "reference": "Modules/Settings/DockAppearanceTab.qml:173",
+    "comment": "dock collapsed pill reserved space description",
+    "tags": [
+      "settings"
+    ]
+  },
+  {
     "term": "Autostart apps",
     "context": "Autostart apps",
     "reference": "Common/SettingsTabs.qml:721",
@@ -6664,6 +6673,15 @@
     "context": "Collapsed content",
     "reference": "Modules/Settings/Widgets/IslandActivitiesCard.qml:147",
     "comment": "island activity settings",
+    "tags": [
+      "settings"
+    ]
+  },
+  {
+    "term": "Collapsed pill",
+    "context": "Collapsed pill",
+    "reference": "Modules/Settings/DockAppearanceTab.qml:136",
+    "comment": "dock setting: collapsed pill size and automatic reserved space",
     "tags": [
       "settings"
     ]
@@ -24138,6 +24156,24 @@
     ]
   },
   {
+    "term": "Pill thickness",
+    "context": "Pill thickness",
+    "reference": "Modules/Settings/DockAppearanceTab.qml:159",
+    "comment": "dock collapsed pill thickness",
+    "tags": [
+      "settings"
+    ]
+  },
+  {
+    "term": "Pill width",
+    "context": "Pill width",
+    "reference": "Modules/Settings/DockAppearanceTab.qml:145",
+    "comment": "dock collapsed pill length along the edge",
+    "tags": [
+      "settings"
+    ]
+  },
+  {
     "term": "Pills",
     "context": "Pills",
     "reference": "Modules/Settings/DBarAppearanceTab.qml:705, Modules/Settings/BarWidgetOptions/WorkspaceSwitcherOptions.qml:18",
@@ -27010,6 +27046,15 @@
     "context": "Reserved height",
     "reference": "Modules/Settings/DBarTab.qml:267",
     "comment": "island settings: reserved strip height slider",
+    "tags": [
+      "settings"
+    ]
+  },
+  {
+    "term": "Reserved space",
+    "context": "Reserved space",
+    "reference": "Modules/Settings/DockAppearanceTab.qml:172",
+    "comment": "dock collapsed pill reserved bottom space",
     "tags": [
       "settings"
     ]
@@ -33143,6 +33188,15 @@
     "context": "Thickness",
     "reference": "Modules/Settings/DBarAppearanceTab.qml:82, Modules/Settings/DBarAppearanceTab.qml:353, Modules/Settings/DBarAppearanceTab.qml:833, Modules/Settings/LauncherTab.qml:298, Modules/Settings/WorkspaceAppearanceBorderFields.qml:37, Modules/Settings/ThemeSurfacesTab.qml:395, Modules/Settings/DockAppearanceTab.qml:296",
     "comment": "slider label, border or outline width in pixels",
+    "tags": [
+      "settings"
+    ]
+  },
+  {
+    "term": "Thickness also sets the margin below the pill to the screen and above it to app windows.",
+    "context": "Thickness also sets the margin below the pill to the screen and above it to app windows.",
+    "reference": "Modules/Settings/DockAppearanceTab.qml:160",
+    "comment": "dock collapsed pill thickness description",
     "tags": [
       "settings"
     ]

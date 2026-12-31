@@ -6,6 +6,11 @@ Item {
     id: root
 
     property var parentModal: null
+    readonly property real pillReserveValue: {
+        const rawHeight = Number(dock.config?.pillHeight);
+        const height = Number.isFinite(rawHeight) ? Math.max(2, Math.min(24, rawHeight)) : SettingsData.dockConfigDefaults().pillHeight;
+        return height * 3;
+    }
 
     DockSelectionState {
         id: dock
@@ -118,6 +123,55 @@ Item {
                     maximum: 100
                     unit: "px"
                     onSliderValueChanged: value => dock.setOption("margin", value)
+                }
+            }
+        }
+
+        SettingsDeferred {
+            when: dock.hasConfig
+
+            SettingsCard {
+                width: parent.width
+                iconName: "horizontal_rule"
+                title: I18n.tr("Collapsed pill", "dock setting: collapsed pill size and automatic reserved space")
+                settingKey: "dockCollapsedPill"
+                tags: ["dock", "pill", "collapsed", "width", "height", "thickness", "margin", "gap", "reserve", "auto-hide", "disabled"]
+
+                SettingsSliderRow {
+                    settingKey: "dockPillWidth"
+                    tags: ["dock", "pill", "collapsed", "width", "length"]
+                    resetStore: dock
+                    resetKeys: ["pillWidth"]
+                    text: I18n.tr("Pill width", "dock collapsed pill length along the edge")
+                    value: dock.config?.pillWidth ?? SettingsData.dockConfigDefaults().pillWidth
+                    minimum: 24
+                    maximum: 240
+                    step: 1
+                    unit: "px"
+                    onSliderValueChanged: value => dock.setOption("pillWidth", value)
+                }
+
+                SettingsSliderRow {
+                    settingKey: "dockPillHeight"
+                    tags: ["dock", "pill", "collapsed", "height", "thickness"]
+                    resetStore: dock
+                    resetKeys: ["pillHeight"]
+                    text: I18n.tr("Pill thickness", "dock collapsed pill thickness")
+                    description: I18n.tr("Thickness also sets the margin below the pill to the screen and above it to app windows.", "dock collapsed pill thickness description")
+                    value: dock.config?.pillHeight ?? SettingsData.dockConfigDefaults().pillHeight
+                    minimum: 2
+                    maximum: 24
+                    step: 1
+                    unit: "px"
+                    onSliderValueChanged: value => dock.setOption("pillHeight", value)
+                }
+
+                SettingsRow {
+                    settingKey: "dockPillReservedSpace"
+                    tags: ["dock", "pill", "collapsed", "reserve", "space", "window", "bottom"]
+                    title: I18n.tr("Reserved space", "dock collapsed pill reserved bottom space")
+                    subtitle: I18n.tr("Automatically reserved: 3 × thickness.", "dock collapsed pill reserved space description")
+                    trailingBadge: pillReserveValue + " px"
                 }
             }
         }

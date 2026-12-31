@@ -2147,6 +2147,9 @@
   "Collapsed content": {
     "Collapsed content": ""
   },
+  "Collapsed pill": {
+    "Collapsed pill": "折疊小白條"
+  },
   "Color %1 copied": {
     "Color %1 copied": "顏色 %1 已複製"
   },
@@ -7737,6 +7740,12 @@
   "Pill shape": {
     "Pill shape": ""
   },
+  "Pill thickness": {
+    "Pill thickness": "小白條厚度"
+  },
+  "Pill width": {
+    "Pill width": "小白條寬度"
+  },
   "Pills": {
     "Pills": ""
   },
@@ -8651,6 +8660,9 @@
   },
   "Reserved height": {
     "Reserved height": ""
+  },
+  "Reserved space": {
+    "Reserved space": "預留空間"
   },
   "Reserved width": {
     "Reserved width": ""
@@ -12171,5 +12183,11 @@
   },
   "wifi network status, network has a saved profile": {
     "Saved": ""
+  },
+  "Thickness also sets the margin below the pill to the screen and above it to app windows.": {
+    "Thickness also sets the margin below the pill to the screen and above it to app windows.": "厚度同時作為小白條底部到螢幕、頂部到應用視窗的邊距。"
+  },
+  "Automatically reserved: 3 × thickness.": {
+    "Automatically reserved: 3 × thickness.": "自動預留：3 × 厚度。"
   }
 }

@@ -3010,6 +3010,13 @@
     "comment": ""
   },
   {
+    "term": "Automatically reserved: 3 × thickness.",
+    "translation": "",
+    "context": "Automatically reserved: 3 × thickness.",
+    "reference": "",
+    "comment": "dock collapsed pill reserved space description"
+  },
+  {
     "term": "Autostart apps",
     "translation": "",
     "context": "Autostart apps",
@@ -5122,6 +5129,13 @@
     "context": "Collapsed content",
     "reference": "",
     "comment": "island activity settings"
+  },
+  {
+    "term": "Collapsed pill",
+    "translation": "",
+    "context": "Collapsed pill",
+    "reference": "",
+    "comment": "dock setting: collapsed pill size and automatic reserved space"
   },
   {
     "term": "Color",
@@ -18536,6 +18550,20 @@
     "comment": "island activity settings"
   },
   {
+    "term": "Pill thickness",
+    "translation": "",
+    "context": "Pill thickness",
+    "reference": "",
+    "comment": "dock collapsed pill thickness"
+  },
+  {
+    "term": "Pill width",
+    "translation": "",
+    "context": "Pill width",
+    "reference": "",
+    "comment": "dock collapsed pill length along the edge"
+  },
+  {
     "term": "Pills",
     "translation": "",
     "context": "Pills",
@@ -20739,6 +20767,13 @@
     "context": "Reserved height",
     "reference": "",
     "comment": "island settings: reserved strip height slider"
+  },
+  {
+    "term": "Reserved space",
+    "translation": "",
+    "context": "Reserved space",
+    "reference": "",
+    "comment": "dock collapsed pill reserved bottom space"
   },
   {
     "term": "Reserved width",
@@ -25436,6 +25471,13 @@
     "context": "Thickness",
     "reference": "",
     "comment": "slider label, border or outline width in pixels"
+  },
+  {
+    "term": "Thickness also sets the margin below the pill to the screen and above it to app windows.",
+    "translation": "",
+    "context": "Thickness also sets the margin below the pill to the screen and above it to app windows.",
+    "reference": "",
+    "comment": "dock collapsed pill thickness description"
   },
   {
     "term": "Third-Party Plugin Warning",

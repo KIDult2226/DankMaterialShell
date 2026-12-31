@@ -75,6 +75,7 @@ Singleton {
     signal touchpadToggled
     signal edgeGestureHintReceived(string output, string zone, string hint)
     signal dockRevealRequested(string output)
+    signal dockPillGesture(string output, string kind, string phase, real progress)
 
 signal windowPending(var data)
 
@@ -546,6 +547,9 @@ signal windowPending(var data)
         case 'DockRevealRequested':
             handleDockRevealRequested(event.DockRevealRequested);
             break;
+        case 'DockPillGesture':
+            handleDockPillGesture(event.DockPillGesture);
+            break;
         case 'SsdZonePickerRequested':
             root.ssdZonePickerRequested(event.SsdZonePickerRequested || {});
             break;
@@ -870,22 +874,31 @@ signal windowPending(var data)
         dockRevealRequested(data?.output ?? "");
     }
 
+    function handleDockPillGesture(data) {
+        const raw = Number(data?.progress ?? 0);
+        const progress = Number.isFinite(raw) ? Math.max(0, Math.min(1, raw)) : 0;
+        dockPillGesture(data?.output ?? "", data?.kind ?? "", data?.phase ?? "update", progress);
+    }
+
     // Bottom-edge hot zones owned by this shell. Coordinates are output-local
     // logical units after the output transform; niri converts them itself.
     property var dockEdgeZones: []
     property var _dockPeekZones: ({})
 
     // niri uses the hidden Dock's pill bounds for long press and column switching.
-    function setDockPeekZone(output, start, end, active) {
+    function setDockPeekZone(output, start, end, active, height) {
         if (!output)
             return;
         const next = Object.assign({}, _dockPeekZones);
-        if (active && end > start)
+        if (active && end > start) {
+            const rawHeight = Number(height);
+            const pillHeight = Number.isFinite(rawHeight) ? Math.max(0, Math.min(256, rawHeight)) : 0;
             next[output] = {
                 "start": start,
-                "end": end
+                "end": end,
+                "height": pillHeight
             };
-        else if (next[output] !== undefined)
+        } else if (next[output] !== undefined)
             delete next[output];
         else
             return;
@@ -899,12 +912,15 @@ signal windowPending(var data)
         const zones = [];
         for (const output in _dockPeekZones) {
             const zone = _dockPeekZones[output];
-            zones.push({
+            const entry = {
                 "output": output,
                 "edge": "bottom",
                 "start": zone.start,
                 "end": zone.end
-            });
+            };
+            if (zone.height > 0)
+                entry.height = zone.height;
+            zones.push(entry);
         }
         setDockEdgeZones(zones);
     }

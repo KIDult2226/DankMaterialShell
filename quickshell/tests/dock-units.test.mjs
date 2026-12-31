@@ -159,3 +159,93 @@ test("both dock endpoints leave a gap between the press ring and the frame at re
     assert.equal(config.haloDiameter(32, { ...dock, spacing: 0 }, 12, 2), 32);
     assert.equal(config.haloDiameter(32, { ...dock, itemSpacing: 0 }, 12, 2), 32);
 });
+
+test("collapsed pill defaults normalize into bounded width and height without saved margin or reserve fields", () => {
+    const dock = config.create("dock", "Dock");
+    assert.equal(dock.pillWidth, 56);
+    assert.equal(dock.pillHeight, 3);
+    assert.equal("pillMargin" in dock, false);
+    assert.equal("pillReserveSpace" in dock, false);
+
+    const [clamped] = plain(config.normalize([{ id: "high", pillWidth: 999, pillHeight: 999, pillMargin: 999, pillReserveSpace: 999 }]));
+    assert.equal(clamped.pillWidth, 240);
+    assert.equal(clamped.pillHeight, 24);
+    assert.equal("pillMargin" in clamped, false);
+    assert.equal("pillReserveSpace" in clamped, false);
+    const [low] = plain(config.normalize([{ id: "low", pillWidth: -1, pillHeight: 1, pillMargin: -5, pillReserveSpace: -3 }]));
+    assert.equal(low.pillWidth, 24);
+    assert.equal(low.pillHeight, 2);
+    assert.equal("pillMargin" in low, false);
+    assert.equal("pillReserveSpace" in low, false);
+    const [fallback] = plain(config.normalize([{ id: "bad", pillWidth: "wide", pillHeight: "tall", pillMargin: "gap" }]));
+    assert.equal(fallback.pillWidth, 56);
+    assert.equal(fallback.pillHeight, 3);
+    assert.equal("pillMargin" in fallback, false);
+    assert.equal("pillReserveSpace" in fallback, false);
+    const [legacy] = plain(config.normalize([{ id: "legacy", enabled: false, position: 1 }]));
+    assert.equal(legacy.pillWidth, 56);
+    assert.equal(legacy.pillHeight, 3);
+    assert.equal("pillMargin" in legacy, false);
+    assert.equal("pillReserveSpace" in legacy, false);
+    const [custom] = plain(config.normalize([{ id: "custom", pillWidth: 80, pillHeight: 6, pillMargin: 12, pillReserveSpace: 0 }]));
+    assert.deepEqual([custom.pillWidth, custom.pillHeight], [80, 6]);
+    assert.equal("pillMargin" in custom, false);
+    assert.equal("pillReserveSpace" in custom, false);
+});
+
+test("bottom-dock pill reservation replaces normal reservation in auto-hide and disabled pill modes", () => {
+    const source = readFileSync(new URL("../Common/SettingsData.qml", import.meta.url), "utf8");
+    const code = source.slice(source.indexOf("    function dockUsesNotch("), source.indexOf("    function _screensCoveredBy("));
+    const settings = vm.createContext({ DockConfig: config, framed: [], connectedFrame: [], side: "bottom", dock: null });
+    settings.CompositorService = {
+        supportsSmartDock: true,
+        frameWindowVisibleForScreen: screen => settings.framed.includes(screen),
+        usesConnectedFrameChromeForScreen: screen => settings.connectedFrame.includes(screen)
+    };
+    settings.dockConfigForScreenEdge = (screen, side) => side === settings.side ? settings.dock : null;
+    vm.runInContext(code, settings);
+    const reserved = (overrides = {}, { screen = "open", side = "bottom" } = {}) => {
+        settings.side = side;
+        settings.dock = Object.assign({
+            enabled: true,
+            position: 1,
+            mode: "compact",
+            notch: true,
+            iconSize: 40,
+            spacing: 8,
+            margin: 12,
+            bottomGap: 4,
+            autoHide: false,
+            smartAutoHide: false,
+            useOverlayLayer: false,
+            pillHeight: 3
+        }, overrides);
+        return settings.dockReservationForEdge(screen, side);
+    };
+
+    // A visible dock keeps its normal reservation and ignores pill thickness.
+    assert.equal(reserved(), 60);
+    assert.equal(reserved({ pillHeight: 24 }), 60);
+    // Auto-hide reserves 3 * thickness (thickness = bottom margin = top margin).
+    assert.equal(reserved({ autoHide: true }), 9);
+    assert.equal(reserved({ autoHide: true, pillHeight: 24 }), 72);
+    assert.equal(reserved({ autoHide: true, pillHeight: 2 }), 6);
+    assert.equal(reserved({ autoHide: true, pillHeight: 999 }), 72);
+    assert.equal(reserved({ autoHide: true, pillHeight: "bad" }), 9);
+    // Old persisted margin/reserve values are ignored.
+    assert.equal(reserved({ autoHide: true, pillMargin: 8, pillReserveSpace: 64 }), 9);
+    // Smart auto-hide on a compositor with smart dock support is also pill mode.
+    assert.equal(reserved({ smartAutoHide: true, pillHeight: 12 }), 36);
+    // A disabled bottom dock collapses to a pill and derives its reserve the same way.
+    assert.equal(reserved({ enabled: false }), 9);
+    assert.equal(reserved({ enabled: false, pillHeight: 8 }), 24);
+    // Only the bottom edge and non-frame surfaces reserve collapsed pill space.
+    assert.equal(reserved({ autoHide: true }, { side: "left" }), 0);
+    assert.equal(reserved({ enabled: false, position: 3 }, { side: "left" }), 0);
+    settings.framed = ["framed"];
+    assert.equal(reserved({ autoHide: true }, { screen: "framed" }), 0);
+    settings.framed = [];
+    settings.connectedFrame = ["joined"];
+    assert.equal(reserved({ autoHide: true }, { screen: "joined" }), 0);
+    assert.equal(reserved({ autoHide: true, useOverlayLayer: true }, { screen: "joined" }), 9);
+});

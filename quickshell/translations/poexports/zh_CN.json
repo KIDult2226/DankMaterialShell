@@ -14289,5 +14289,23 @@
   },
   "custom data": {
     "custom data": "自定义数据"
+  },
+  "Collapsed pill": {
+    "Collapsed pill": "折叠小白条"
+  },
+  "Pill width": {
+    "Pill width": "小白条宽度"
+  },
+  "Pill thickness": {
+    "Pill thickness": "小白条厚度"
+  },
+  "Reserved space": {
+    "Reserved space": "预留空间"
+  },
+  "Thickness also sets the margin below the pill to the screen and above it to app windows.": {
+    "Thickness also sets the margin below the pill to the screen and above it to app windows.": "厚度同时作为小白条底部到屏幕、顶部到应用窗口的边距。"
+  },
+  "Automatically reserved: 3 × thickness.": {
+    "Automatically reserved: 3 × thickness.": "自动预留：3 × 厚度。"
   }
 }

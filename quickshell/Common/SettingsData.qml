@@ -2894,9 +2894,29 @@ Singleton {
         return DockConfig.isNotch(config) && !CompositorService.frameWindowVisibleForScreen(screen);
     }
 
+    function _dockPillReservationForEdge(screen, side, config) {
+        if (side !== "bottom" || !config)
+            return 0;
+        if (CompositorService.frameWindowVisibleForScreen(screen))
+            return 0;
+        if (!config.useOverlayLayer && CompositorService.usesConnectedFrameChromeForScreen(screen))
+            return 0;
+        const smartAutoHide = config.smartAutoHide && CompositorService.supportsSmartDock;
+        if (config.enabled && !config.autoHide && !smartAutoHide)
+            return 0;
+        const rawHeight = Number(config.pillHeight);
+        const height = Number.isFinite(rawHeight) ? Math.max(2, Math.min(24, rawHeight)) : 3;
+        return height * 3;
+    }
+
     function dockReservationForEdge(screen, side) {
         const config = dockConfigForScreenEdge(screen, side);
-        if (!config?.enabled || config.autoHide || (config.smartAutoHide && CompositorService.supportsSmartDock))
+        if (!config)
+            return 0;
+        const pillReserve = _dockPillReservationForEdge(screen, side, config);
+        if (pillReserve > 0)
+            return pillReserve;
+        if (!config.enabled || config.autoHide || (config.smartAutoHide && CompositorService.supportsSmartDock))
             return 0;
         return _dockConfiguredReservation(screen, side, config);
     }
