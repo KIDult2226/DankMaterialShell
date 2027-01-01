@@ -12,6 +12,7 @@ import "NavigationHelpers.js" as Nav
 import "ItemTransformers.js" as Transform
 import "LiveSections.js" as Live
 import "../../Common/settings/LauncherFolders.js" as FolderModel
+import "../../Common/LauncherCache.js" as LauncherCache
 import qs.Modals.DLauncherV2.Components
 
 Item {
@@ -334,7 +335,7 @@ Item {
         if (searchMode === "apps") {
             _loadAppCategories();
             performSearch();
-        } else if (!searchQuery && searchMode === "all") {
+        } else if (searchMode === "all") {
             performSearch();
         }
     }
@@ -2947,6 +2948,10 @@ Item {
         _modeSectionsCache = {};
     }
 
+    function _launcherCacheFingerprint() {
+        return LauncherCache.fingerprint(AppSearchService.getVisibleApplications(), SettingsData.sortAppsAlphabetically);
+    }
+
     // The disk cache cannot serialize live folder members.
     function _saveDiskCache(sectionsData) {
         if (SessionData.hasLauncherLayout)
@@ -2980,7 +2985,7 @@ Item {
                 items: items
             });
         }
-        CacheData.saveLauncherCache(serializable);
+        CacheData.saveLauncherCache(serializable, _launcherCacheFingerprint());
     }
 
     function _actionsFromDesktopEntry(appId) {
@@ -3023,7 +3028,7 @@ Item {
     function _loadDiskCache() {
         if (SessionData.hasLauncherLayout)
             return null;
-        var cached = CacheData.loadLauncherCache();
+        var cached = CacheData.loadLauncherCache(_launcherCacheFingerprint());
         if (!cached || !Array.isArray(cached) || cached.length === 0)
             return null;
 

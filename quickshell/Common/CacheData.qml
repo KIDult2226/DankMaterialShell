@@ -6,6 +6,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import qs.Services
+import "LauncherCache.js" as LauncherCache
 
 Singleton {
     id: root
@@ -292,21 +293,19 @@ Singleton {
         }
     }
 
-    function loadLauncherCache() {
+    function loadLauncherCache(fingerprint) {
         try {
-            var content = launcherCacheFile.text();
-            if (content && content.trim())
-                return JSON.parse(content);
+            return LauncherCache.parse(launcherCacheFile.text(), fingerprint);
         } catch (e) {
             log.warn("Failed to parse launcher cache:", e.message);
+            return null;
         }
-        return null;
     }
 
-    function saveLauncherCache(sections) {
+    function saveLauncherCache(sections, fingerprint) {
         if (_loading)
             return;
-        launcherCacheFile.setText(JSON.stringify(sections));
+        launcherCacheFile.setText(LauncherCache.serialize(sections, fingerprint));
     }
 
     FileView {
