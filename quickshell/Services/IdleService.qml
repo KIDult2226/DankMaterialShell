@@ -231,7 +231,7 @@ Singleton {
     }
 
     Connections {
-        target: ShellLayout
+        id: shellLayoutConnections
 
         function onRealScreensChanged() {
             root._powerOffReconnectedOutputs();
@@ -295,6 +295,7 @@ Singleton {
     }
 
     Component.onCompleted: {
+        shellLayoutConnections.target = ShellLayout;
         _knownScreens = ShellLayout.realScreens;
         _applyMonitorEnableds();
     }
