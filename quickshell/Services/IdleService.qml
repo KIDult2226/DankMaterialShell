@@ -232,6 +232,7 @@ Singleton {
 
     Connections {
         id: shellLayoutConnections
+        target: null
 
         function onRealScreensChanged() {
             root._powerOffReconnectedOutputs();

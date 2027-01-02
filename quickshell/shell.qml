@@ -21,6 +21,7 @@ ShellRoot {
     id: entrypoint
 
     readonly property bool disableHotReload: Quickshell.env("DMS_DISABLE_HOT_RELOAD") === "1" || Quickshell.env("DMS_DISABLE_HOT_RELOAD") === "true"
+    property bool _ready: false
 
     readonly property bool shellReady: !!Quickshell.env("NOTIFY_SOCKET") && dmsShellLoader.status === Loader.Ready && DMSService.isConnected && DMSService.apiVersion >= 38
 
@@ -34,7 +35,7 @@ ShellRoot {
     Binding {
         target: Quickshell
         property: "watchFiles"
-        value: !entrypoint.disableHotReload && !IdleService.isShellLocked
+        value: entrypoint._ready ? (!entrypoint.disableHotReload && !IdleService.isShellLocked) : !entrypoint.disableHotReload
     }
 
     Component.onCompleted: {
@@ -53,6 +54,7 @@ ShellRoot {
         void SystemTray.items;
         // Build the polkit agent here, outside incubation: first-touching it from a Connections target during DMSShell's async load crashed QQmlConnections::connectSignalsToMethods.
         void PolkitService.agent;
+        entrypoint._ready = true;
     }
 
     Loader {

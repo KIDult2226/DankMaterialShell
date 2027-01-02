@@ -102,3 +102,18 @@ test("no new creation-time cycles between Common and Services singletons", () =>
 
     assert.deepEqual(added, [], "new singleton cycle(s) reachable during construction: " + added.join(" | "));
 });
+
+test("shell.qml defers IdleService watchFiles binding until core singletons initialize", () => {
+    const shell = readFileSync(root + "shell.qml", "utf8");
+    assert.match(shell, /property\s+bool\s+_ready:\s*false/);
+    assert.match(
+        shell,
+        /property:\s*"watchFiles"\s+value:\s*entrypoint\._ready\s*\?\s*\(!entrypoint\.disableHotReload\s*&&\s*!IdleService\.isShellLocked\)\s*:\s*!entrypoint\.disableHotReload/
+    );
+    assert.match(shell, /Component\.onCompleted:\s*\{[\s\S]*entrypoint\._ready\s*=\s*true;/);
+});
+
+test("IdleService shellLayoutConnections explicitly sets target: null", () => {
+    const idle = readFileSync(root + "Services/IdleService.qml", "utf8");
+    assert.match(idle, /Connections\s*\{\s*id:\s*shellLayoutConnections\s+target:\s*null\b/);
+});
