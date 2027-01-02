@@ -81,7 +81,7 @@ DPopout {
 
     function requestSettings() {
         notificationHistoryVisible = false;
-        PopoutService.openSettingsWithTab("notifications", root, () => root.open());
+        PopoutService.openSettingsWithTab("notifications", root, () => root.open(), root.screen);
     }
 
     onBackgroundClicked: {

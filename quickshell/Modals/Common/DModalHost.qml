@@ -253,6 +253,7 @@ Item {
         if (!contentWindow.visible)
             animationsEnabled = false;
         const focusedScreen = root.targetScreen ?? CompositorService.getFocusedScreen();
+        KeyboardFocus.focusNiriOutputForScreen(focusedScreen);
         if (!contentWindow.visible)
             _overStackedModal = ModalManager.hasStackedModal((focusedScreen ?? effectiveScreen)?.name ?? "");
         frozenMotionOffsetX = modalContainer.offsetX;
@@ -273,6 +274,7 @@ Item {
 
     function _openStandalone() {
         const focusedScreen = root.targetScreen ?? CompositorService.getFocusedScreen();
+        KeyboardFocus.focusNiriOutputForScreen(focusedScreen);
         const screenChanged = focusedScreen && contentWindow.screen !== focusedScreen;
         if (focusedScreen) {
             if (screenChanged)

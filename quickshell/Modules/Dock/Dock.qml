@@ -129,5 +129,19 @@ Variants {
             exclusionSize: (dock.manualPlacement || body.frameDockExclusionActive) && body.shouldReserveDockSpace ? body.dockReserveZone : 0
             layerNamespace: "dms:dock-exclusion"
         }
+
+        Item {
+            anchors.fill: parent
+            z: 1000
+
+            PointHandler {
+                target: null
+                acceptedButtons: Qt.AllButtons
+                onActiveChanged: {
+                    if (active)
+                        KeyboardFocus.focusNiriOutputForScreen(dock.targetScreen);
+                }
+            }
+        }
     }
 }

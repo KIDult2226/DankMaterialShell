@@ -142,7 +142,7 @@ DPopout {
             return;
         dashVisible = false;
         instantClose();
-        PopoutService.focusOrToggleSettings();
+        PopoutService.focusOrToggleSettings(root.screen);
     }
 
     function closeDetail() {
@@ -719,7 +719,7 @@ DPopout {
                                     onClicked: {
                                         root.dashVisible = false;
                                         root.instantClose();
-                                        PopoutService.openSettingsWithTab("dank_dash");
+                                        PopoutService.openSettingsWithTab("dank_dash", null, null, root.screen);
                                     }
                                 }
                             }

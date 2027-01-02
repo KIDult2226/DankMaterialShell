@@ -143,12 +143,14 @@ DPopout {
             root.requestedWindow = "";
             switch (requested) {
             case "settings":
-                PopoutService.focusOrToggleSettings();
+                PopoutService.focusOrToggleSettings(root.screen);
                 break;
             case "accounts":
-                PopoutService.openSettingsWithTab("user_accounts");
+                PopoutService.openSettingsWithTab("user_accounts", null, null, root.screen);
                 break;
             case "colorPicker":
+                if (root.screen && root.colorPickerModal)
+                    root.colorPickerModal.targetScreen = root.screen;
                 root.colorPickerModal?.show();
                 break;
             case "screenshot":

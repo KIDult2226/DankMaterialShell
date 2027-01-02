@@ -176,4 +176,18 @@ PanelWindow {
         centerWidgetsModel: barWindow.centerWidgetsModel
         rightWidgetsModel: barWindow.rightWidgetsModel
     }
+
+    Item {
+        anchors.fill: parent
+        z: 1000
+
+        PointHandler {
+            target: null
+            acceptedButtons: Qt.AllButtons
+            onActiveChanged: {
+                if (active)
+                    KeyboardFocus.focusNiriOutputForScreen(barWindow.screen);
+            }
+        }
+    }
 }

@@ -43,7 +43,7 @@ DockContextMenuBase {
         text: I18n.tr("Settings")
         onClicked: {
             SettingsSearchService.navigateToSection("dockTrash");
-            PopoutService.openSettingsWithTab("dock_widgets");
+            PopoutService.openSettingsWithTab("dock_widgets", null, null, root.screen);
             root.close();
         }
     }

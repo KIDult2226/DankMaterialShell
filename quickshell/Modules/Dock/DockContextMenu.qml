@@ -198,7 +198,7 @@ DockContextMenuBase {
                     text: modelData.text
                     iconName: modelData.icon
                     onClicked: {
-                        PopoutService.openSettingsWithTab(modelData.id);
+                        PopoutService.openSettingsWithTab(modelData.id, null, null, root.screen);
                         root.close();
                     }
                 }

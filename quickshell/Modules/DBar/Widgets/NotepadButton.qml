@@ -37,7 +37,7 @@ BasePill {
 
     function showActiveSurface() {
         if (root.popoutDefault) {
-            PopoutService.openNotepadPopout();
+            PopoutService.openNotepadPopout(root.parentScreen);
             return;
         }
         const instance = prepareNotepadInstance(root.notepadInstance);
@@ -118,7 +118,7 @@ BasePill {
                 return;
             }
             if (root.popoutDefault) {
-                PopoutService.toggleNotepadPopout();
+                PopoutService.toggleNotepadPopout(root.parentScreen);
                 return;
             }
             const inst = prepareNotepadInstance(root.notepadInstance);

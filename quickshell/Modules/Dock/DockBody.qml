@@ -67,7 +67,7 @@ FocusScope {
     function openWidgetSettings() {
         editMode = false;
         SettingsUiState.dockHubSelection = config.id;
-        PopoutService.openSettingsWithTab("dock_widgets");
+        PopoutService.openSettingsWithTab("dock_widgets", null, null, dock.screen);
     }
     property var expansionOwner: null
     property bool launcherOpen: false
@@ -108,6 +108,7 @@ FocusScope {
     function openLauncher(query, mode) {
         if (!hasApps || (!config?.enabled && !pillCollapsedMode) || usesConnectedFrameChrome || hiddenForFullscreen)
             return false;
+        KeyboardFocus.focusNiriOutputForScreen(dock.screen);
         if (expansionOwner)
             closeExpansion();
         editMode = false;

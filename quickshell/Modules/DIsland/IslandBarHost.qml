@@ -108,6 +108,8 @@ Item {
         if (root.dotMode && root.expanded && !controller.transientActive && root.setting("islandNotificationBadgeClearOnOpen"))
             NotificationService.markNotificationsSeen();
         if (root.expanded) {
+            if (!controller.transientActive)
+                KeyboardFocus.focusNiriOutputForScreen(root.screen);
             root.sheetOut = true;
             root.closeSameEdgeSurfaces();
         } else if (!root.motionRunning && surface.surfaceMotion.matchesTarget(surface.resolveTarget(controller.compactTarget))) {

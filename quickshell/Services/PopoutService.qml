@@ -755,14 +755,64 @@ Singleton {
         });
     }
 
-    function openSettings() {
+    property var _settingsReturnOrigin: null
+    property var _settingsReturnReopen: null
+    property string _pendingOutputFocusName: ""
+    property var _pendingOutputFocusAction: null
+    property var _settingsPendingScreen: null
+    property var _notepadPendingScreen: null
+
+    Timer {
+        id: _outputFocusTimer
+        interval: 120
+        repeat: false
+        onTriggered: root._flushPendingOutputFocus()
+    }
+
+    Connections {
+        target: NiriService
+        function onCurrentOutputChanged() {
+            if (root._pendingOutputFocusName && NiriService.currentOutput === root._pendingOutputFocusName)
+                root._flushPendingOutputFocus();
+        }
+    }
+
+    function _flushPendingOutputFocus() {
+        _outputFocusTimer.stop();
+        const action = _pendingOutputFocusAction;
+        _pendingOutputFocusName = "";
+        _pendingOutputFocusAction = null;
+        if (action)
+            action();
+    }
+
+    function _runAfterOutputFocus(screen, action) {
+        _outputFocusTimer.stop();
+        _pendingOutputFocusName = "";
+        _pendingOutputFocusAction = null;
+        if (!action)
+            return;
+        if (screen && KeyboardFocus.focusNiriOutputForScreen(screen)) {
+            _pendingOutputFocusName = typeof screen === "string" ? screen : (screen?.name ?? "");
+            _pendingOutputFocusAction = action;
+            _outputFocusTimer.restart();
+            return;
+        }
+        action();
+    }
+
+    function openSettings(screen) {
         if (settingsModal) {
             if (_settingsWindowDead()) {
+                _settingsPendingScreen = screen ?? null;
+                KeyboardFocus.focusNiriOutputForScreen(screen);
                 _rebuildDeadSettings();
                 return;
             }
-            settingsModal.show();
+            _runAfterOutputFocus(screen, () => settingsModal?.show());
         } else {
+            _settingsPendingScreen = screen ?? null;
+            KeyboardFocus.focusNiriOutputForScreen(screen);
             _settingsWantsOpen = true;
             _settingsWantsToggle = false;
             _loadSettings();
@@ -772,9 +822,6 @@ Singleton {
     function _loadSettings() {
         _withLoader("settingsModalLoader", () => settingsModalLoader.activeAsync = true);
     }
-
-    property var _settingsReturnOrigin: null
-    property var _settingsReturnReopen: null
 
     Connections {
         target: root.settingsModal
@@ -797,53 +844,62 @@ Singleton {
         reopen();
     }
 
-    function openSettingsWithTab(tabName: string, returnOrigin, reopen) {
+    function openSettingsWithTab(tabName: string, returnOrigin, reopen, screen) {
         _settingsReturnOrigin = returnOrigin ?? null;
         _settingsReturnReopen = reopen ?? null;
         if (settingsModal) {
             if (_settingsWindowDead()) {
                 _settingsPendingTab = tabName;
+                _settingsPendingScreen = screen ?? null;
+                KeyboardFocus.focusNiriOutputForScreen(screen);
                 _rebuildDeadSettings();
                 return;
             }
-            settingsModal.showWithTabName(tabName);
+            _runAfterOutputFocus(screen, () => settingsModal?.showWithTabName(tabName));
             return;
         }
         _settingsPendingTab = tabName;
+        _settingsPendingScreen = screen ?? null;
+        KeyboardFocus.focusNiriOutputForScreen(screen);
         _settingsWantsOpen = true;
         _settingsWantsToggle = false;
         _loadSettings();
     }
 
-    function openConnectionEditor(uuid: string, title: string) {
+    function openConnectionEditor(uuid: string, title: string, screen) {
         SettingsUiState.selectConnection(uuid, title, "");
-        openSettingsWithTab("network_connection");
+        openSettingsWithTab("network_connection", null, null, screen);
     }
 
-    function openSettingsWithTabIndex(tabIndex: int) {
+    function openSettingsWithTabIndex(tabIndex: int, screen) {
         if (settingsModal) {
             if (_settingsWindowDead()) {
                 _settingsPendingTabIndex = tabIndex;
+                _settingsPendingScreen = screen ?? null;
+                KeyboardFocus.focusNiriOutputForScreen(screen);
                 _rebuildDeadSettings();
                 return;
             }
-            settingsModal.showWithTab(tabIndex);
+            _runAfterOutputFocus(screen, () => settingsModal?.showWithTab(tabIndex));
             return;
         }
         _settingsPendingTabIndex = tabIndex;
+        _settingsPendingScreen = screen ?? null;
+        KeyboardFocus.focusNiriOutputForScreen(screen);
         _settingsWantsOpen = true;
         _settingsWantsToggle = false;
         _loadSettings();
     }
 
     // origin picks the clicked instance when a surface holds several.
-    function openBarWidgetSettings(widgetId, barId, origin) {
+    function openBarWidgetSettings(widgetId, barId, origin, screen) {
+        const targetScreen = screen ?? origin?.surface?.screen ?? null;
         const inBars = !barId && SettingsData.locateBarWidget(widgetId, barId);
         const dock = SettingsData.getDockConfig(barId) ?? (!barId && !inBars ? SettingsData.dockConfigs.find(config => (config.widgets ?? []).some(entry => entry.widgetId === widgetId)) ?? null : null);
         if (dock) {
             const item = dock.widgets.find(entry => entry.widgetId === widgetId && entry.id === origin?.occurrenceId) ?? dock.widgets.find(entry => entry.widgetId === widgetId);
             if (!item) {
-                openSettingsWithTab("dock_widgets");
+                openSettingsWithTab("dock_widgets", null, null, targetScreen);
                 return;
             }
             const widget = BarWidgetCatalog.get(widgetId);
@@ -853,7 +909,7 @@ Singleton {
             SettingsUiState.selectedWidgetTitle = widget?.text ?? widgetId;
             SettingsUiState.selectedWidgetDescription = widget?.description ?? "";
             SettingsUiState.selectedWidgetIcon = widget?.icon ?? "widgets";
-            openSettingsWithTab("bar_widget");
+            openSettingsWithTab("bar_widget", null, null, targetScreen);
             return;
         }
         const slotted = !!origin && origin.barId === barId && !origin.surface?.islandController;
@@ -866,11 +922,11 @@ Singleton {
             "index": origin.occurrenceOrder
         } : SettingsData.locateBarWidget(widgetId, barId);
         if (!where) {
-            openSettingsWithTab("dankbar_widgets");
+            openSettingsWithTab("dankbar_widgets", null, null, targetScreen);
             return;
         }
         SettingsUiState.selectBarWidget(widgetId, where);
-        openSettingsWithTab("bar_widget");
+        openSettingsWithTab("bar_widget", null, null, targetScreen);
     }
 
     function closeSettings() {
@@ -879,32 +935,46 @@ Singleton {
         _settingsWantsToggle = false;
         _settingsPendingTab = "";
         _settingsPendingTabIndex = -1;
+        _settingsPendingScreen = null;
         settingsModal?.hide();
     }
 
-    function toggleSettings() {
+    function toggleSettings(screen) {
         if (settingsModal) {
-            settingsModal.toggle();
+            const shown = settingsModal.visible ? settingsModal.backingWindowVisible : settingsModal.shouldBeVisible;
+            if (shown) {
+                settingsModal.hide();
+                return;
+            }
+            _runAfterOutputFocus(screen, () => settingsModal?.show());
         } else {
+            _settingsPendingScreen = screen ?? null;
+            KeyboardFocus.focusNiriOutputForScreen(screen);
             _settingsWantsToggle = true;
             _settingsWantsOpen = false;
             _loadSettings();
         }
     }
 
-    function toggleSettingsWithTab(tabName: string) {
+    function toggleSettingsWithTab(tabName: string, screen) {
         if (settingsModal) {
-            settingsModal.setPageName(tabName);
-            settingsModal.toggle();
+            const shown = settingsModal.visible ? settingsModal.backingWindowVisible : settingsModal.shouldBeVisible;
+            if (shown) {
+                settingsModal.hide();
+                return;
+            }
+            _runAfterOutputFocus(screen, () => settingsModal?.showWithTabName(tabName));
             return;
         }
         _settingsPendingTab = tabName;
+        _settingsPendingScreen = screen ?? null;
+        KeyboardFocus.focusNiriOutputForScreen(screen);
         _settingsWantsToggle = true;
         _settingsWantsOpen = false;
         _loadSettings();
     }
 
-    function focusOrToggleSettings() {
+    function focusOrToggleSettings(screen) {
         if (settingsModal?.visible) {
             const settingsTitle = I18n.tr("Settings", "settings window title");
             for (const toplevel of ToplevelManager.toplevels.values) {
@@ -918,10 +988,10 @@ Singleton {
                 return;
             }
         }
-        openSettings();
+        openSettings(screen);
     }
 
-    function focusOrToggleSettingsWithTab(tabName: string) {
+    function focusOrToggleSettingsWithTab(tabName: string, screen) {
         if (settingsModal?.visible) {
             const settingsTitle = I18n.tr("Settings", "settings window title");
             for (const toplevel of ToplevelManager.toplevels.values) {
@@ -936,7 +1006,7 @@ Singleton {
                 return;
             }
         }
-        openSettingsWithTab(tabName);
+        openSettingsWithTab(tabName, null, null, screen);
     }
 
     function unloadSettingsNow() {
@@ -950,29 +1020,37 @@ Singleton {
     }
 
     function _onSettingsModalLoaded() {
+        const screen = _settingsPendingScreen;
+        _settingsPendingScreen = null;
         if (_settingsWantsOpen) {
             _settingsWantsOpen = false;
-            if (_settingsPendingTabIndex >= 0) {
-                settingsModal?.showWithTab(_settingsPendingTabIndex);
-                _settingsPendingTabIndex = -1;
-            } else if (_settingsPendingTab) {
-                settingsModal?.showWithTabName(_settingsPendingTab);
-                _settingsPendingTab = "";
-            } else {
-                settingsModal?.show();
-            }
+            const pendingTabIndex = _settingsPendingTabIndex;
+            const pendingTab = _settingsPendingTab;
+            _settingsPendingTabIndex = -1;
+            _settingsPendingTab = "";
+            _runAfterOutputFocus(screen, () => {
+                if (pendingTabIndex >= 0)
+                    settingsModal?.showWithTab(pendingTabIndex);
+                else if (pendingTab)
+                    settingsModal?.showWithTabName(pendingTab);
+                else
+                    settingsModal?.show();
+            });
             return;
         }
         if (_settingsWantsToggle) {
             _settingsWantsToggle = false;
-            if (_settingsPendingTabIndex >= 0) {
-                settingsModal?.setTabIndex(_settingsPendingTabIndex);
-                _settingsPendingTabIndex = -1;
-            } else if (_settingsPendingTab) {
-                settingsModal?.setPageName(_settingsPendingTab);
-                _settingsPendingTab = "";
-            }
-            settingsModal?.toggle();
+            const pendingTabIndex = _settingsPendingTabIndex;
+            const pendingTab = _settingsPendingTab;
+            _settingsPendingTabIndex = -1;
+            _settingsPendingTab = "";
+            _runAfterOutputFocus(screen, () => {
+                if (pendingTabIndex >= 0)
+                    settingsModal?.setTabIndex(pendingTabIndex);
+                else if (pendingTab)
+                    settingsModal?.setPageName(pendingTab);
+                settingsModal?.toggle();
+            });
         }
     }
 
@@ -1479,7 +1557,9 @@ Singleton {
         }
     }
 
-    function showColorPicker() {
+    function showColorPicker(screen) {
+        if (screen && colorPickerModal)
+            colorPickerModal.targetScreen = screen;
         colorPickerModal?.show();
     }
 
@@ -1699,12 +1779,14 @@ Singleton {
     property bool _notepadPopoutWantsOpen: false
     property string _notepadPendingOpenFilePath: ""
 
-    function openNotepadPopout() {
+    function openNotepadPopout(screen) {
         SessionData.setNotepadLastMode("popout");
         closeNotepadSlideouts();
         if (notepadPopout) {
-            notepadPopout.show();
+            _runAfterOutputFocus(screen, () => notepadPopout?.show());
         } else {
+            _notepadPendingScreen = screen ?? null;
+            KeyboardFocus.focusNiriOutputForScreen(screen);
             _notepadPopoutWantsOpen = true;
             _withLoader("notepadPopoutLoader", () => notepadPopoutLoader.active = true);
         }
@@ -1725,22 +1807,28 @@ Singleton {
     function _onNotepadPopoutLoaded() {
         if (_notepadPopoutWantsOpen && notepadPopout) {
             _notepadPopoutWantsOpen = false;
-            notepadPopout.show();
-            if (_notepadPendingOpenFilePath) {
-                const pendingPath = _notepadPendingOpenFilePath;
-                _notepadPendingOpenFilePath = "";
-                notepadPopout.notepad?.openExternalFile(pendingPath);
-            }
+            const screen = _notepadPendingScreen;
+            const pendingPath = _notepadPendingOpenFilePath;
+            _notepadPendingScreen = null;
+            _notepadPendingOpenFilePath = "";
+            _runAfterOutputFocus(screen, () => {
+                notepadPopout?.show();
+                if (pendingPath)
+                    notepadPopout?.notepad?.openExternalFile(pendingPath);
+            });
         }
     }
 
-    function toggleNotepadPopout() {
+    function toggleNotepadPopout(screen) {
         if (notepadPopout) {
-            if (!notepadPopout.visible)
+            if (!notepadPopout.visible) {
                 closeNotepadSlideouts();
+                _runAfterOutputFocus(screen, () => notepadPopout?.show());
+                return;
+            }
             notepadPopout.toggle();
         } else {
-            openNotepadPopout();
+            openNotepadPopout(screen);
         }
     }
 }

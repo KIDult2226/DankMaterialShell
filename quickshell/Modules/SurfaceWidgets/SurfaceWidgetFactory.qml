@@ -401,7 +401,7 @@ Item {
                 if (action === "none")
                     return;
                 if (action === "settings") {
-                    PopoutService.focusOrToggleSettingsWithTab("date_time");
+                    PopoutService.focusOrToggleSettingsWithTab("date_time", surfaceContext.screen);
                     return;
                 }
                 if (action === "command") {

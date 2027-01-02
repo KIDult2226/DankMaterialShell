@@ -231,13 +231,13 @@ Item {
             root.requestedWindow = "";
             switch (requested) {
             case "settings":
-                PopoutService.focusOrToggleSettings();
+                PopoutService.focusOrToggleSettings(root.effectiveScreen);
                 break;
             case "accounts":
-                PopoutService.openSettingsWithTab("user_accounts");
+                PopoutService.openSettingsWithTab("user_accounts", null, null, root.effectiveScreen);
                 break;
             case "colorPicker":
-                PopoutService.showColorPicker();
+                PopoutService.showColorPicker(root.effectiveScreen);
                 break;
             case "screenshot":
                 if (root.requestedScreenshotMode) {

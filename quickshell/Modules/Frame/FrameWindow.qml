@@ -1528,4 +1528,18 @@ PanelWindow {
             targetScreen: win.targetScreen
         }
     }
+
+    Item {
+        anchors.fill: parent
+        z: 1000
+
+        PointHandler {
+            target: null
+            acceptedButtons: Qt.AllButtons
+            onActiveChanged: {
+                if (active)
+                    KeyboardFocus.focusNiriOutputForScreen(win.targetScreen);
+            }
+        }
+    }
 }

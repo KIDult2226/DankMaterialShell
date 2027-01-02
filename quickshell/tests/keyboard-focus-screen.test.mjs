@@ -10,6 +10,18 @@ const read = path => readFileSync(new URL(path, import.meta.url), "utf8");
 const keyboardFocus = read("../Common/KeyboardFocus.qml");
 const launcherHost = read("../Modals/DLauncherV2/DLauncherV2ModalHost.qml");
 const launcherIsland = read("../Modals/DLauncherV2/DLauncherV2ModalIsland.qml");
+const launcherDock = read("../Modals/DLauncherV2/DLauncherV2ModalDock.qml");
+const dockBody = read("../Modules/Dock/DockBody.qml");
+const dockWindow = read("../Modules/Dock/Dock.qml");
+const barWindow = read("../Modules/DBar/DBarWindow.qml");
+const barBody = read("../Modules/DBar/DBarBody.qml");
+const islandFreeWindow = read("../Modules/DIsland/IslandFreeHostWindow.qml");
+const islandBarHost = read("../Modules/DIsland/IslandBarHost.qml");
+const islandSurface = read("../Modules/DIsland/DIslandSurface.qml");
+const frameWindow = read("../Modules/Frame/FrameWindow.qml");
+const modalHost = read("../Modals/Common/DModalHost.qml");
+const dockContextMenuBase = read("../Modules/Dock/DockContextMenuBase.qml");
+const controlCenterPopout = read("../Modules/ControlCenter/ControlCenterPopout.qml");
 const popoutService = read("../Services/PopoutService.qml");
 const popoutHost = read("../Widgets/DPopoutHost.qml");
 
@@ -73,5 +85,96 @@ test("launcher, popout and island triggers focus the clicked output before reque
     assert.match(functionBody(popoutHost, "open"), /KeyboardFocus\.focusNiriOutputForScreen\(screen\);/);
     assert.match(launcherIsland, /openHost:[\s\S]*?KeyboardFocus\.focusNiriOutputForScreen\(screen\);/);
     assert.match(launcherIsland, /toggleHost:[\s\S]*?KeyboardFocus\.focusNiriOutputForScreen\(screen\);/);
+    assert.match(launcherDock, /openHost:[\s\S]*?KeyboardFocus\.focusNiriOutputForScreen\(screen\);/);
+    assert.match(launcherDock, /toggleHost:[\s\S]*?KeyboardFocus\.focusNiriOutputForScreen\(screen\);/);
+    assert.match(functionBody(dockBody, "openLauncher"), /KeyboardFocus\.focusNiriOutputForScreen\(dock\.screen\);/);
+    assert.match(functionBody(modalHost, "_openConnected"), /KeyboardFocus\.focusNiriOutputForScreen\(focusedScreen\);/);
+    assert.match(functionBody(modalHost, "_openStandalone"), /KeyboardFocus\.focusNiriOutputForScreen\(focusedScreen\);/);
+    assert.match(functionBody(dockContextMenuBase, "show"), /KeyboardFocus\.focusNiriOutputForScreen\(dockScreen \|\| screen\);/);
+    assert.match(islandBarHost, /if \(root\.expanded\) \{\s*if \(!controller\.transientActive\)\s*KeyboardFocus\.focusNiriOutputForScreen\(root\.screen\);/);
     assert.match(functionBody(popoutService, "_routeSharedLauncher"), /KeyboardFocus\.focusNiriOutputForScreen\(shared\.screen\);/);
+});
+
+test("bar, dock, island and frame windows passively focus their niri output on press", () => {
+    assert.match(barWindow, /PointHandler\s*\{[\s\S]*?KeyboardFocus\.focusNiriOutputForScreen\(barWindow\.screen\);/);
+    assert.match(dockWindow, /PointHandler\s*\{[\s\S]*?KeyboardFocus\.focusNiriOutputForScreen\(dock\.targetScreen\);/);
+    assert.match(islandFreeWindow, /PointHandler\s*\{[\s\S]*?KeyboardFocus\.focusNiriOutputForScreen\(root\.screen\);/);
+    assert.match(frameWindow, /PointHandler\s*\{[\s\S]*?KeyboardFocus\.focusNiriOutputForScreen\(win\.targetScreen\);/);
+});
+
+test("bar, control center and island pass trigger screen to PopoutService settings openers", () => {
+    assert.match(barBody, /PopoutService\.toggleSettings\(barWindow\.screen\);/);
+    assert.match(controlCenterPopout, /PopoutService\.focusOrToggleSettings\(root\.screen\);/);
+    assert.match(controlCenterPopout, /PopoutService\.openSettingsWithTab\("user_accounts", null, null, root\.screen\);/);
+    assert.match(islandSurface, /PopoutService\.focusOrToggleSettings\(root\.effectiveScreen\);/);
+    assert.match(islandSurface, /PopoutService\.openSettingsWithTab\("user_accounts", null, null, root\.effectiveScreen\);/);
+    assert.match(islandSurface, /PopoutService\.showColorPicker\(root\.effectiveScreen\);/);
+});
+
+test("PopoutService._runAfterOutputFocus defers until target output activates or timer fires", () => {
+    const flushBody = functionBody(popoutService, "_flushPendingOutputFocus");
+    const runBody = functionBody(popoutService, "_runAfterOutputFocus");
+
+    const createHarness = (focusResult = true) => {
+        const events = [];
+        let timerRunning = false;
+        const context = vm.createContext({
+            _pendingOutputFocusName: "",
+            _pendingOutputFocusAction: null,
+            _outputFocusTimer: {
+                stop: () => {
+                    timerRunning = false;
+                    events.push("stop");
+                },
+                restart: () => {
+                    timerRunning = true;
+                    events.push("restart");
+                }
+            },
+            KeyboardFocus: {
+                focusNiriOutputForScreen: screen => {
+                    events.push(["focus", typeof screen === "string" ? screen : (screen?.name ?? "")]);
+                    return focusResult;
+                }
+            }
+        });
+        vm.runInContext(
+            "var flush = " + flushBody + "; var run = " + runBody + ";",
+            context
+        );
+        return {
+            context,
+            events,
+            isTimerRunning: () => timerRunning
+        };
+    };
+
+    // Already focused or non-niri: runs immediately without arming timer.
+    const immediate = createHarness(false);
+    let ran = [];
+    immediate.context.run({ name: "DP-2" }, () => ran.push("now"));
+    assert.deepEqual(ran, ["now"]);
+    assert.equal(immediate.isTimerRunning(), false);
+    assert.equal(immediate.context._pendingOutputFocusName, "");
+
+    // Different niri output: defers until flush (currentOutput match or timer fallback).
+    const deferred = createHarness(true);
+    ran = [];
+    deferred.context.run({ name: "DP-2" }, () => ran.push("opened"));
+    assert.deepEqual(ran, []);
+    assert.equal(deferred.isTimerRunning(), true);
+    assert.equal(deferred.context._pendingOutputFocusName, "DP-2");
+    deferred.context.flush();
+    assert.deepEqual(ran, ["opened"]);
+    assert.equal(deferred.isTimerRunning(), false);
+    assert.equal(deferred.context._pendingOutputFocusName, "");
+
+    // Replacing a pending action cancels the earlier one.
+    const replaced = createHarness(true);
+    ran = [];
+    replaced.context.run({ name: "DP-2" }, () => ran.push("first"));
+    replaced.context.run({ name: "DP-3" }, () => ran.push("second"));
+    assert.equal(replaced.context._pendingOutputFocusName, "DP-3");
+    replaced.context.flush();
+    assert.deepEqual(ran, ["second"]);
 });

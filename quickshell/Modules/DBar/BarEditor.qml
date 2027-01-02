@@ -186,13 +186,13 @@ Item {
     function openBarSettings() {
         BarWidgetService.stopBarEdit();
         SettingsUiState.selectedBarId = barId;
-        PopoutService.openSettingsWithTab("dankbar_widgets");
+        PopoutService.openSettingsWithTab("dankbar_widgets", null, null, root.body?.screen);
     }
 
     function openWidgetSettings(section, index, definition) {
         BarWidgetService.stopBarEdit();
         if (definition.pluginId) {
-            PopoutService.openSettingsWithTab(SettingsTabs.pluginPrefix + definition.pluginId);
+            PopoutService.openSettingsWithTab(SettingsTabs.pluginPrefix + definition.pluginId, null, null, root.body?.screen);
             return;
         }
         SettingsUiState.selectedDockId = "";
@@ -202,7 +202,7 @@ Item {
         SettingsUiState.selectedWidgetTitle = definition.text ?? "";
         SettingsUiState.selectedWidgetDescription = definition.description ?? "";
         SettingsUiState.selectedWidgetIcon = definition.icon ?? "";
-        PopoutService.openSettingsWithTab("bar_widget");
+        PopoutService.openSettingsWithTab("bar_widget", null, null, root.body?.screen);
     }
 
     function widgetRows(entry, definitions) {

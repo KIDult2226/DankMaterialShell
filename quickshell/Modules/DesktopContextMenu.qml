@@ -61,12 +61,12 @@ DContextMenu {
             type: "item",
             icon: "extension",
             text: I18n.tr("Plugins"),
-            action: () => PopoutService.openSettingsWithTab("plugins")
+            action: () => PopoutService.openSettingsWithTab("plugins", null, null, root.targetScreen)
         }, {
             type: "item",
             icon: "palette",
             text: I18n.tr("Wallpaper & colors"),
-            action: () => PopoutService.openSettingsWithTab("personalization")
+            action: () => PopoutService.openSettingsWithTab("personalization", null, null, root.targetScreen)
         });
         if (wallpaperDir || materialWallpaper)
             items.push({
@@ -103,7 +103,7 @@ DContextMenu {
         text: I18n.tr("All settings")
         indent: Theme.spacingS
         hidden: !root.settingsExpanded
-        action: () => PopoutService.openSettings()
+        action: () => PopoutService.openSettings(root.targetScreen)
     }
 
     MenuEntry {
@@ -112,7 +112,7 @@ DContextMenu {
         text: I18n.tr("Desktop widgets")
         indent: Theme.spacingS
         hidden: !root.settingsExpanded
-        action: () => PopoutService.openSettingsWithTab("desktop_widgets")
+        action: () => PopoutService.openSettingsWithTab("desktop_widgets", null, null, root.targetScreen)
     }
 
     MenuEntry {
@@ -121,7 +121,7 @@ DContextMenu {
         text: I18n.tr("Displays")
         indent: Theme.spacingS
         hidden: !root.settingsExpanded
-        action: () => PopoutService.openSettingsWithTab("displays")
+        action: () => PopoutService.openSettingsWithTab("displays", null, null, root.targetScreen)
     }
 
     onBackdropRightClicked: (x, y) => openForWidget(targetScreen, x, y, "")

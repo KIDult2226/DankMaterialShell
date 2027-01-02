@@ -242,4 +242,18 @@ PanelWindow {
         surface: body.surface
         enabled: !root.expanded && !body.inputSuspended
     }
+
+    Item {
+        anchors.fill: parent
+        z: 1000
+
+        PointHandler {
+            target: null
+            acceptedButtons: Qt.AllButtons
+            onActiveChanged: {
+                if (active)
+                    KeyboardFocus.focusNiriOutputForScreen(root.screen);
+            }
+        }
+    }
 }

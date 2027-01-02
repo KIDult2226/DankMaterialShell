@@ -244,7 +244,7 @@ Item {
             ToplevelManager.activeToplevel?.close();
             return true;
         case "settings":
-            PopoutService.toggleSettings();
+            PopoutService.toggleSettings(barWindow.screen);
             return true;
         case "edit-widgets":
             if (isIsland)

@@ -28,6 +28,7 @@ PanelWindow {
     property point anchorPos: Qt.point(screen ? screen.width / 2 : 0, screen ? screen.height - 100 : 0)
 
     function show(button, dockHeight, dockScreen) {
+        KeyboardFocus.focusNiriOutputForScreen(dockScreen || screen);
         if (dockScreen)
             screen = dockScreen;
         surfaceContext = button?.dockApps?.surfaceContext ?? null;
